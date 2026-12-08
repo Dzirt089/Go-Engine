@@ -31,3 +31,7 @@ dotnet run --project src/GoEngine.App.Desktop
 Push в `main` запускает CI и публикацию релиза (`v0.2.<N>`, плавающий `latest`, `update.json`).
 APK — `com.goengine.app-Signed.apk` из релиза. Перед публикацией обязателен смоук на устройстве —
 подробно в [docs/06-release-and-quality.md](docs/06-release-and-quality.md).
+
+## Лицензия
+
+Проект распространяется по лицензии MIT — полный текст в [LICENSE](LICENSE).
