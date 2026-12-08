@@ -32,8 +32,8 @@ App.Tests → App
 | `GoEngine.App` | виды, модели, сервисы, рендер, лобби | Core, AI, Problems, Multiplayer | Avalonia, SkiaSharp |
 | `GoEngine.App.Desktop` | точка входа настольных ОС | App, AI.Onnx | Avalonia.Desktop |
 | `GoEngine.App.Android` | точка входа Android | App, AI.Onnx | Avalonia.Android |
-| `GoEngine.Tests` | доменные тесты (~1261) | Core, AI, AI.Onnx, Problems, Multiplayer | xUnit |
-| `GoEngine.App.Tests` | тесты вида и модели (~989) | App | xUnit, SkiaSharp |
+| `GoEngine.Tests` | доменные тесты (~1281) | Core, AI, AI.Onnx, Problems, Multiplayer | xUnit |
+| `GoEngine.App.Tests` | тесты вида и модели (~1094) | App | xUnit, SkiaSharp |
 | `GoEngine.Tools.TestRunner` | запасной прогон тестов без vstest | — | — |
 
 Правило: **слой не ссылается на слой выше себя**. Нарушение — критический дефект архитектуры.
