@@ -98,7 +98,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="settings">Настройки партии.</param>
     /// <param name="random">Источник случайности для AI; в тестах — с фиксированным seed.</param>
     /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; <c>null</c> — игра без сети.</param>
-    /// <param name="modelSizes">Стороны доски, для которых есть модель; <c>null</c> — взять у приложения.</param>
+    /// <param name="modelSizes">Стороны доски, для которых есть модель; <c>null</c> — моделей нет.</param>
     /// <param name="time">Источник времени для часов партии; <c>null</c> — часы приложения.</param>
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
     public MainViewModel(
@@ -117,7 +117,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _timeProvider = time ?? AppLog.Time;
         _networkOptions = networkOptions ?? new MultiplayerOptions { TimeProvider = _timeProvider };
         _evaluator = evaluator;
-        _modelSizes = modelSizes ?? global::GoEngine.App.App.ModelSizes;
+        _modelSizes = modelSizes ?? new HashSet<int>();
         _game = CreateGame(settings);
 
         // Согласование подсчёта заводится вместе с партией: позиция нужна ему сразу, иначе счёт,
@@ -756,7 +756,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <returns><c>true</c>, если нейросеть загружена и для размера есть файл модели.</returns>
     /// <remarks>
     /// Открыт видам: экран настроек получает этот ответ вместо собственного чтения статических
-    /// <c>App.Evaluator</c>/<c>App.ModelSizes</c>, чтобы наличие модели считалось в одном месте.
+    /// данных приложения, чтобы наличие модели считалось в одном месте.
     /// </remarks>
     public bool HasModelFor(BoardSize size) => _evaluator is not null && _modelSizes.Contains(size.Value);
 

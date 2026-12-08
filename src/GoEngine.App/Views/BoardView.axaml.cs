@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using GoEngine.AI;
+using GoEngine.App.Composition;
 using GoEngine.App.Controls;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
@@ -273,19 +274,26 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private bool _startGameAfterSettings;
 
-    /// <summary>Создаёт вид с настройками из файла и оценкой сети, заданной головой.</summary>
-    public BoardView() : this(SettingsStore.Load(), global::GoEngine.App.App.Evaluator)
+    /// <summary>Создаёт вид, беря настройки и модель партии из композиционного корня.</summary>
+    /// <remarks>
+    /// Путь разметки и дизайнера: модель уже собрана контейнером, и второй сборки здесь нет
+    /// (<c>backend.md</c>, п. 6). В продукте вид создаёт оболочка и передаёт готовые настройки
+    /// и модель партии явно (<see cref="ShellView"/>).
+    /// </remarks>
+    public BoardView()
+        : this(AppComposition.Resolve<AppSettings>(), viewModel: AppComposition.Resolve<MainViewModel>())
     {
     }
 
     /// <summary>Создаёт вид с готовыми настройками.</summary>
     /// <param name="settings">Настройки партии.</param>
-    /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан.</param>
-    /// <param name="viewModel">Готовая модель партии; <c>null</c> — создать свою.</param>
+    /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; в сборке модели не участвует.</param>
+    /// <param name="viewModel">Готовая модель партии; <c>null</c> — взять из композиционного корня.</param>
     /// <remarks>
     /// Готовая модель нужна оболочке режимов: она владеет моделью партии, поэтому переключение
-    /// между партией и задачами не сбрасывает партию (<c>DECISIONS.md</c>, D-061). Без неё вид
-    /// создаёт модель сам — так его по-прежнему можно собрать одним конструктором.
+    /// между партией и задачами не сбрасывает партию (<c>DECISIONS.md</c>, D-061). Без явной
+    /// модели вид берёт её у <see cref="AppComposition"/> — со своим оценщиком и настройками,
+    /// поэтому переданный <paramref name="evaluator"/> в этом случае не используется.
     /// </remarks>
     public BoardView(AppSettings settings, IPositionEvaluator? evaluator = null, MainViewModel? viewModel = null)
     {
@@ -296,7 +304,7 @@ public sealed partial class BoardView : UserControl
 
         AvaloniaXamlLoader.Load(this);
 
-        ViewModel = viewModel ?? new MainViewModel(settings, Random.Shared, evaluator);
+        ViewModel = viewModel ?? AppComposition.Resolve<MainViewModel>();
         DataContext = ViewModel;
 
         _boardControl = this.FindControl<BoardControl>("Board");

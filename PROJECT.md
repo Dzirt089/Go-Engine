@@ -58,6 +58,8 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
   совпадать по версии с управляемой, иначе сборка для Linux падает при запуске)
 - Microsoft.Extensions.Logging и Microsoft.Extensions.Logging.Abstractions — логирование;
   провайдер записи в файл свой (`GoEngine.App/Services/Logging`), внешние не добавляются
+- Microsoft.Extensions.DependencyInjection — композиция приложения: один провайдер и
+  регистрации моделей в `GoEngine.App/Composition` (D-145)
 - xUnit для тестов (Moq в проект не подключён)
 - Microsoft.Extensions.TimeProvider.Testing — `FakeTimeProvider` в тестах AI, App и Multiplayer (только тесты)
 - Microsoft.ML.OnnxRuntime — нейросетевая оценка v2 (проект `GoEngine.AI.Onnx`)

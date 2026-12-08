@@ -21,6 +21,8 @@
          в проект не добавляются). Пишет его только слой App — в Core и AI логов нет. -->
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Композиция приложения: один провайдер и регистрации моделей в Composition/AppComposition (D-145). -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>

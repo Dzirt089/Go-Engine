@@ -26,6 +26,11 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
   </ItemGroup>
 
+  <ItemGroup Label="Композиция">
+    <!-- Один контейнер на приложение: зависимости моделей собираются в AppComposition (D-145). -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Нейросеть (v2)">
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
   </ItemGroup>

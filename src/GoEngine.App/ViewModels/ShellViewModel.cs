@@ -84,40 +84,63 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="settings">Настройки партии: их же получает вид партии.</param>
     /// <param name="game">Модель представления партии.</param>
     /// <param name="problems">Модель представления задач: третий подраздел обучения.</param>
-    /// <param name="updates">
-    /// Модель обновления: приглашение и ход загрузки. <c>null</c> — общая модель приложения.
-    /// </param>
-    /// <param name="lessons">Модель представления обучения; <c>null</c> — встроенные уроки.</param>
+    /// <param name="updates">Модель обновления: приглашение и ход загрузки.</param>
+    /// <param name="lessons">Модель представления обучения.</param>
+    /// <param name="reviews">Разбор партий: практика после уроков.</param>
     /// <param name="theme">Выбранное оформление; <c>null</c> — системная тема.</param>
-    /// <param name="reviews">Разбор партий; <c>null</c> — встроенная библиотека.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
+    /// <remarks>
+    /// Все модели приходят снаружи: оболочка не собирает их сама и не читает статические
+    /// <c>App.*</c>. Зависимости собирает композиционный корень (<c>AppComposition</c>).
+    /// </remarks>
     public ShellViewModel(
         AppSettings settings,
         MainViewModel game,
         ProblemViewModel problems,
-        UpdateViewModel? updates = null,
-        LessonViewModel? lessons = null,
+        UpdateViewModel updates,
+        LessonViewModel lessons,
+        ReviewViewModel reviews,
         ThemeChoice? theme = null,
-        ReviewViewModel? reviews = null,
         StudyProgress? progress = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(problems);
+        ArgumentNullException.ThrowIfNull(updates);
+        ArgumentNullException.ThrowIfNull(lessons);
+        ArgumentNullException.ThrowIfNull(reviews);
 
         Settings = settings;
         Game = game;
         Problems = problems;
         Progress = progress ?? StudyProgress.Empty;
-
-        Lessons = lessons ?? new LessonViewModel(LessonLibrary.All, Progress);
-        Reviews = reviews ?? new ReviewViewModel(ReviewLibrary.All, Progress);
-        Updates = updates ?? global::GoEngine.App.App.Updates;
+        Lessons = lessons;
+        Reviews = reviews;
+        Updates = updates;
         _theme = theme ?? ThemeChoice.System;
 
         // Прогресс обучения пишет вид: оболочка только сообщает, что он изменился.
         Lessons.ProgressChanged += OnStudyProgressChanged;
         Reviews.ProgressChanged += OnStudyProgressChanged;
+    }
+
+    /// <summary>Создаёт оболочку для тестов и дизайнера: недостающие модели собираются по умолчанию.</summary>
+    /// <param name="settings">Настройки партии.</param>
+    /// <param name="game">Модель представления партии.</param>
+    /// <param name="problems">Модель представления задач.</param>
+    /// <remarks>
+    /// Внутренний и только для проверок: продукт собирает оболочку композиционным корнем.
+    /// Сборка по умолчанию здесь допустима — это тестовый путь, а не путь приложения.
+    /// </remarks>
+    internal ShellViewModel(AppSettings settings, MainViewModel game, ProblemViewModel problems)
+        : this(
+            settings,
+            game,
+            problems,
+            global::GoEngine.App.App.Updates,
+            new LessonViewModel(LessonLibrary.All, StudyProgress.Empty),
+            new ReviewViewModel(ReviewLibrary.All, StudyProgress.Empty))
+    {
     }
 
     /// <summary>Игрок выбрал другое оформление.</summary>
@@ -232,7 +255,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _ => "Партия с ИИ: щёлкните по доске, чтобы сделать ход."
     };
 
-    /// <summary>Собирает оболочку с настройками из файла и оценкой сети, заданной головой.</summary>
+    /// <summary>Собирает оболочку для тестов и дизайнера с настройками из файла и оценкой сети.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; <c>null</c> — без сети.</param>
     /// <param name="problems">Задачи; <c>null</c> — взять встроенную библиотеку.</param>
@@ -242,6 +265,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="reviews">Разбор партий; <c>null</c> — встроенная библиотека.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
     /// <returns>Оболочку с главным экраном, партией и обучением.</returns>
+    /// <remarks>
+    /// В продукте не используется: зависимости собирает <c>AppComposition</c>, а оболочка
+    /// приходит из контейнера. Метод оставлен с прежней сигнатурой для тестов и дизайнера.
+    /// </remarks>
     public static ShellViewModel Create(
         AppSettings settings,
         IPositionEvaluator? evaluator = null,
@@ -255,10 +282,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             settings,
             new MainViewModel(settings, Random.Shared, evaluator),
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
-            updates,
-            lessons is null ? null : new LessonViewModel(lessons, progress),
+            updates ?? global::GoEngine.App.App.Updates,
+            lessons is null ? new LessonViewModel(LessonLibrary.All, progress) : new LessonViewModel(lessons, progress),
+            reviews is null ? new ReviewViewModel(ReviewLibrary.All, progress) : new ReviewViewModel(reviews, progress),
             theme,
-            reviews is null ? null : new ReviewViewModel(reviews, progress),
             progress);
 
     /// <summary>Проверяет обновление при первом показе оболочки: один раз, в фоне и молча.</summary>

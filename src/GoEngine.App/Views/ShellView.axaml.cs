@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.Composition;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
@@ -61,18 +62,14 @@ public sealed partial class ShellView : UserControl
     /// <summary>Применённая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layout;
 
-    /// <summary>Создаёт оболочку с настройками из файла и оценкой сети, заданной головой.</summary>
+    /// <summary>Создаёт оболочку, беря модель из композиционного корня приложения.</summary>
     /// <remarks>
-    /// Стартовое состояние у обеих голов одно: приложение открывается на главном экране выбора
-    /// режима. Шторка меню партии автоматически не открывается — экран выбора сам объясняет,
-    /// с чего начать; действия партии остаются за кнопкой ☰ в её шапке.
+    /// Это путь разметки и дизайнера: <c>MainWindow.axaml</c> создаёт оболочку без параметров.
+    /// В продукте модель уже собрана контейнером и приходит явным конструктором; повторная
+    /// сборка здесь не нужна, поэтому настройки и оценка сети не читаются статически.
     /// </remarks>
     public ShellView()
-        : this(ShellViewModel.Create(
-            SettingsStore.Load(),
-            global::GoEngine.App.App.Evaluator,
-            theme: ThemeStore.Load(),
-            progress: ProgressStore.Load()))
+        : this(AppComposition.Resolve<ShellViewModel>())
     {
     }
 
@@ -117,7 +114,10 @@ public sealed partial class ShellView : UserControl
         {
             // Модели берутся у оболочки: у видов партии, задач, обучения и меню они те же,
             // что в модели оболочки.
-            GameArea = new BoardView(shell.Settings, global::GoEngine.App.App.Evaluator, shell.Game);
+            // Оценщик виду не передаётся: модель партии уже собрана композиционным корнем
+            // и несёт его в себе. Раньше здесь читался App.Evaluator, хотя при готовой модели
+            // аргумент не использовался.
+            GameArea = new BoardView(shell.Settings, viewModel: shell.Game);
             ProblemArea = new ProblemView(shell.Problems);
             LessonArea = new LessonView(shell.Lessons);
             ReviewArea = new ReviewView(shell.Reviews);
