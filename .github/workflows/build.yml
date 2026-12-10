@@ -33,10 +33,51 @@ env:
   DOTNET_VERSION: '8.0.427'
 
 jobs:
+  # Модели — часть репозитория (D-117), и actions/checkout уже приносит их в рабочую копию.
+  # Проверка вынесена в отдельную дешёвую job и стоит первой: повреждённый или подменённый файл
+  # роняет прогон за секунды и с понятным сообщением, а не четыре платформы спустя полчаса,
+  # когда битая модель уже упакована в архивы. Релиз models-v1 на GitHub — архив для
+  # восстановления; источником для сборки он больше не служит.
+  models-contract:
+    name: 'Модели: проверка контракта'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Наличие, размер и SHA-256 обоих файлов
+        run: |
+          declare -A sizes=(
+            ["kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx"]=75176902
+            ["kata9x9-finetuned.uint8.onnx"]=26831536
+          )
+          declare -A hashes=(
+            ["kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx"]="d9ea9db19c59f3934ef566abb8d296b3e94a22916a88352810499d02c88c5828"
+            ["kata9x9-finetuned.uint8.onnx"]="4ef793ffc3ca9c4fdd5d95f186c3a411129f2a707977227a2262c9f599d3c163"
+          )
+          for name in "${!hashes[@]}"; do
+            path="models/${name}"
+            if [ ! -f "${path}" ]; then
+              echo "модели нет в checkout: ${path}. Файлы обязаны лежать в репозитории (D-117); восстановить можно из архива (models/README.md)." >&2
+              exit 1
+            fi
+            actual_size=$(stat -c%s "${path}")
+            if [ "${actual_size}" != "${sizes[$name]}" ]; then
+              echo "размер модели не совпал: ${name}: ожидался ${sizes[$name]} байт, получен ${actual_size}" >&2
+              exit 1
+            fi
+            actual=$(sha256sum "${path}" | cut -d' ' -f1)
+            if [ "${actual}" != "${hashes[$name]}" ]; then
+              echo "SHA-256 не совпал: ${name}: ожидался ${hashes[$name]}, получен ${actual}" >&2
+              exit 1
+            fi
+            echo "модель на месте: ${name}, ${actual_size} байт, SHA-256 сходится"
+          done
+
   desktop:
     name: ${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    needs: models-contract
     strategy:
       fail-fast: false
       matrix:
@@ -72,29 +113,35 @@ jobs:
 
       # Модели кладём в сборку рядом с приложением: приложение ищет каталог models вверх от своего
       # исполняемого файла, поэтому после распаковки архива уровни с нейросетью работают сразу.
-      # Файлы берём из нашего релиза models-v1 (он публичный), а не с внешнего хостинга: сборка
-      # не зависит от чужой доступности. Хеш проверяем — иначе в релиз уйдёт битая поставка.
+      # Источник — файлы в репозитории (D-117): checkout уже принёс их, сеть не нужна, и сборка не
+      # зависит от доступности ни чужого хостинга, ни нашего релиза models-v1 (он остаётся архивом
+      # для восстановления). Размер и хеш сверяем на уже скопированном файле: в архив обязан уехать
+      # ровно тот файл, что прошёл проверку, иначе в релиз уйдёт битая поставка.
       - name: Модели нейросети в сборку
         shell: pwsh
-        env:
-          MODELS_TAG: models-v1
         run: |
           $dir = "./publish/${{ matrix.rid }}/models"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $models = @(
-            @{ Name = 'kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx'; Sha = 'D9EA9DB19C59F3934EF566ABB8D296B3E94A22916A88352810499D02C88C5828' },
-            @{ Name = 'kata9x9-finetuned.uint8.onnx'; Sha = '4EF793FFC3CA9C4FDD5D95F186C3A411129F2A707977227A2262C9F599D3C163' }
+            @{ Name = 'kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx'; Size = 75176902; Sha = 'D9EA9DB19C59F3934EF566ABB8D296B3E94A22916A88352810499D02C88C5828' },
+            @{ Name = 'kata9x9-finetuned.uint8.onnx'; Size = 26831536; Sha = '4EF793FFC3CA9C4FDD5D95F186C3A411129F2A707977227A2262C9F599D3C163' }
           )
           foreach ($model in $models) {
-            $url = "https://github.com/Dzirt089/Go-Engine/releases/download/$env:MODELS_TAG/$($model.Name)"
+            $source = Join-Path 'models' $model.Name
+            if (-not (Test-Path $source)) {
+              throw "модели нет в checkout: $source. Файлы обязаны лежать в репозитории (D-117); восстановить можно из архива (models/README.md)."
+            }
             $path = Join-Path $dir $model.Name
-            Write-Host "качаю модель: $($model.Name)"
-            Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing
+            Copy-Item -Path $source -Destination $path -Force
+            $actualSize = (Get-Item $path).Length
+            if ($actualSize -ne $model.Size) {
+              throw "размер модели не совпал: $($model.Name). Ожидался $($model.Size) байт, получен $actualSize"
+            }
             $hash = (Get-FileHash $path -Algorithm SHA256).Hash
             if ($hash -ne $model.Sha) {
               throw "SHA-256 не совпал: $($model.Name). Ожидался $($model.Sha), получен $hash"
             }
-            $size = [math]::Round((Get-Item $path).Length / 1MB, 1)
+            $size = [math]::Round($actualSize / 1MB, 1)
             Write-Host "модель на месте: $($model.Name), $size МБ, SHA-256 сходится"
           }
 
@@ -192,6 +239,7 @@ jobs:
     name: android (APK)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    needs: models-contract
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -206,30 +254,37 @@ jobs:
       # вне поддержки — сборка падает, хотя сам проект в порядке.
       # На Android каталог рядом с приложением недоступен, поэтому модели кладутся внутрь пакета
       # как assets/models: при первом запуске приложение копирует их в свой файловый каталог
-      # (AndroidModelStartup). Файлы берём из нашего релиза models-v1 и сверяем SHA-256 —
-      # иначе в пакет уедет битая модель, и это выяснится только на телефоне.
-      - name: Модели нейросети в пакет
-        env:
-          MODELS_TAG: models-v1
+      # (AndroidModelStartup). Файлы лежат в репозитории (D-117): checkout уже принёс их в
+      # models/, качать нечего, а PrepareModelAssets копирует их оттуда в Assets/models.
+      # Размер и SHA-256 сверяем до сборки — иначе в пакет уедет битая модель, и это выяснится
+      # только на телефоне.
+      - name: 'Модели нейросети: проверка в checkout'
         run: |
-          mkdir -p models
+          declare -A sizes=(
+            ["kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx"]=75176902
+            ["kata9x9-finetuned.uint8.onnx"]=26831536
+          )
           declare -A hashes=(
             ["kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx"]="d9ea9db19c59f3934ef566abb8d296b3e94a22916a88352810499d02c88c5828"
             ["kata9x9-finetuned.uint8.onnx"]="4ef793ffc3ca9c4fdd5d95f186c3a411129f2a707977227a2262c9f599d3c163"
           )
           for name in "${!hashes[@]}"; do
-            url="https://github.com/Dzirt089/Go-Engine/releases/download/${MODELS_TAG}/${name}"
-            echo "качаю модель: ${name}"
-            # Повторы обязательны: раздача релиза изредка отвечает 500, и из-за этого падал
-            # весь выпуск, хотя скачивание — не наша ошибка.
-            curl -L --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
-              -o "models/${name}" "$url"
-            actual=$(sha256sum "models/${name}" | cut -d' ' -f1)
+            path="models/${name}"
+            if [ ! -f "${path}" ]; then
+              echo "модели нет в checkout: ${path}. Файлы обязаны лежать в репозитории (D-117); восстановить можно из архива (models/README.md)." >&2
+              exit 1
+            fi
+            actual_size=$(stat -c%s "${path}")
+            if [ "${actual_size}" != "${sizes[$name]}" ]; then
+              echo "размер модели не совпал: ${name}: ожидался ${sizes[$name]} байт, получен ${actual_size}" >&2
+              exit 1
+            fi
+            actual=$(sha256sum "${path}" | cut -d' ' -f1)
             if [ "$actual" != "${hashes[$name]}" ]; then
               echo "SHA-256 не совпал: ${name}: ожидался ${hashes[$name]}, получен ${actual}" >&2
               exit 1
             fi
-            echo "модель на месте: ${name}, $(du -h "models/${name}" | cut -f1)"
+            echo "модель на месте: ${name}, ${actual_size} байт, SHA-256 сходится"
           done
 
       - name: Установка рабочей нагрузки Android
