@@ -1,7 +1,7 @@
 # backend.md — правила кода на C#/.NET
 
 > **Стек:** .NET 8 (LTS), C# 12, `net8.0`; голова Android — `net8.0-android34.0`.
-> **Интерфейс:** Avalonia UI 11.2.1, SkiaSharp 3.116.1, тема Fluent; головы — `GoEngine.App.Desktop` и `GoEngine.App.Android`.
+> **Интерфейс:** Avalonia UI 11.3.23, SkiaSharp 3.116.1, тема Fluent; головы — `GoEngine.App.Desktop` и `GoEngine.App.Android`.
 > **Данные:** офлайн-приложение без базы данных и ORM: настройки, прогресс и партии — файлы JSON и SGF.
 > **Тесты:** xUnit 2.9.3; время в тестах — `FakeTimeProvider` из `Microsoft.Extensions.TimeProvider.Testing`.
 > **Главное:** эталон формы — собранный код в `src`; при конфликте правила и примера приоритет у примера.

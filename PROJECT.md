@@ -52,7 +52,7 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
 
 - .NET 8 (LTS)
 - C# 12
-- Avalonia UI 11.x (библиотека интерфейса — `Avalonia`, `Avalonia.Skia`, `Avalonia.Themes.Fluent`;
+- Avalonia UI 11.3.x (сейчас 11.3.23; библиотека интерфейса — `Avalonia`, `Avalonia.Skia`, `Avalonia.Themes.Fluent`;
   `Avalonia.Desktop` — только в голове настольной версии, `Avalonia.Android` — только в голове Android)
 - SkiaSharp (и `SkiaSharp.NativeAssets.Linux`: нативная библиотека Skia для Linux обязана
   совпадать по версии с управляемой, иначе сборка для Linux падает при запуске)
