@@ -5392,3 +5392,17 @@ Desktop копирует файлы из checkout в `publish/<rid>/models` и �
 Проверки «модели внутри артефакта» (журнал Inno Setup, `unzip -l | grep assets/models/`, `libonnxruntime.so`) не тронуты.
 
 **Проверки:** YAML разобран парсером (3 job, `needs` на месте, табов нет); `bash -n` по всем bash-шагам; PowerShell-шаги разобраны `[Parser]::ParseInput`; новые скрипты прогнаны на реальном checkout — оба файла прошли размер и SHA-256, exit 0; `actionlint` в среде отсутствует — не проверялось.
+
+## D-147. UI-тесты без окна: `Avalonia.Headless` в отдельном тестовом проекте
+
+**Дата:** 2026-12-10. **Статус:** сделано (T-085, фаза C2).
+
+Проводка вида не проверялась ничем: клик по чипу формы, перерисовка доски и клик по доске проверялись глазами, а `Avalonia.Headless` был сознательно не добавлен (D-069, границы). Решение отменено: пакеты `Avalonia.Headless` и `Avalonia.Headless.XUnit` 11.3.23 добавлены, UI-тесты идут без окна операционной системы.
+
+Платформа живёт в **отдельном проекте** `src/GoEngine.App.Headless.Tests`, а не в `GoEngine.App.Tests`. Причина проверена на практике: headless подменяет процессные синглтоны (`Dispatcher.UIThread`, `FontManager`, рендер-интерфейс), и в общей сборке часть обычных видовых тестов падала с «Call from invalid thread» и «fonts:SystemFonts not present» даже после `Dispatcher.ResetForUnitTests` и повторной инициализации Skia. В отдельной сборке этого нет: `GoEngine.App.Tests` остаётся 1099 зелёных, как в базе.
+
+Стенд: `Support/HeadlessApp.cs` (`UseSkia` + `UseHeadless` с `UseHeadlessDrawing = false` — кадр рисует настоящий Skia, а не заглушка), `Support/HeadlessSession.cs` (сессия на тест, `Dispatch` в UI-поток), `Support/HeadlessScreen.cs` (окно в памяти и настоящий ввод `MouseDown`/`MouseUp`). Семь проверок: стенд и кадр, клик по чипу (меняется `SelectedShapeIndex`, класс `selected` переезжает), смена свойств доски запрашивает кадр (`RenderRequests`), клик по доске ставит камень, уход в обучение и возврат сохраняют партию.
+
+`GoEngine.App` открывает внутренности новому проекту (`InternalsVisibleTo`): тестам нужны `RenderRequests` доски и внутренние конструкторы видов.
+
+**Проверки:** сборка решения — 0 предупреждений, 0 ошибок; `GoEngine.App.Headless.Tests` — 7/7; `GoEngine.App.Tests` — 1099/1099; `GoEngine.Tests` — 1286 из 1288 (2 пропущенных, как в базе). Тест не пустой: при подмене `Classes.selected` на константу он падает, после возврата — снова зелёный.
