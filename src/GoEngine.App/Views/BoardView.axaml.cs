@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
@@ -1531,6 +1532,17 @@ public sealed partial class BoardView : UserControl
         if (_mobileTurnWhite is not null)
         {
             _mobileTurnWhite.IsVisible = stone && !finished && !IsBlackTurn();
+        }
+
+        // Экранный диктор камней не видит: имя доски — единственное, что он о ней скажет.
+        // Меняется оно там же, где строка состояния: оба отвечают на вопрос «что сейчас
+        // на доске». Своего свойства у доски нет — новое StyledProperty попало бы в список
+        // свойств отрисовки (BoardControlRenderRegistrationTests).
+        if (_boardControl is not null)
+        {
+            AutomationProperties.SetName(
+                _boardControl,
+                GameStatusLines.BoardName(ViewModel.Board.Size.Value, verdict, paused, ViewModel.ToMove));
         }
 
         SetText(_desktopStatus, status);

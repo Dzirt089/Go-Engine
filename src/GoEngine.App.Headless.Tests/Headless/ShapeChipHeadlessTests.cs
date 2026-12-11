@@ -1,6 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.VisualTree;
-using GoEngine.App.Controls;
 using GoEngine.App.Tests;
 using GoEngine.App.Views;
 
@@ -30,7 +27,7 @@ public sealed class ShapeChipHeadlessTests
 
             try
             {
-                var chips = Chips(view);
+                var chips = ShapeChipStrip.Chips(view);
 
                 Assert.True(chips.Count > 1, "в полосе форм должно быть больше одного чипа");
                 Assert.Equal(0, model.SelectedShapeIndex);
@@ -47,21 +44,5 @@ public sealed class ShapeChipHeadlessTests
                 window.Close();
             }
         });
-    }
-
-    /// <summary>Кнопки-чипы полосы форм в порядке показа.</summary>
-    /// <param name="view">Вид задач с полосой форм.</param>
-    /// <returns>Кнопки чипов слева направо.</returns>
-    /// <remarks>
-    /// Ищутся по дереву вида, а не по имени: чипы строит шаблон данных, и у них нет имён —
-    /// так же их видит и игрок. Класс <c>app-chip</c> ставит сама разметка полосы.
-    /// </remarks>
-    private static IReadOnlyList<Button> Chips(ProblemView view)
-    {
-        var strip = view.FindControl<ShapeChipsControl>("ShapeChips");
-
-        Assert.NotNull(strip);
-
-        return [.. strip!.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("app-chip"))];
     }
 }

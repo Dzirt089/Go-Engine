@@ -11,13 +11,19 @@
        прокрутка внутри панели уже один раз уводила содержимое разбора из видимой части (D-100). -->
   <StackPanel Spacing="4" Margin="0,0,0,6">
     <TextBlock x:Name="HeaderText" Classes="app-label" />
-    <ItemsControl x:Name="Chips">
+    <!-- Стрелки обрабатывает полоса, а не ItemsControl: контейнеры шаблона — ContentPresenter,
+         и собственной навигации по строкам у панели нет. -->
+    <ItemsControl x:Name="Chips" KeyDown="OnChipsKeyDown">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <WrapPanel Orientation="Horizontal" />
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
+        <!-- Чип для экранного диктора: подсветка и подсказка ему не видны, поэтому имя,
+             объяснение и состояние выбора передаются словами. Состояние — ItemStatus, а не
+             ToggleButton: переключатель сменил бы тип кнопки и сломал бы и стили Button.app-chip,
+             и обработчик нажатия, а диктор услышал бы то же самое «выбрано». -->
         <DataTemplate x:DataType="controls:ShapeChip">
           <Button Classes="app-chip"
                   Classes.selected="{Binding IsSelected}"
@@ -25,6 +31,9 @@
                   Content="{Binding Label}"
                   Tag="{Binding Number}"
                   ToolTip.Tip="{Binding Why}"
+                  AutomationProperties.Name="{Binding AutomationName}"
+                  AutomationProperties.HelpText="{Binding Why}"
+                  AutomationProperties.ItemStatus="{Binding Status}"
                   Click="OnChipClick" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>

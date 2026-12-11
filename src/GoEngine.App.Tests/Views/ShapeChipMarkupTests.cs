@@ -23,6 +23,40 @@ public sealed class ShapeChipMarkupTests
         Assert.Contains("Button.app-chip.selected", styles, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Чип_Назван_И_Объяснён_Для_Экранного_Диктора()
+    {
+        // Диктор читает не подпись кнопки, а её automation-имя: без него чип звучит как
+        // «кнопка 1) пасть тигра» без номера формы, а объяснение формы пропадает совсем.
+        var markup = File.ReadAllText(Markup("ShapeChipsControl.axaml"));
+
+        Assert.Contains("AutomationProperties.Name=\"{Binding AutomationName}\"", markup, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.HelpText=\"{Binding Why}\"", markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Состояние_Выбора_Названо_Для_Экранного_Диктора()
+    {
+        // Подсветка выбранного чипа диктору не видна: состояние обязано быть словом.
+        var markup = File.ReadAllText(Markup("ShapeChipsControl.axaml"));
+
+        Assert.Contains("AutomationProperties.ItemStatus=\"{Binding Status}\"", markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Доска_Названа_Для_Экранного_Диктора()
+    {
+        // Камни диктор не читает: без имени доска для него — безымянный элемент.
+        var markup = File.ReadAllText(Markup("BoardView.axaml"));
+        var start = markup.IndexOf("<controls:BoardControl", StringComparison.Ordinal);
+
+        Assert.True(start >= 0, "в разметке партии нет доски");
+
+        var element = markup[start..markup.IndexOf("/>", start, StringComparison.Ordinal)];
+
+        Assert.Contains("AutomationProperties.Name=", element, StringComparison.Ordinal);
+    }
+
     /// <summary>Файл разметки, скопированный рядом с тестовой сборкой.</summary>
     /// <param name="name">Имя файла.</param>
     /// <returns>Полный путь к файлу.</returns>

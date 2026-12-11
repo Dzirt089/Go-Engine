@@ -39,7 +39,12 @@
       <!-- Доска одна на обе раскладки: при переключении она переносится в другое место
            (BoardView.axaml.cs), а не создаётся заново. -->
       <Border x:Name="DesktopBoardHost" Grid.Column="0">
+        <!-- Имя доски для экранного диктора: камни он не читает, а имя говорит размер
+             и очередь хода. Полное имя ставит код вида (RefreshSummary): размер и состояние
+             меняются вместе со строкой статуса, а свойство доски для этого не заводится —
+             оно попало бы в список свойств отрисовки (BoardControlRenderRegistrationTests). -->
         <controls:BoardControl x:Name="Board"
+                               AutomationProperties.Name="Доска для игры в го"
                                Board="{Binding Board}"
                                LastMove="{Binding LastMove}"
                                Territory="{Binding Territory}" />

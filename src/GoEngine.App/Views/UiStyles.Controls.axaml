@@ -287,6 +287,16 @@
     <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
   </Style>
 
+  <!-- Фокус с клавиатуры: до этого чип, до которого дошли по Tab, ничем не отличался
+       от соседних, и было непонятно, какой из них получит нажатие. Рамка рисуется на
+       ContentPresenter — там же, где подложка выбранного чипа; толщина 2 против 1 отличает
+       фокус от выбора, поэтому два состояния не путаются. Цвет не меняет размер чипа:
+       подпись не сдвигается. -->
+  <Style Selector="Button.app-chip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
   <!-- Чип формы на телефоне: палец должен попадать в кнопку, а 36 точек меньше рекомендованных
        48 dp — и это одна из возможных причин жалобы «переключение не работает» на Android
        (D-116). Класс narrow ставит раскладка «доска и панель» на узком экране. -->
