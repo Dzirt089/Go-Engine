@@ -21,6 +21,8 @@
          в проект не добавляются). Пишет его только слой App — в Core и AI логов нет. -->
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Композиция приложения: один провайдер и регистрации моделей в Composition/AppComposition (D-145). -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +36,9 @@
        представления, а публичный API библиотеки при этом не расширяется. -->
   <ItemGroup>
     <InternalsVisibleTo Include="GoEngine.App.Tests" />
+    <!-- UI-тесты без окна (T-085, D-147): им нужен счётчик RenderRequests доски и внутренние
+         конструкторы видов — те же детали, что и обычным тестам вида. -->
+    <InternalsVisibleTo Include="GoEngine.App.Headless.Tests" />
   </ItemGroup>
 
   <ItemGroup>

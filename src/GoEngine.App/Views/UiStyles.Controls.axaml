@@ -188,7 +188,7 @@
 
   <!-- Подсветка включённого состояния ставится части шаблона, а не самой кнопке: Fluent рисует
        фон и рамку на ContentPresenter#PART_ContentPresenter внутри шаблона ToggleButton, поэтому
-       Background на кнопке не виден вовсе. Проверено по исходнику Avalonia 11.2.1
+       Background на кнопке не виден вовсе. Проверено по исходнику Avalonia 11.3.23
        (Controls/ToggleButton.xaml: внутри ^:checked стоит ^ /template/ ContentPresenter).
        Полужирная подпись остаётся на самой кнопке: шрифт шаблон не переопределяет. -->
   <Style Selector="ToggleButton.app-toggle:checked">
@@ -285,6 +285,16 @@
     <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+  </Style>
+
+  <!-- Фокус с клавиатуры: до этого чип, до которого дошли по Tab, ничем не отличался
+       от соседних, и было непонятно, какой из них получит нажатие. Рамка рисуется на
+       ContentPresenter — там же, где подложка выбранного чипа; толщина 2 против 1 отличает
+       фокус от выбора, поэтому два состояния не путаются. Цвет не меняет размер чипа:
+       подпись не сдвигается. -->
+  <Style Selector="Button.app-chip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
   </Style>
 
   <!-- Чип формы на телефоне: палец должен попадать в кнопку, а 36 точек меньше рекомендованных

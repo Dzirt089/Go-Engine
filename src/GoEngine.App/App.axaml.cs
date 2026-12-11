@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using GoEngine.AI;
+using GoEngine.App.Composition;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
@@ -173,16 +174,10 @@ public sealed partial class App : Application
     /// <summary>Модель обновления: общая для приглашения в оболочке и блока обновлений в настройках.</summary>
     /// <remarks>
     /// Одна на приложение: иначе проверка в настройках и приглашение при запуске показывали бы
-    /// разные состояния одного и того же обновления, а скачивание шло бы дважды. Собирается при
-    /// первом обращении, а не при загрузке типа: головы задают установщик и каталог после старта,
-    /// и раньше этого собрать службу не из чего.
+    /// разные состояния одного и того же обновления, а скачивание шло бы дважды. Приходит из
+    /// композиционного корня, поэтому вид «О программе» и оболочка видят один экземпляр.
     /// </remarks>
-    public static UpdateViewModel Updates => _updates.Value;
-
-    /// <summary>Отложенная сборка модели обновления.</summary>
-    private static readonly Lazy<UpdateViewModel> _updates = new(
-        static () => new UpdateViewModel(CreateUpdateService()),
-        LazyThreadSafetyMode.ExecutionAndPublication);
+    public static UpdateViewModel Updates => AppComposition.Resolve<UpdateViewModel>();
 
     /// <summary>Размер окна загрузки: небольшая карточка по центру экрана.</summary>
     private const double LoadingWidth = 420;
@@ -206,6 +201,11 @@ public sealed partial class App : Application
         // Оформление применяется до создания окна: иначе окно успело бы мигнуть светлым
         // на тёмной системе — а на телефоне это заметно сильнее, чем на настольном экране.
         ApplyTheme(ThemeStore.Load());
+
+        // Провайдер строится до окон: и окно, и оболочка, и модель обновления приходят из
+        // одного места. Головы успели зарегистрировать платформенные зависимости в Program.Main
+        // или в активности; фабрики читают App.* в момент разрешения, уже после подготовки.
+        AppComposition.Build();
 
         switch (ApplicationLifetime)
         {
@@ -232,6 +232,10 @@ public sealed partial class App : Application
                 {
                     ExitRequested = () => desktop.Shutdown();
                 }
+
+                // Синглтоны освобождаются, когда цикл сообщений действительно завершился:
+                // раньше этого окна ещё могут читать модели, а файлы лога и сети должны закрыться.
+                desktop.Exit += (_, _) => AppComposition.Dispose();
                 break;
 
             case ISingleViewApplicationLifetime mobile:
@@ -265,7 +269,7 @@ public sealed partial class App : Application
     {
         await PrepareAsync(view).ConfigureAwait(true);
 
-        var window = new MainWindow();
+        var window = AppComposition.Resolve<MainWindow>();
 
         desktop.MainWindow = window;
         window.Show();
@@ -299,7 +303,7 @@ public sealed partial class App : Application
             // Исключение при создании оболочки раньше терялось: задача запускается через `_ =`,
             // и игрок навсегда оставался на экране загрузки. Теперь причина попадает в лог,
             // а экран говорит, что случилось.
-            var shell = new ShellView();
+            var shell = AppComposition.Resolve<ShellView>();
 
             mobile.MainView = shell;
         }

@@ -1,4 +1,6 @@
+using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
+using GoEngine.Core;
 
 namespace GoEngine.App.Views;
 
@@ -15,6 +17,48 @@ public static class GameStatusLines
 {
     /// <summary>Название предварительного счёта: счёт показан, но пометки ещё можно изменить.</summary>
     private const string ProvisionalMark = "Счёт пока примерный";
+
+    /// <summary>Состояние доски после конца партии: хода больше нет.</summary>
+    private const string FinishedBoardMark = "партия окончена";
+
+    /// <summary>Состояние доски на паузе: ход не принимается.</summary>
+    private const string PausedBoardMark = "пауза";
+
+    /// <summary>Чей ход в родительном падеже: «ход чёрных».</summary>
+    private const string BlackTurnGenitive = "чёрных";
+
+    /// <summary>Чей ход в родительном падеже: «ход белых».</summary>
+    private const string WhiteTurnGenitive = "белых";
+
+    /// <summary>Имя доски для экранного диктора: размер и очередь хода.</summary>
+    /// <param name="size">Сторона доски: 9, 13 или 19.</param>
+    /// <param name="hasOutcome">У партии есть итог.</param>
+    /// <param name="paused">Партия на паузе: ход не принимается.</param>
+    /// <param name="toMove">Кто ходит: «Чёрные» или «Белые».</param>
+    /// <returns>«Доска 9×9, ход чёрных»; после итога — «Доска 9×9, партия окончена».</returns>
+    /// <remarks>
+    /// Камни диктор не читает: имя элемента — единственное, что он скажет о доске. Поэтому
+    /// в имя входит то, что игрок видит в строке статуса, — очередь хода или конец партии,
+    /// и меняется оно там же, где строка статуса (см. <c>BoardView.RefreshSummary</c>).
+    /// </remarks>
+    public static string BoardName(int size, bool hasOutcome, bool paused, string toMove)
+    {
+        var board = $"Доска {size}×{size}";
+
+        if (hasOutcome)
+        {
+            return $"{board}, {FinishedBoardMark}";
+        }
+
+        if (paused)
+        {
+            return $"{board}, {PausedBoardMark}";
+        }
+
+        var turn = toMove == StoneColorLabels.Label(StoneColor.White) ? WhiteTurnGenitive : BlackTurnGenitive;
+
+        return $"{board}, ход {turn}";
+    }
 
     /// <summary>Признак конца партии для шапки и панели.</summary>
     /// <remarks>

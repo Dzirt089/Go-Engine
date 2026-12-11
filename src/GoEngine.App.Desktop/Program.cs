@@ -1,7 +1,9 @@
 using Avalonia;
 using GoEngine.AI.Onnx;
+using GoEngine.App.Composition;
 using GoEngine.App.Diagnostics;
 using GoEngine.App.Services.Logging;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoEngine.App;
 
@@ -79,6 +81,21 @@ internal static class Program
         global::GoEngine.App.App.Prepare = LoadNetwork;
 
         ConfigureUpdates();
+
+        // Платформенные зависимости регистрируются в композиционном корне до запуска Avalonia.
+        // Фабрики читают App.* в момент разрешения: оценщик появляется только после подготовки
+        // сети, а звук и установщик уже заданы выше — порядок запуска не меняется.
+        AppComposition.Configure(services =>
+        {
+            services.AddSingleton<global::GoEngine.App.Rendering.ISoundPlayer>(
+                _ => global::GoEngine.App.App.Sound);
+            services.AddSingleton<GoEngine.AI.IPositionEvaluator>(
+                _ => global::GoEngine.App.App.Evaluator!);
+            services.AddSingleton<IReadOnlySet<int>>(
+                _ => global::GoEngine.App.App.ModelSizes);
+            services.AddSingleton<global::GoEngine.App.Services.Updates.IUpdateInstaller>(
+                _ => global::GoEngine.App.App.UpdateInstaller!);
+        });
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 

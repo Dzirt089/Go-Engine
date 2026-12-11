@@ -1,9 +1,11 @@
 using Android.App;
 using Android.OS;
+using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Android;
@@ -50,6 +52,22 @@ internal static class AndroidModelStartup
             global::GoEngine.App.App.ModelsStatus = ModelStatusText.Failed(reason);
             AppLogMessages.ModelsUnavailable(Log, reason);
         }
+    }
+
+    /// <summary>Регистрирует в композиционном корне зависимости подготовки моделей.</summary>
+    /// <remarks>
+    /// Оценщик и размеры моделей появляются в <c>App.Evaluator</c> и <c>App.ModelSizes</c> только
+    /// после фоновой подготовки, поэтому регистрируются фабрики: они читают значения в момент
+    /// разрешения, когда оболочка уже собирается. Снимок на этапе сборки провайдера оставил бы
+    /// телефон без уровней с нейросетью. Вызывается из активности до <c>base.OnCreate</c>.
+    /// </remarks>
+    public static void RegisterComposition()
+    {
+        global::GoEngine.App.Composition.AppComposition.Configure(services =>
+        {
+            services.AddSingleton<IPositionEvaluator>(_ => global::GoEngine.App.App.Evaluator!);
+            services.AddSingleton<IReadOnlySet<int>>(_ => global::GoEngine.App.App.ModelSizes);
+        });
     }
 
     /// <summary>Копирует модели и подключает оценщик; отказ обрабатывает вызывающий.</summary>

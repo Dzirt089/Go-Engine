@@ -5,6 +5,7 @@ using Android.Net.Wifi;
 using Android.OS;
 using Avalonia;
 using Avalonia.Android;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoEngine.App.Android;
 
@@ -36,6 +37,14 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
     /// активности в том же процессе — это уже пересоздание, где главный вид надо отвязать.
     /// </remarks>
     private static bool _activityCreated;
+
+    /// <summary>Платформенные регистрации добавлены в композиционный корень в этом процессе.</summary>
+    /// <remarks>
+    /// Регистрации живут дольше активности, а <c>AppComposition.Configure</c> после сборки
+    /// провайдера бросает исключение: активность пересоздаётся в том же процессе (смена
+    /// конфигурации, возврат из фона), поэтому добавлять их повторно не нужно и нельзя.
+    /// </remarks>
+    private static bool _compositionConfigured;
 
     /// <summary>Блокировка multicast/broadcast на Wi-Fi: без неё часть устройств (планшеты Huawei)
     /// в энергосбережении отбрасывает входящие объявления комнат, хотя сама отправляет их.</summary>
@@ -85,6 +94,17 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         global::GoEngine.App.App.ExitRequested = ExitGame;
         ConfigureUpdates();
 
+        // Платформенные зависимости регистрируются в композиционном корне до первого разрешения
+        // оболочки: экран загрузки открывается сразу, подготовка сети идёт в фоне, а оболочку
+        // собирают после неё. Порядок инициализации не меняется — значения App.* заданы выше,
+        // фабрики читают их в момент разрешения. Повторно Configure звать нельзя: после сборки
+        // провайдера он бросает, а провайдер живёт дольше активности.
+        if (!_compositionConfigured)
+        {
+            ConfigureComposition();
+            _compositionConfigured = true;
+        }
+
         base.OnCreate(savedInstanceState);
 
         // Подписка — после успешного создания активности: если base.OnCreate упадёт,
@@ -93,6 +113,26 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
 
         // Следующее создание активности в этом процессе уже должно отвязать главный вид.
         _activityCreated = true;
+    }
+
+    /// <summary>Регистрирует платформенные зависимости Android в композиционном корне.</summary>
+    /// <remarks>
+    /// Звук и установщик обновлений задаёт активность; оценщик и размеры моделей — подготовка
+    /// сети (<see cref="AndroidModelStartup.RegisterComposition"/>). Каталог скачанных пакетов
+    /// задаёт <see cref="ConfigureUpdates"/>, а служба обновления читает его вместе с установщиком
+    /// в момент разрешения (<c>App.CreateUpdateService</c>): отдельной регистрации не нужно.
+    /// </remarks>
+    private static void ConfigureComposition()
+    {
+        global::GoEngine.App.Composition.AppComposition.Configure(services =>
+        {
+            services.AddSingleton<global::GoEngine.App.Rendering.ISoundPlayer>(
+                _ => global::GoEngine.App.App.Sound);
+            services.AddSingleton<global::GoEngine.App.Services.Updates.IUpdateInstaller>(
+                _ => global::GoEngine.App.App.UpdateInstaller!);
+        });
+
+        AndroidModelStartup.RegisterComposition();
     }
 
     /// <summary>Включает/выключает «экран не гаснет» из модели партии.</summary>
@@ -158,6 +198,16 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         _multicastLock = null;
 
         base.OnDestroy();
+
+        // Провайдер освобождается только на настоящем завершении активности. При пересоздании
+        // (смена конфигурации) система вправе сначала создать новую активность, и её оболочка
+        // уже пользуется общими синглтонами: освобождение здесь оставило бы её без модели партии,
+        // таймеров и сети. Регистрации после Dispose остаются, поэтому следующий запуск соберёт
+        // провайдер заново; освобождаем после base.OnDestroy, когда оболочка уже отвязана.
+        if (!IsChangingConfigurations)
+        {
+            global::GoEngine.App.Composition.AppComposition.Dispose();
+        }
     }
 
     /// <summary>Закрывает приложение: выход из общего меню.</summary>

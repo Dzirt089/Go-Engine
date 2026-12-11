@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    UI-тесты без окна: приложение Avalonia поднимается платформой Avalonia.Headless,
+    окно операционной системы не создаётся. Отдельный проект, а не набор в GoEngine.App.Tests,
+    потому что headless-платформа подменяет процессные синглтоны (Dispatcher.UIThread, шрифты,
+    рендер): в одной сборке с проверками вида без окна они начинают падать с «Call from invalid
+    thread», даже когда состояние платформы возвращают после каждой проверки. Здесь платформа
+    живёт только внутри этой сборки, а GoEngine.App.Tests остаётся прежним.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>GoEngine.App.Headless.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Платформа без окон и её xUnit-интеграция: версия обязана совпадать с Avalonia
+         (см. Directory.Packages.props), иначе падает загрузка платформы. -->
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <!-- Кадр рисует настоящий SkiaSharp: на Linux без явной ссылки приезжает 2.88 (D-058). -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GoEngine.App\GoEngine.App.csproj" />
+  </ItemGroup>
+
+  <!-- Общие заготовки проверок берутся из GoEngine.App.Tests ссылкой, а не копией:
+       иначе модель для тестов и сценарии форм разъехались бы в двух проектах. -->
+  <ItemGroup>
+    <Compile Include="..\GoEngine.App.Tests\Support\TestViewModel.cs" Link="Support\TestViewModel.cs" />
+    <Compile Include="..\GoEngine.App.Tests\Support\ShapeScenarios.cs" Link="Support\ShapeScenarios.cs" />
+    <Compile Include="..\GoEngine.App.Tests\Support\FakeEvaluator.cs" Link="Support\FakeEvaluator.cs" />
+    <!-- Проверки вида идут по очереди: статический WeakEvents в Avalonia не потокобезопасен. -->
+    <Compile Include="..\GoEngine.App.Tests\TestParallelization.cs" Link="TestParallelization.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

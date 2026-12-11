@@ -2,7 +2,8 @@
 
 ## Что это
 
-Кроссплатформенная offline-игра Го (19×19, 13×13, 9×9) для Windows, macOS, Linux, iOS, Android.
+Кроссплатформенная offline-игра Го (19×19, 13×13, 9×9) для Windows, macOS, Linux и Android
+(iOS — в планах: платформенной головы и сборок пока нет).
 Игрок против AI. Сложность AI — от 30 кю до 10 кю (цель первой версии).
 
 **Текущий фактический уровень.** Без улучшений серии T-019a…T-019e движок играет на 20–15 кю:
@@ -51,13 +52,15 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
 
 - .NET 8 (LTS)
 - C# 12
-- Avalonia UI 11.x (библиотека интерфейса — `Avalonia`, `Avalonia.Skia`, `Avalonia.Themes.Fluent`;
+- Avalonia UI 11.3.x (сейчас 11.3.23; библиотека интерфейса — `Avalonia`, `Avalonia.Skia`, `Avalonia.Themes.Fluent`;
   `Avalonia.Desktop` — только в голове настольной версии, `Avalonia.Android` — только в голове Android)
 - SkiaSharp (и `SkiaSharp.NativeAssets.Linux`: нативная библиотека Skia для Linux обязана
   совпадать по версии с управляемой, иначе сборка для Linux падает при запуске)
 - Microsoft.Extensions.Logging и Microsoft.Extensions.Logging.Abstractions — логирование;
   провайдер записи в файл свой (`GoEngine.App/Services/Logging`), внешние не добавляются
-- xUnit + Moq для тестов
+- Microsoft.Extensions.DependencyInjection — композиция приложения: один провайдер и
+  регистрации моделей в `GoEngine.App/Composition` (D-145)
+- xUnit для тестов (Moq в проект не подключён)
 - Microsoft.Extensions.TimeProvider.Testing — `FakeTimeProvider` в тестах AI, App и Multiplayer (только тесты)
 - Microsoft.ML.OnnxRuntime — нейросетевая оценка v2 (проект `GoEngine.AI.Onnx`)
 - `System.CommandLine` — не используется
@@ -143,17 +146,18 @@ src/
 (`Core` → `AI` → `AI.Onnx` → `App` → `Tests` → `App.Tests`). Конфигурации — только
 `Debug|Any CPU` и `Release|Any CPU`: сборки под системы задаются идентификатором `-r <rid>`.
 
-В корне репозитория лежат документы-контракты (`GO_RULES.md`, `AGENTS.md`, `AGENTS_GO.md`,
-`PROJECT.md`, `REQUIREMENTS.md`, `DECISIONS.md`, `PLAN.md`, папка `TASKS/`; `STATE.md` и
-`GIT.md` — локальные рабочие документы, в .gitignore), скрипты
+В корне репозитория лежат документы-контракты (`GO_RULES.md`, `backend.md`, `AGENTS.md`,
+`AGENTS_GO.md`, `PROJECT.md`, `REQUIREMENTS.md`, `DECISIONS.md`, `PLAN.md`, `README.md`,
+`LICENSE`, `prompts.md`), скрипты
 проверки и сборки, `.editorconfig` (правила редактора для документов и скриптов),
 `.gitattributes` (LF во всех текстовых файлах), `global.json` (минимальная версия SDK)
 и `.github/workflows/ci.yml`. Эти файлы не переезжают в подпапки: на них ссылаются правила
-проекта и стартовый брифинг сессии.
+проекта и стартовый брифинг сессии. Тексты задач — в `docs/tasks/`; что не хранится в git —
+раздел «Что не хранится в git» в `docs/00-setup.md` и `.gitignore`.
 
 Роли документов не пересекаются: `REQUIREMENTS.md` — что требуется и в каком статусе
-(с критериями приёмки), `PLAN.md` — состав фаз и их итог, `TASKS/` — тексты задач,
-`docs/10-implementation-log.md` — хронология, `STATE.md` — локальный снимок «где мы сейчас»,
+(с критериями приёмки), `PLAN.md` — состав фаз и их итог, `docs/tasks/` — тексты задач,
+`docs/10-implementation-log.md` — хронология, `docs/08-known-issues.md` — что открыто сейчас,
 `DECISIONS.md` — почему сделано так.
 
 ## Как проверять проект

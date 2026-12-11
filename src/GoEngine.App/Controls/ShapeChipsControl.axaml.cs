@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.VisualTree;
 using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Controls;
@@ -128,7 +130,7 @@ public sealed partial class ShapeChipsControl : UserControl
             if (!ReferenceEquals(shapes, _lastShapes))
             {
                 _lastShapes = shapes;
-                _chipItems = [.. shapes.Select(shape => new ShapeChip(shape.Number, shape.Label, shape.Why))];
+                _chipItems = [.. shapes.Select(shape => new ShapeChip(shape.Number, shape.Label, shape.Name, shape.Why))];
                 _chips.ItemsSource = _chipItems;
             }
 
@@ -164,5 +166,63 @@ public sealed partial class ShapeChipsControl : UserControl
         {
             SelectedIndex = number - 1;
         }
+    }
+
+    /// <summary>Переключает выбранную форму стрелками влево и вправо.</summary>
+    /// <param name="sender">Полоса чипов.</param>
+    /// <param name="e">Аргументы события клавиатуры.</param>
+    /// <remarks>
+    /// Без обработчика клавиатура давала только переход по Tab, а форму пришлось бы выбирать
+    /// щелчком: игрок с клавиатуры видел подсветку на доске, но не мог сменить форму. Фокус
+    /// ставится кнопке чипа, а не контейнеру: контейнер шаблона данных — ContentPresenter,
+    /// и фокус на нём ничего не значит. За края список не заворачивается: переход с последней
+    /// формы на первую читался бы как потеря фокуса.
+    /// </remarks>
+    private void OnChipsKeyDown(object? sender, KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+
+        var step = e.Key switch
+        {
+            Key.Left => -1,
+            Key.Right => 1,
+            _ => 0
+        };
+
+        if (step == 0 || _chipItems.Count == 0)
+        {
+            return;
+        }
+
+        // Номер чипа известен кнопке через Tag: по нему же приходит щелчок. Если фокус стоит
+        // не на чипе (панель получила его иначе), отсчётом служит показанный выбор.
+        var current = e.Source is Button { Tag: int number } ? number - 1 : SelectedIndex;
+        var next = Math.Clamp(current + step, 0, _chipItems.Count - 1);
+
+        e.Handled = true;
+
+        if (next != current)
+        {
+            SelectedIndex = next;
+        }
+
+        FocusChip(next);
+    }
+
+    /// <summary>Ставит фокус на чип с указанным номером.</summary>
+    /// <param name="index">Индекс формы, начиная с нуля.</param>
+    private void FocusChip(int index)
+    {
+        if (_chips?.ContainerFromIndex(index) is not { } container)
+        {
+            return;
+        }
+
+        container.GetVisualDescendants().OfType<Button>().FirstOrDefault()?.Focus(NavigationMethod.Directional);
     }
 }

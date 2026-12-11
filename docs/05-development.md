@@ -41,8 +41,8 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 ## Что делает `check.ps1`
 
 1. Собирает решение без предупреждений (warnings-as-errors).
-2. Гоняет **оба** набора тестов (домен ~1226, приложение ~922).
-3. Прогоняет проверочные режимы приложения без окна (16 режимов, см. ниже).
+2. Гоняет **оба** набора тестов (домен ~1281 + 2 пропущенных, приложение ~1094).
+3. Прогоняет проверочные режимы приложения без окна: список — в `check.ps1`, описание — ниже.
 4. Опционально `--stress` — много партий подряд.
 
 Код возврата ≠ 0 — проверка не пройдена. CI использует те же команды (`ci.yml`).
@@ -76,7 +76,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 
 Полностью — `AGENTS.md` (обязателен). Самое важное:
 
-- слои `Core ← AI ← App`, `Problems` между ними; нарушение — критический дефект;
+- слои `Core ← AI ← Problems ← App` и `Core ← Multiplayer ← App`; нарушение — критический дефект;
 - `sealed`, file-scoped namespace, `_camelCase`, `[]` для коллекций, `IReadOnlyList<T>` наружу;
 - доменные типы — `Enumeration`, не `enum`;
 - ожидаемые исходы — `Result`, `DomainException` только на инварианты;
@@ -90,10 +90,11 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 
 ## Git и задачи
 
-- `GIT.md` — правила веток и коммитов; сообщение — по сути изменения, ссылка на `D-xxx`/`T-xxx`.
-- Задачи — `TASKS/T-0NN-*.md` по шаблону `TASK_TEMPLATE.md`; отчёты — `REPORTS/`.
+- Ветки и пуш — по `docs/00-setup.md` (раздел «Схема remote — по факту»): remote один,
+  `origin` → GitHub; пуш в `main` — это выпуск. Сообщение — по сути изменения, ссылка на `D-xxx`/`T-xxx`.
+- Задачи — `docs/tasks/T-0NN-*.md` (в git); отчёты QA — `artifacts/` локально, в git не входят.
 - Решение оформляется как `## D-0xx. Название` в `DECISIONS.md` (причина, последствия, альтернативы).
-- `artifacts/`, `tools/`, `TASKS/`, `REPORTS/` в git не входят.
+- `artifacts/`, `tools/` и рабочие документы агента (`.gitignore`) в git не входят.
 - Перед коммитом: `./check.ps1`, `git add src <документы>`, осмысленное сообщение.
 
 ## Общие ресурсы (важно)

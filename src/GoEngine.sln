@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GoEngine.Problems", "GoEngi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GoEngine.Multiplayer", "GoEngine.Multiplayer\GoEngine.Multiplayer.csproj", "{87B185A0-02B8-40AF-AF18-10DDC15242D8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GoEngine.App.Headless.Tests", "GoEngine.App.Headless.Tests\GoEngine.App.Headless.Tests.csproj", "{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -143,6 +145,18 @@ Global
 		{87B185A0-02B8-40AF-AF18-10DDC15242D8}.Release|x64.Build.0 = Release|Any CPU
 		{87B185A0-02B8-40AF-AF18-10DDC15242D8}.Release|x86.ActiveCfg = Release|Any CPU
 		{87B185A0-02B8-40AF-AF18-10DDC15242D8}.Release|x86.Build.0 = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|x64.Build.0 = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Debug|x86.Build.0 = Debug|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|x64.ActiveCfg = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|x64.Build.0 = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|x86.ActiveCfg = Release|Any CPU
+		{2418A879-BD4D-42EF-9BC7-C189B4CE80B3}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
