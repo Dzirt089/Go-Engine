@@ -44,7 +44,7 @@
 ```
 Ты не пишешь код. Ты разбираешь задачу.
 
-Прочитай: AGENTS.md, backend.md, TASK.md, 2–3 файла из samples/.
+Прочитай: AGENTS.md, backend.md, TASK.md, 2–3 файла из src.
 
 Задача:
 <текст задачи>
@@ -399,7 +399,7 @@ Diff: <вставить>
 | Переписал тест | «Верни тест как был. Объясни, почему падал.» |
 | «Готово» без запуска | «Покажи вывод команд. Без вывода не принимаю.» |
 | Переписал полпроекта | «Откати всё вне плана. Остальное — в открытые вопросы.» |
-| Свой базовый класс | «Базовые классы только из samples/Root/. Откати.» |
+| Свой базовый класс | «Базовые классы только из src. Откати.» |
 | Тащит Docker или Kafka | «Среды нет. backend.md §5 и §11.» |
 | Пятый раз чинит одно | «Стоп. Try a radically different approach — попробуй принципиально другой вариант и объясни, что не сходилось в прежнем.» |
 | Выдумал API или версию | «Откуда ты это взял? Проверь по документации, а не по памяти.» |
@@ -461,7 +461,7 @@ Diff: <вставить>
 
 ## Эталон
 
-<на что смотреть как на образец: `samples/...`, соседний модуль, готовый сервис>
+<на что смотреть как на образец: `src`, соседний модуль, готовый сервис>
 
 ## Что можно параллелить
 
@@ -550,7 +550,7 @@ Diff: <вставить>
 Партиалы-контракты: _Counters.cshtml, _Pager.cshtml (в Pages/Shared и Pages/Admin НК). _SortHeader.cshtml в этой задаче не переносится.
 Экраны-образцы: Dashboard.cshtml, Cards/Index.cshtml, Cards/Details.cshtml, FeedJobs/Index.cshtml и FeedJobs/Edit.cshtml — образец для «Заданий синхронизации» с действием повтора, Outbox/Index.cshtml, Inbox/Index.cshtml.
 Read-слой образца: AdminReadService.cs, AdminListPageModel.cs, AdminModels.cs.
-Форма C#-кода (по AGENTS.md): samples/ProductCard.cs, samples/ProductCardConfiguration.cs, samples/ExternalServiceErrorClassifier.cs.
+Форма C#-кода (по AGENTS.md): собранный код в `src` — например, `src/GoEngine.Core/Board/Board.cs` и `src/GoEngine.App/Composition/AppComposition.cs`.
 Что можно параллелить
 Единица работы	Файлы	Зависит от
 Роли и вход (User / Admin, политики, cookie)	Gateway/src/GISMT.Gateway.Web/ServiceCollectionExtensions.cs, Admin/GatewayAdminAuthOptions.cs, Admin/AdminPolicies.cs (новый), Pages/Admin/Account/Login.cshtml(.cs), Logout.cshtml.cs	—
