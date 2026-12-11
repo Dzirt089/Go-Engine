@@ -75,6 +75,58 @@
 
 ## Открытые вопросы
 
-- `samples/` в git — это примеры формы кода чужого DDD-проекта (`GISMT.NationalCatalog`). Ссылки на них из правил убраны
-  (эталон — `src`), но сами файлы остаются в репозитории. Нужно решение: оставить как справочник или удалить.
+- `samples/` в git — это примеры формы кода чужого DDD-проекта (`GISMT.NationalCatalog`). **Решено 2026-12-11:** удалить
+  из репозитория (D-150); файлы удалены, ссылки в `prompts.md` переведены на `src`.
 - `DECISIONS.md` D-039 упоминает профиль моделей «7×7–11×11», а код ограничивает ровно 9×9. Историческую запись не правил.
+
+## Продолжение (2026-12-11)
+
+**Исходный HEAD:** `5733edb`. **Ветка:** `task/T-085-portable-onboarding-and-di`.
+**PR:** [#1](https://github.com/Dzirt089/Go-Engine/pull/1) (`task/T-085-portable-onboarding-and-di` → `main`). `main` не тронут.
+**Коммиты продолжения:** `796ff5d` — удаление `samples/`, D-150 и правка `prompts.md`; этот отчёт — последний коммит ветки (`git log -1`).
+
+### Что проверено
+
+| Проверка | Команда | Результат |
+|---|---|---|
+| Сборка решения | `dotnet build src/GoEngine.sln -c Debug -p:NuGetAudit=false` | 0 предупреждений, 0 ошибок |
+| Тесты решения | `dotnet test src/GoEngine.sln --no-build -p:NuGetAudit=false` | `GoEngine.Tests` 1286 из 1288 (2 пропущенных), `GoEngine.App.Tests` 1104, `GoEngine.App.Headless.Tests` 10 |
+| Полный гейт | `pwsh -NoProfile -File ./check.ps1` | `EXIT=0`, «Go Engine: всё зелёное»; 12 режимов без окна и `--stress` (16 200 партий за ~100 с) |
+| CI на PR | `ci.yml`, run [#179](https://github.com/Dzirt089/Go-Engine/actions/runs/48745688339) | success: Linux (сборка, тесты, режимы) и Windows (`check.ps1 -SkipStress`) |
+| Android Debug | `dotnet build GoEngine.App.Android.csproj -c Debug -p:NuGetAudit=false -p:AndroidSdkDirectory=<sdk> -p:JavaSdkDirectory=<jdk17>` на .NET SDK 8.0.427 + workload `android` + platform 34 | 0 ошибок, 1 предупреждение `XA1006` (targetSdkVersion 28 при TargetFramework API 34); APK `com.goengine.app-Signed.apk` — 118,1 МБ |
+| Модели в APK | разбор zip: `assets/models/*.onnx` | 75 176 902 и 26 831 536 байт — совпадают с репозиторием |
+| Живой Android-смоук | эмулятор API 35, `adb install`, `am start`, скриншоты | старт → главный экран → партия (ход камнем и ответ ИИ) → задача 1 (D9, G9) → задача 2 (A6, A5, B7) → урок (шаг 1 из 7) → меню/тема → поворот в альбом и обратно. PID приложения после поворота не изменился (4559), партия сохранилась; падений и ANR в logcat нет |
+| Доступность в живом окне | UI Automation по окну Desktop | чипы: `Name` «Форма 1: ноби» / «Форма 2: косуми», `HelpText` — объяснение формы, `ItemStatus` «выбрано» / «не выбрано»; фокус-рамка видна; стрелка → переключает форму и `ItemStatus` |
+
+**Числа тестов до/после:** без изменений — 1286 из 1288 (2 пропущенных), 1104, 10. Код в этой части не менялся, поэтому числа обязаны совпасть с контрольными на `5733edb`; они совпали.
+
+### Чего стоило Android-смоук
+
+- Локально не было .NET 8 SDK: поставлен 8.0.427 в пользовательский каталог, workload `android` — туда же.
+- В Android SDK не было platform 34: поставлен в пользовательский `%LOCALAPPDATA%\Android\Sdk` (в `Program Files` запись недоступна), сборка запускается с `-p:AndroidSdkDirectory=...` и `JAVA_HOME` на JDK 17.
+- Debug-APK, установленный вручную, падает с «No assemblies found ... Fast Deployment»: для ручной установки нужен `-p:EmbedAssembliesIntoApk=true` (или `dotnet build -t:Run`). Это ограничение Debug-сборки, не дефект кода.
+- Предупреждение `XA1006` (targetSdkVersion 28 при API 34) было и раньше; поведение не менялось. Оставлено как есть, чтобы не менять политику targetSdk без решения владельца.
+
+### Удаление `samples/` (D-150)
+
+Владелец 2026-12-11 решил удалить `samples/` — 7 файлов примеров чужого DDD-проекта (`GISMT.NationalCatalog`). Выполнено `git rm -r samples`; в `prompts.md` четыре ссылки `samples/` заменены на `src`. Исторические D-141, план и прежние разделы отчёта не переписывались.
+
+Проверка: `git grep -n "samples/" -- AGENTS.md AGENTS_GO.md backend.md prompts.md` — пусто (код выхода 1). `.gitignore` возвращён к HEAD по решению владельца; в коммит вошли только удаление `samples/`, `prompts.md` и `DECISIONS.md`.
+
+### Что не проверено
+
+- **`build.yml` / релизные артефакты на ветке.** Этот workflow вызывается из `latest.yml` (push в `main`) и `release.yml` (тег), на ветке/PR не запускается. Android-APK и установщик проверены только локально; подпись релиза и `update.json` — после слияния.
+- **Звук Narrator.** У агента нет аудиоканала: фактическую речь не прослушивал. Проверено дерево UI Automation, которое Narrator читает (Name/HelpText/ItemStatus), видимая рамка фокуса и переключение стрелкой; это подтверждает данные, но не сам звук.
+- **TalkBack на Android живьём.** Эмулятор использовался без включённого TalkBack; UIA-свойства проверены на Windows.
+- **Слияние и выпуск.** Не делались: нужен явный ответ владельца.
+
+### Новые решения
+
+- **D-150** — `samples/` удалён из репозитория по решению владельца; эталон формы — `src`.
+
+Других `D-xxx` нет: код, пакеты и поведение не менялись. Замечание `XA1006` и неполная миграция статических `App.*` (D-145) остаются открытыми вопросами, а не принятыми решениями.
+
+### Что нужно от владельца
+
+1. **Слияние в `main`** — только после явного «да»: пуш в `main` запускает `latest.yml` → `build.yml` → выпуск `v0.2.<run_number>`.
+2. **`XA1006` / targetSdkVersion 28** — оставить или поднимать targetSdk отдельной задачей (влияет на поведение Android).
