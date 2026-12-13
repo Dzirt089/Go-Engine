@@ -847,11 +847,36 @@ public sealed partial class BoardView : UserControl
         try
         {
             await using var stream = await file.OpenWriteAsync();
-            var saved = SgfStore.Save(ViewModel.ToSgfGame(), stream);
+
+            Result saved;
+            int moveCount;
+
+            if (ViewModel.HasLoadedSgfTree)
+            {
+                // Загруженная из SGF партия сохраняется деревом: линейная SgfGame потеряла бы
+                // фору, очередь и служебные свойства (регрессия ревью T-086).
+                var tree = ViewModel.ToSgfTree();
+
+                if (!tree.IsSuccess)
+                {
+                    AppLogMessages.SgfFailed(_log, "Сохранение партии", tree.Error ?? "причина неизвестна");
+                    ShowHint(tree.Error ?? "Не удалось собрать дерево партии.");
+                    return;
+                }
+
+                saved = SgfStore.SaveTree(tree.Value!, stream);
+                moveCount = MainLineMoveCount(tree.Value!);
+            }
+            else
+            {
+                var game = ViewModel.ToSgfGame();
+                saved = SgfStore.Save(game, stream);
+                moveCount = game.Moves.Count;
+            }
 
             if (saved.IsSuccess)
             {
-                AppLogMessages.SgfSaved(_log, file.Name, ViewModel.ToSgfGame().Moves.Count);
+                AppLogMessages.SgfSaved(_log, file.Name, moveCount);
             }
             else
             {
@@ -883,7 +908,7 @@ public sealed partial class BoardView : UserControl
         try
         {
             await using var stream = await file.OpenReadAsync();
-            var loaded = SgfStore.Load(stream);
+            var loaded = SgfStore.LoadTree(stream);
 
             if (!loaded.IsSuccess)
             {
@@ -892,8 +917,18 @@ public sealed partial class BoardView : UserControl
                 return;
             }
 
-            _ = ViewModel.LoadGameAsync(loaded.Value);
-            AppLogMessages.SgfLoaded(_log, file.Name, loaded.Value.Moves.Count);
+            // Ошибку применения (расстановка, очередь хода, правила) показываем игроку:
+            // раньше Result терялся, и партия молча не загружалась.
+            var applied = await ViewModel.LoadGameAsync(loaded.Value!).ConfigureAwait(true);
+
+            if (!applied.IsSuccess)
+            {
+                AppLogMessages.SgfFailed(_log, "Загрузка партии", applied.Error ?? "причина неизвестна");
+                ShowHint(applied.Error ?? "Не удалось применить партию из файла.");
+                return;
+            }
+
+            AppLogMessages.SgfLoaded(_log, file.Name, MainLineMoveCount(loaded.Value!));
             ShowHint($"Партия загружена: {file.Name}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
@@ -901,6 +936,22 @@ public sealed partial class BoardView : UserControl
             AppLogMessages.SgfFailed(_log, "Загрузка партии", exception.Message);
             ShowHint($"Не удалось прочитать партию: {exception.Message}");
         }
+    }
+
+    /// <summary>Считает ходы главной линии дерева для журнала загрузки.</summary>
+    /// <param name="tree">Прочитанное дерево.</param>
+    /// <returns>Число свойств <c>B</c>/<c>W</c> в узлах главной линии.</returns>
+    private static int MainLineMoveCount(SgfTree tree)
+    {
+        var count = 0;
+
+        foreach (var node in tree.MainLine)
+        {
+            count += node.GetValues(SgfPropertyNames.BlackMove).Count;
+            count += node.GetValues(SgfPropertyNames.WhiteMove).Count;
+        }
+
+        return count;
     }
 
     /// <summary>Выбирает файл для сохранения партии.</summary>

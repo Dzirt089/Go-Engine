@@ -63,6 +63,56 @@ public sealed class UndoTests
     }
 
     [Fact]
+    public void Ход_После_Отмены_И_Возврата_Остаётся_В_Списке()
+    {
+        // Регрессия T-086: снимок возврата хранил только число ходов, и Redo не возвращал
+        // сам ход — список Moves после «Отменить → Вернуть» был короче на ход.
+        var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
+        var first = Move.Play(new Point(4, 4), StoneColor.Black);
+        var second = Move.Play(new Point(2, 2), StoneColor.White);
+        _ = game.Play(first);
+        _ = game.Play(second);
+
+        _ = game.Undo();
+        _ = game.Redo();
+
+        Assert.Equal(2, game.Moves.Count);
+        Assert.Equal(second, game.Moves[^1]);
+        Assert.Equal(2, game.MoveNumber);
+    }
+
+    [Fact]
+    public void Возврат_Паса_Восстанавливает_Список_Ходов()
+    {
+        var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
+        _ = game.Play(Move.Play(new Point(4, 4), StoneColor.Black));
+        var pass = Move.Pass(StoneColor.White);
+        _ = game.Play(pass);
+
+        _ = game.Undo();
+        _ = game.Redo();
+
+        Assert.Equal(2, game.Moves.Count);
+        Assert.Equal(pass, game.Moves[^1]);
+    }
+
+    [Fact]
+    public void Возврат_Сдачи_Восстанавливает_Список_Ходов()
+    {
+        var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
+        _ = game.Play(Move.Play(new Point(4, 4), StoneColor.Black));
+        var resign = Move.Resign(StoneColor.White);
+        _ = game.Play(resign);
+
+        _ = game.Undo();
+        _ = game.Redo();
+
+        Assert.Equal(2, game.Moves.Count);
+        Assert.Equal(resign, game.Moves[^1]);
+        Assert.Equal(GameStatus.FinishedByResign, game.Status);
+    }
+
+    [Fact]
     public void Undo_Восстанавливает_Статус_Партии()
     {
         var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);

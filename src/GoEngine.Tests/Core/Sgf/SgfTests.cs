@@ -127,11 +127,32 @@ public sealed class SgfTests
     }
 
     [Fact]
-    public void Sgf_Ход_Вне_Доски_Не_Восстанавливается()
+    public void Sgf_Ход_Вне_Доски_Отказ()
     {
-        var restored = SgfReader.Read("(;GM[1]SZ[9];B[kk])").Value.ToGameState();
+        // Регрессия ревью T-086: B[kk] на 9×9 — не ход, а ошибка координаты.
+        Assert.False(SgfReader.Read("(;GM[1]SZ[9];B[kk])").IsSuccess);
+    }
 
-        Assert.False(restored.IsSuccess);
+    [Fact]
+    public void Sgf_TT_На_19_Читается_Как_Пас()
+    {
+        var restored = SgfReader.Read("(;GM[1]SZ[19];B[tt])").Value;
+
+        Assert.Equal(MoveType.Pass, restored.Moves[0].Type);
+    }
+
+    [Fact]
+    public void Sgf_Несколько_Партий_Отказ()
+    {
+        var parsed = SgfReader.ReadTree("(;GM[1]SZ[9])(;GM[1]SZ[9])");
+
+        Assert.Contains("несколько партий", parsed.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sgf_Повтор_Хода_В_Узле_Отказ()
+    {
+        Assert.False(SgfReader.Read("(;GM[1]SZ[9];B[aa][bb])").IsSuccess);
     }
 
     [Fact]

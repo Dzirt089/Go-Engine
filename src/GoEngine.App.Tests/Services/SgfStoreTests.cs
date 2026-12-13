@@ -11,6 +11,8 @@ namespace GoEngine.App.Tests;
 /// </remarks>
 public sealed class SgfStoreTests
 {
+    private static readonly string[] HandicapStones = ["cc", "gg"];
+
     [Fact]
     public void Партия_Переживает_Круговорот_Через_Поток()
     {
@@ -73,6 +75,77 @@ public sealed class SgfStoreTests
         var saved = SgfStore.Save(SampleGame(), stream);
 
         Assert.False(saved.IsSuccess);
+    }
+
+    [Fact]
+    public void SaveTree_В_Поток_Только_Для_Чтения_Даёт_Отказ()
+    {
+        var tree = SgfReader.ReadTree("(;GM[1]FF[4]SZ[9])").Value!;
+        using var stream = new MemoryStream(new byte[16], writable: false);
+
+        var saved = SgfStore.SaveTree(tree, stream);
+
+        Assert.False(saved.IsSuccess);
+        Assert.Contains("записи", saved.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SaveTree_С_Недопустимым_Путём_Даёт_Отказ_Без_Исключения()
+    {
+        var tree = SgfReader.ReadTree("(;GM[1]FF[4]SZ[9])").Value!;
+        var path = Path.GetTempPath() + "bad\0name.sgf";
+
+        Result saved = default;
+        var exception = Record.Exception(() => saved = SgfStore.SaveTree(tree, path));
+
+        Assert.Null(exception);
+        Assert.False(saved.IsSuccess);
+        Assert.Contains("путь", saved.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Save_С_Недопустимым_Путём_Даёт_Отказ_Без_Исключения()
+    {
+        var path = Path.GetTempPath() + "bad\0name.sgf";
+
+        Result saved = default;
+        var exception = Record.Exception(() => saved = SgfStore.Save(SampleGame(), path));
+
+        Assert.Null(exception);
+        Assert.False(saved.IsSuccess);
+        Assert.Contains("путь", saved.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Дерево_Переживает_Круговорот_С_Вариантом_И_Неизвестным_Свойством()
+    {
+        const string text = "(;GM[1]FF[4]SZ[9]XU[значение];B[ee](;W[cc];B[gg])(;W[ge]))";
+        var tree = SgfReader.ReadTree(text).Value!;
+
+        using var stream = new MemoryStream();
+        Assert.True(SgfStore.SaveTree(tree, stream).IsSuccess);
+
+        stream.Position = 0;
+        var loaded = SgfStore.LoadTree(stream);
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.Equal(2, loaded.Value!.Root.Children[0].Children.Count);
+        Assert.Equal("значение", loaded.Value.Root.GetValue("XU"));
+    }
+
+    [Fact]
+    public void Дерево_Форы_Переживает_Круговорот_Через_Поток()
+    {
+        const string text = "(;GM[1]FF[4]SZ[9]HA[2]AB[cc][gg]AW[ee]PL[W])";
+        var tree = SgfReader.ReadTree(text).Value!;
+
+        using var stream = new MemoryStream();
+        Assert.True(SgfStore.SaveTree(tree, stream).IsSuccess);
+
+        stream.Position = 0;
+        var loaded = SgfStore.LoadTree(stream).Value!;
+
+        Assert.Equal(HandicapStones, loaded.Root.GetValues("AB"));
     }
 
     /// <summary>Собирает небольшую партию для круговорота.</summary>

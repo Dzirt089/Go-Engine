@@ -89,6 +89,36 @@ public sealed class UndoTests
     }
 
     [Fact]
+    public async Task Сохранение_После_Redo_Содержит_Возвращённый_Ход()
+    {
+        // Регрессия T-086: после «Отменить → Вернуть» ход пропадал из Moves, и SGF сохранял
+        // партию без него. Проверяется весь путь: модель → дерево → текст SGF → разбор обратно.
+        var model = Create();
+        var tree = SgfReader.ReadTree("(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[5.5])").Value!;
+        Assert.True(model.LoadGame(tree).IsSuccess);
+
+        _ = await model.PlayMoveAsync(new Point(4, 4));
+        _ = await model.PlayMoveAsync(new Point(2, 2));
+
+        var before = model.ToSgfGame().Moves.ToArray();
+        Assert.True(before.Length >= 2);
+
+        Assert.True(model.Undo());
+        Assert.True(model.Redo());
+
+        var built = model.ToSgfTree();
+        Assert.True(built.IsSuccess, built.Error);
+
+        var text = SgfWriter.WriteTree(built.Value!);
+        var reread = SgfReader.ReadTree(text);
+        Assert.True(reread.IsSuccess, reread.Error);
+
+        var restored = reread.Value!.ToGameState();
+        Assert.True(restored.IsSuccess, restored.Error);
+        Assert.Equal(before, restored.Value!.Moves);
+    }
+
+    [Fact]
     public void Отмена_И_Возврат_Сохраняют_Историю_Суперко()
     {
         // Ход, повторяющий позицию партии, запрещён и после отмены с возвратом: история позиций
