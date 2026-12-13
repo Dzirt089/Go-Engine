@@ -220,7 +220,7 @@ internal static class Program
 
     /// <summary>Ищет каталог моделей вверх от каталога сборки.</summary>
     /// <returns>Путь к каталогу <c>models</c> или <c>null</c>, если его нет.</returns>
-    private static string? FindModelsDirectory()
+    internal static string? FindModelsDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
 

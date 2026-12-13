@@ -79,6 +79,14 @@ internal static class ModeArguments
     /// <remarks>Режим не ходит в интернет: логика службы проверяется на подставном ответе сервера.</remarks>
     public const string Update = "--update";
 
+    /// <summary>Ручная калибровка силы уровней: матрица «уровень против уровня».</summary>
+    /// <remarks>
+    /// Режим играет часы и в <c>check.ps1</c> / CI не входит: его запускают вручную, а таблица
+    /// винрейтов попадает в отчёт задачи. Фиксированный seed делает прогон воспроизводимым;
+    /// аргументы режима разбирает <see cref="GoEngine.App.Calibration.CalibrationOptions"/>.
+    /// </remarks>
+    public const string Calibrate = "--calibrate";
+
     /// <summary>Проверка лога падений: пишет события и намеренно падает.</summary>
     /// <remarks>
     /// Режим не входит в <c>check.ps1</c>: он завершается падением по замыслу, а проверка проекта
