@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using GoEngine.AI;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Tests;
@@ -75,6 +76,59 @@ public sealed class ReviewHeadlessTests
         });
     }
 
+    /// <summary>При наличии цены видны лучший ход и хотя бы один элемент списка дорогих ходов.</summary>
+    [Fact]
+    public void Экран_Разбора_Показывает_Лучший_Ход_И_Дорогие_Ходы()
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+            var view = new ReviewView(model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var next = view.FindControl<Button>("NextButton");
+                var bestMove = view.FindControl<TextBlock>("BestMoveText");
+                var expensivePanel = view.FindControl<StackPanel>("ExpensiveMovesPanel");
+                var expensiveList = view.FindControl<ItemsControl>("ExpensiveMovesList");
+
+                Assert.NotNull(next);
+                Assert.NotNull(bestMove);
+                Assert.NotNull(expensivePanel);
+                Assert.NotNull(expensiveList);
+                Assert.False(bestMove!.IsVisible, "строка лучшего хода видна до расчёта");
+
+                HeadlessScreen.Click(window, next!);
+
+                await HeadlessScreen.WaitAsync(
+                    () => model.Cost is not null && model.HasExpensiveMoves,
+                    "цена хода с дорогим ходом не посчиталась");
+                window.UpdateLayout();
+                HeadlessScreen.Pump();
+
+                Assert.True(bestMove.IsVisible, "строка лучшего хода не видна после расчёта");
+                Assert.Contains("Лучший ход:", bestMove.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.True(expensivePanel!.IsVisible, "список дорогих ходов не виден");
+                Assert.NotEmpty(expensiveList!.Items.OfType<object>());
+
+                var items = expensiveList
+                    .GetVisualDescendants()
+                    .OfType<TextBlock>()
+                    .Where(text => text.Text?.StartsWith("Ход ", StringComparison.Ordinal) == true)
+                    .ToList();
+
+                Assert.NotEmpty(items);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Партия 13×13 без заметок: цена хода считается числом (C1).</summary>
     /// <returns>Тестовая партия на два хода.</returns>
     private static ReviewGame TestGame() => new(
@@ -110,6 +164,45 @@ public sealed class ReviewHeadlessTests
             policy[0] = 1.0;
 
             return new PositionEvaluation(policy, 0.5, area);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик с перевесом в очках: цена хода даёт потерю выше порога дорогого хода.</summary>
+    private sealed class LeadEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var size = board.Size.Value;
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            var blackLead = 0.0;
+
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var stone = board.At(new GoEngine.Core.Point((byte)x, (byte)y));
+
+                    if (stone == StoneColor.Black)
+                    {
+                        blackLead += x + y;
+                    }
+                    else if (stone == StoneColor.White)
+                    {
+                        blackLead -= x + y;
+                    }
+                }
+            }
+
+            var lead = toMove == StoneColor.White ? -blackLead : blackLead;
+
+            return new PositionEvaluation(policy, 0.5, area, lead);
         }
 
         /// <inheritdoc />

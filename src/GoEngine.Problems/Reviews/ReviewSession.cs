@@ -61,7 +61,18 @@ public sealed class ReviewSession
     /// без повторного проигрывания записи. История не растёт после отмены токена (D-156):
     /// оценка позиции её не касается, а ход в партию добавляет только <c>Advance</c>.
     /// </remarks>
-    public IReadOnlyList<Board> Positions => _positions.AsReadOnly();
+    public IReadOnlyList<Board> Positions
+    {
+        get
+        {
+            // Снимок под тем же замком, что и запись в Advance/GoTo: фоновая оценка читает
+            // историю одновременно с ходом разбора, и List<T> без замка не потокобезопасен.
+            lock (_sync)
+            {
+                return _positions.ToList().AsReadOnly();
+            }
+        }
+    }
 
     /// <summary>Сколько ходов партии уже сыграно.</summary>
     public int MoveNumber => _played;
@@ -238,9 +249,13 @@ public sealed class ReviewSession
         Message = Game.Summary;
 
         // История строится заново от начала: возврат и переход не копят дубли, а Positions
-        // остаётся «N+1 на N ходов» в любой момент разбора (T-086 C1).
-        _positions.Clear();
-        _positions.Add(_board);
+        // остаётся «N+1 на N ходов» в любой момент разбора (T-086 C1). Замок тот же, что
+        // у BoardBefore: фоновая цена хода не должна застать список посреди очистки.
+        lock (_sync)
+        {
+            _positions.Clear();
+            _positions.Add(_board);
+        }
 
         while (_played < moveNumber)
         {
@@ -401,6 +416,11 @@ public sealed class ReviewSession
         {
             progress?.Report(100);
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Result<ReviewCost>.Fail(CancellationText);
+            }
+
             return Result<ReviewCost>.Ok(Unavailable(moveNumber, played, null));
         }
 
@@ -432,6 +452,11 @@ public sealed class ReviewSession
             // Сеть 9×9 не считает перевес в очках (контракт OnnxModelTests): показывать число
             // значило бы выдумать его. Лучший ход политики при этом остаётся полезным.
             progress?.Report(100);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Result<ReviewCost>.Fail(CancellationText);
+            }
 
             return Result<ReviewCost>.Ok(Unavailable(moveNumber, played, best));
         }
@@ -493,6 +518,13 @@ public sealed class ReviewSession
         }
 
         var cost = new ReviewCost(moveNumber, played, best, lossPoints, lossWinProbability);
+
+        // Финальная проверка перед записью: отмена между пробами не должна оставить
+        // в кэше цену, которую игрок уже не ждёт.
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Result<ReviewCost>.Fail(CancellationText);
+        }
 
         RememberCost(cost);
         progress?.Report(100);
@@ -557,7 +589,9 @@ public sealed class ReviewSession
 
         var evaluated = new EvaluationAdapter(_evaluator).Evaluate(board, toMove, Game.Komi, moves);
 
-        if (evaluated.IsSuccess)
+        // Отменённая оценка в кэш не попадает: токен мог быть отменён внутри вызова оценщика,
+        // а кэш переживает отмену и вернул бы её следующему расчёту.
+        if (evaluated.IsSuccess && !cancellationToken.IsCancellationRequested)
         {
             lock (_sync)
             {
@@ -682,7 +716,12 @@ public sealed class ReviewSession
         // что было на доске, когда игрок выбирал ход.
         _before = _board;
         _board = _board.ApplyMove(move);
-        _positions.Add(_board);
+
+        lock (_sync)
+        {
+            _positions.Add(_board);
+        }
+
         _played++;
         _passes = move.Type == MoveType.Pass ? _passes + 1 : 0;
         _answered = false;

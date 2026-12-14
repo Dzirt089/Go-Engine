@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Avalonia.Controls;
 using GoEngine.AI;
 using GoEngine.App.Services;
@@ -269,7 +270,7 @@ public sealed class ReviewViewModelTests
         try
         {
             var evaluator = new GatedEvaluator(gate);
-            var model = new ReviewViewModel([TestGame()], null, evaluator);
+            var model = new ReviewViewModel([TestGame9()], null, evaluator);
 
             model.Next();
             await WaitAsync(() => evaluator.Started, "оценка первого хода не началась");
@@ -281,7 +282,7 @@ public sealed class ReviewViewModelTests
 
             gate.Set();
 
-            await Task.Delay(50);
+            await WaitAsync(() => evaluator.Finished == 2, "оба расчёта оценки завершились");
 
             Assert.Equal(1, model.Cost?.MoveNumber);
             Assert.False(model.IsEvaluating);
@@ -297,28 +298,95 @@ public sealed class ReviewViewModelTests
     [Fact]
     public async Task События_цены_поднимаются_в_контексте_интерфейса()
     {
-        var context = new RecordingContext();
+        using var context = new RecordingContext();
         var previous = SynchronizationContext.Current;
+        var evaluator = new LeadEvaluator();
+        var handlerThreads = new List<int>();
+        var gate = new object();
 
         try
         {
             SynchronizationContext.SetSynchronizationContext(context);
 
-            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
-            var raised = 0;
+            var model = new ReviewViewModel([TestGame()], null, evaluator);
             model.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ReviewViewModel.CostText))
+                // Первое уведомление до входа в оценщик поднимается синхронно в вызывающем
+                // потоке; проверяется публикация результата фонового расчёта.
+                if (e.PropertyName != nameof(ReviewViewModel.CostText) || !evaluator.Entered)
                 {
-                    raised++;
+                    return;
+                }
+
+                lock (gate)
+                {
+                    handlerThreads.Add(Environment.CurrentManagedThreadId);
                 }
             };
 
             model.Next();
-            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            // Убираем контекст с потока теста: продолжения ожидания не должны маскировать
+            // публикацию — события модели обязаны идти через поток самого контекста.
+            SynchronizationContext.SetSynchronizationContext(previous);
+
+            await WaitAsync(
+                () =>
+                {
+                    lock (gate)
+                    {
+                        return model.Cost is not null && handlerThreads.Count > 0;
+                    }
+                },
+                "цена хода не посчиталась");
 
             Assert.True(context.Posts > 0, "PropertyChanged не прошёл через контекст интерфейса");
-            Assert.True(raised > 0, "CostText не уведомлён");
+
+            int[] threads;
+            lock (gate)
+            {
+                threads = [.. handlerThreads];
+            }
+
+            Assert.NotEmpty(threads);
+            Assert.All(threads, thread => Assert.Equal(context.ThreadId, thread));
+            Assert.DoesNotContain(evaluator.ThreadId, threads);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Дорогие ходы отбираются по порогу 5,0 очка: меньшая потеря в список не попадает.</summary>
+    [Fact]
+    public async Task Дорогие_ходы_отбираются_по_порогу_ExpensiveThresholdPoints()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var expensive = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+
+            expensive.Next();
+            await WaitAsync(() => expensive.Cost is not null, "цена хода не посчиталась");
+
+            Assert.Equal(5.0, ReviewViewModel.ExpensiveThresholdPoints);
+            Assert.Single(expensive.ExpensiveMoves);
+            Assert.Equal(0, expensive.ExpensiveMoves[0].MoveNumber);
+            Assert.True(expensive.ExpensiveMoves[0].LossPoints >= ReviewViewModel.ExpensiveThresholdPoints);
+            Assert.Single(expensive.ExpensiveMoveLines);
+            Assert.Contains("Ход 0: потеря", expensive.ExpensiveMoveLines[0], StringComparison.Ordinal);
+
+            var cheap = new ReviewViewModel([TestGame()], null, new FlatEvaluator());
+
+            cheap.Next();
+            await WaitAsync(() => cheap.Cost is not null, "цена хода без потери не посчиталась");
+
+            Assert.True(cheap.HasCost);
+            Assert.Empty(cheap.ExpensiveMoves);
+            Assert.False(cheap.HasExpensiveMoves);
         }
         finally
         {
@@ -344,6 +412,23 @@ public sealed class ReviewViewModelTests
 
         Assert.Fail($"не дождались: {because}");
     }
+
+    /// <summary>Партия 9×9 без заметок: один вызов оценщика на цену хода, числа в очках нет.</summary>
+    /// <returns>Тестовая партия на два хода.</returns>
+    private static ReviewGame TestGame9() => new(
+        "test9",
+        "Тестовая партия 9×9",
+        "Проверка отмены",
+        "движок",
+        "вы и движок",
+        "ничья",
+        BoardSize.Size9,
+        Komi.For(BoardSize.Size9),
+        [
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White)
+        ],
+        []);
 
     /// <summary>Партия 13×13 без заметок: цена хода считается в очках (C1).</summary>
     /// <returns>Тестовая партия на два хода.</returns>
@@ -401,16 +486,43 @@ public sealed class ReviewViewModelTests
     private sealed class LeadEvaluator : IPositionEvaluator
     {
         private int _calls;
+        private int _threadId;
+        private volatile bool _entered;
 
         /// <summary>Сколько раз оценщик был вызван.</summary>
         public int Calls => Volatile.Read(ref _calls);
 
+        /// <summary>Оценщик уже вошёл в вызов: первое синхронное уведомление не проверяем.</summary>
+        public bool Entered => _entered;
+
+        /// <summary>Поток, в котором выполнялся <see cref="Evaluate"/>.</summary>
+        public int ThreadId => Volatile.Read(ref _threadId);
+
         /// <inheritdoc />
         public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
         {
+            Volatile.Write(ref _threadId, Environment.CurrentManagedThreadId);
+            _entered = true;
             _ = Interlocked.Increment(ref _calls);
 
             return EvaluateLead(board, toMove);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик без потери: перевес не зависит от хода, цена равна нулю.</summary>
+    private sealed class FlatEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area, 0.0);
         }
 
         /// <inheritdoc />
@@ -422,6 +534,7 @@ public sealed class ReviewViewModelTests
     {
         private readonly ManualResetEventSlim _gate;
         private int _calls;
+        private int _finished;
         private int _first = 1;
         private volatile bool _started;
 
@@ -435,6 +548,9 @@ public sealed class ReviewViewModelTests
         /// <summary>Сколько раз оценщик был вызван.</summary>
         public int Calls => Volatile.Read(ref _calls);
 
+        /// <summary>Сколько вызовов оценщика завершилось.</summary>
+        public int Finished => Volatile.Read(ref _finished);
+
         /// <inheritdoc />
         public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
         {
@@ -446,17 +562,43 @@ public sealed class ReviewViewModelTests
                 _ = _gate.Wait(TimeSpan.FromSeconds(5));
             }
 
-            return EvaluateLead(board, toMove);
+            var evaluation = EvaluateLead(board, toMove);
+            _ = Interlocked.Increment(ref _finished);
+
+            return evaluation;
         }
 
         /// <inheritdoc />
         public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
     }
 
-    /// <summary>Контекст синхронизации с подсчётом перекладываний: след маршрута событий.</summary>
-    private sealed class RecordingContext : SynchronizationContext
+    /// <summary>Контекст синхронизации с отдельным «UI»-потоком: ловит публикацию с фона.</summary>
+    /// <remarks>
+    /// Прежняя версия выполняла <see cref="Post"/> синхронно в вызывающем потоке, поэтому
+    /// проверка «событие пришло в UI-поток» проходила и без перекладывания. Теперь действия
+    /// ставит в очередь и выполняет выделенный поток-владелец, как настоящий UI-поток.
+    /// </remarks>
+    private sealed class RecordingContext : SynchronizationContext, IDisposable
     {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
+        private readonly object _queueGate = new();
+        private readonly Thread _thread;
         private int _posts;
+        private bool _disposed;
+
+        /// <summary>Создаёт контекст и запускает поток-владелец очереди.</summary>
+        public RecordingContext()
+        {
+            _thread = new Thread(Loop)
+            {
+                IsBackground = true,
+                Name = "ReviewViewModelTests.UI"
+            };
+            _thread.Start();
+        }
+
+        /// <summary>Поток-владелец контекста: события из очереди выполняются только в нём.</summary>
+        public int ThreadId => _thread.ManagedThreadId;
 
         /// <summary>Сколько действий было переложено через контекст.</summary>
         public int Posts => Volatile.Read(ref _posts);
@@ -464,8 +606,50 @@ public sealed class ReviewViewModelTests
         /// <inheritdoc />
         public override void Post(SendOrPostCallback d, object? state)
         {
-            _ = Interlocked.Increment(ref _posts);
-            d(state);
+            lock (_queueGate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _ = Interlocked.Increment(ref _posts);
+                _queue.Add((d, state));
+            }
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            lock (_queueGate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                _queue.CompleteAdding();
+            }
+
+            // Свой поток не ждём, иначе Dispose из самого контекста заблокирует сам себя:
+            // поток фоновый и завершится сразу после текущего действия.
+            if (Environment.CurrentManagedThreadId != _thread.ManagedThreadId
+                && _thread.Join(TimeSpan.FromSeconds(2)))
+            {
+                _queue.Dispose();
+            }
+        }
+
+        /// <summary>Выполняет поставленные действия в потоке контекста.</summary>
+        private void Loop()
+        {
+            SynchronizationContext.SetSynchronizationContext(this);
+
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+            {
+                callback(state);
+            }
         }
     }
 

@@ -101,18 +101,36 @@
                        Text="{Binding MoveCounter}"
                        FontWeight="SemiBold" />
 
-            <!-- Цена хода и фоновая оценка (C1): честный текст цены, полоса хода оценки и две
-                 кнопки — «Ещё раз» пересчитывает цену, «Экспорт SGF» сохраняет разбор главной
-                 линии. Панель видна, когда цена есть или считается, чтобы не занимать место
-                 пустой строкой «оценка недоступна» до первого расчёта. -->
+            <!-- Цена хода и фоновая оценка (C1): честный текст цены, лучший ход, список дорогих
+                 ходов, полоса хода оценки и две кнопки — «Ещё раз» пересчитывает цену, «Экспорт
+                 SGF» сохраняет разбор главной линии. Блок остаётся в разметке всегда, а строка
+                 цены, лучший ход и список скрыты до появления своих данных: пустая «оценка
+                 недоступна» до первого расчёта читалась бы как поломка. -->
             <StackPanel x:Name="CostPanel" Spacing="4" Margin="0,4,0,0">
 
               <TextBlock x:Name="CostTextBlock"
                          Text="{Binding CostText}"
                          IsVisible="{Binding ShowsCost}"
-                         Classes.cost-available="{Binding HasCost}"
                          TextWrapping="Wrap"
                          FontWeight="SemiBold" />
+
+              <TextBlock x:Name="BestMoveText"
+                         Text="{Binding BestMoveText}"
+                         IsVisible="{Binding HasBestMove}"
+                         TextWrapping="Wrap" />
+
+              <StackPanel x:Name="ExpensiveMovesPanel" Spacing="2" IsVisible="{Binding HasExpensiveMoves}">
+                <TextBlock x:Name="ExpensiveMovesTitle"
+                           Text="Дорогие ходы"
+                           Classes="app-label" />
+                <ItemsControl x:Name="ExpensiveMovesList" ItemsSource="{Binding ExpensiveMoveLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
 
               <ProgressBar x:Name="CostProgress"
                            Minimum="0"
@@ -125,7 +143,7 @@
                 <Button x:Name="RetryButton"
                         Content="Ещё раз"
                         Classes="app-action"
-                        IsEnabled="{Binding CanGoBack}" />
+                        IsEnabled="{Binding CanRetry}" />
                 <Button x:Name="ExportSgfButton"
                         Content="Экспорт SGF"
                         Classes="app-action" />

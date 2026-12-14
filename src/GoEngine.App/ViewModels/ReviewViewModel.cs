@@ -30,7 +30,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Честный текст, когда цену хода посчитать нечем: нет модели, доска 9×9 или сбой сети.</summary>
     public const string CostUnavailableText = "Оценка недоступна";
 
-    /// <summary>Порог дорогого хода в очках: потеря не меньше порога (C1).</summary>
+    /// <summary>
+    /// Порог дорогого хода в очках: ход с потерей не меньше 5,0 очка считается дорогим (C1).
+    /// </summary>
     public const double ExpensiveThresholdPoints = 5.0;
 
     /// <remarks>
@@ -47,7 +49,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
-        nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves)
+        nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
+        nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
@@ -71,6 +74,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<Point> _lastCaptured = [];
     private StoneColor _lastCapturedColor = StoneColor.Empty;
     private CancellationTokenSource? _analysis;
+    private readonly object _analysisSync = new();
     private int _analysisVersion;
     private ReviewCost? _cost;
     private bool _isEvaluating;
@@ -198,9 +202,14 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         _ = Interlocked.Increment(ref _analysisVersion);
-        _analysis?.Cancel();
-        _analysis?.Dispose();
-        _analysis = null;
+
+        // Источник только отменяется: его задача ещё может проверять токен. Освободит источник
+        // та задача, когда закончится (FinishAnalysis), чтобы не отобрать CTS у живого расчёта.
+        lock (_analysisSync)
+        {
+            _analysis?.Cancel();
+            _analysis = null;
+        }
     }
 
     /// <summary>Прогресс обучения изменился: оболочка записывает его в файл.</summary>
@@ -285,6 +294,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Можно вернуться на ход назад.</summary>
     public bool CanGoBack => _session.MoveNumber > 0;
 
+    /// <summary>Можно пересчитать цену хода: ход сыгран и оценка уже не идёт.</summary>
+    public bool CanRetry => _session.MoveNumber > 0 && !_isEvaluating;
+
     /// <summary>Есть что подсказать.</summary>
     public bool CanHint => _session.CanHint;
 
@@ -339,12 +351,50 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Ход оценки в процентах от 0 до 100.</summary>
     public int EvaluationProgress => _evaluationProgress;
 
-    /// <summary>Дорогие ходы партии: потеря в очках не меньше порога <see cref="ExpensiveThresholdPoints"/>.</summary>
+    /// <summary>
+    /// Дорогие ходы партии: потеря в очках не меньше порога
+    /// <see cref="ExpensiveThresholdPoints"/> (5,0 очка).
+    /// </summary>
     /// <remarks>
     /// Список ведётся по уже посчитанным ценам сессии: на 9×9, без модели и без головы владения
     /// числа нет, и таких ходов здесь нет (C2). Обновляется вместе с ценой хода.
     /// </remarks>
     public IReadOnlyList<ReviewCost> ExpensiveMoves => _session.ExpensiveCosts(ExpensiveThresholdPoints);
+
+    /// <summary>Строка «Лучший ход: …» для панели цены или пустая, если лучший ход неизвестен.</summary>
+    /// <remarks>
+    /// Показывается по <see cref="ReviewCost.BestMove"/>, когда оценка уже есть: на 9×9 число
+    /// в очках не считается, но лучший ход политики остаётся полезным (C2).
+    /// </remarks>
+    public string BestMoveText => _cost is { BestMove: { } move }
+        ? $"Лучший ход: {DescribeMove(move)}"
+        : string.Empty;
+
+    /// <summary>Есть лучший ход для показа в панели цены.</summary>
+    public bool HasBestMove => BestMoveText.Length > 0;
+
+    /// <summary>Строки списка дорогих ходов для панели разбора.</summary>
+    /// <remarks>
+    /// Формат строки — «Ход N: потеря X очков»; список строится по тем же ценам, что и
+    /// <see cref="ExpensiveMoves"/>, с порогом <see cref="ExpensiveThresholdPoints"/>.
+    /// </remarks>
+    public IReadOnlyList<string> ExpensiveMoveLines =>
+        _session.ExpensiveCosts(ExpensiveThresholdPoints)
+            .Select(static cost => cost.LossPoints is { } points
+                ? $"Ход {cost.MoveNumber}: потеря {points.ToString("0.0", CultureInfo.InvariantCulture)} очков"
+                : $"Ход {cost.MoveNumber}: потеря по вероятности победы")
+            .ToList()
+            .AsReadOnly();
+
+    /// <summary>Есть дорогие ходы для показа списком.</summary>
+    public bool HasExpensiveMoves => ExpensiveMoveLines.Count > 0;
+
+    /// <summary>Описывает ход словами: координата точки или «пас».</summary>
+    /// <param name="move">Ход партии.</param>
+    /// <returns>Координата точки или слово «пас».</returns>
+    private static string DescribeMove(Move move) => move.Type == MoveType.Play
+        ? move.Point.ToString()
+        : "пас";
 
     /// <summary>Считает цену последнего сыгранного хода в фоне.</summary>
     /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
@@ -364,7 +414,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             return Task.FromResult(Result<ReviewCost>.Fail("Ход ещё не сыгран: оценивать нечего."));
         }
 
-        return AnalyzeAsync(moveNumber, refresh: false, cancellationToken);
+        return AnalyzeAsync(moveNumber, cancellationToken);
     }
 
     /// <summary>Пересчитывает цену хода на текущей позиции («ещё раз»).</summary>
@@ -382,7 +432,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
         _session.ForgetCost(moveNumber);
 
-        return AnalyzeAsync(moveNumber, refresh: true, cancellationToken);
+        return AnalyzeAsync(moveNumber, cancellationToken);
     }
 
     /// <summary>Экспортирует главную линию партии в SGF с комментариями-делтами.</summary>
@@ -660,7 +710,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
         // Задача не ожидается видом, но и не теряется: AnalyzeAsync сам ловит отказы
         // и кладёт их в Result, поэтому необработанных исключений не остаётся.
-        _ = AnalyzeAsync(_session.MoveNumber - 1, refresh: false, CancellationToken.None);
+        _ = AnalyzeAsync(_session.MoveNumber - 1, CancellationToken.None);
     }
 
     /// <summary>Сбрасывает цену хода: позиция сменилась, старая цена к ней не относится.</summary>
@@ -671,9 +721,15 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     private void ResetCost()
     {
         _ = Interlocked.Increment(ref _analysisVersion);
-        _analysis?.Cancel();
-        _analysis?.Dispose();
-        _analysis = null;
+
+        // Источник отмены только отменяется: его задача ещё жива и сама освободит CTS
+        // в FinishAnalysis. Dispose здесь отобрал бы токен у работающего расчёта.
+        lock (_analysisSync)
+        {
+            _analysis?.Cancel();
+            _analysis = null;
+        }
+
         _cost = null;
         _isEvaluating = false;
         _evaluationProgress = 0;
@@ -681,7 +737,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Считает цену хода в фоне.</summary>
     /// <param name="moveNumber">Номер хода партии с нуля.</param>
-    /// <param name="refresh">Пересчитывать ли цену заново («ещё раз»).</param>
     /// <param name="cancellationToken">Токен отмены.</param>
     /// <returns>Цена хода или причина отказа.</returns>
     /// <remarks>
@@ -698,15 +753,19 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// </remarks>
     private async Task<Result<ReviewCost>> AnalyzeAsync(
         int moveNumber,
-        bool refresh,
         CancellationToken cancellationToken)
     {
-        var previous = _analysis;
-        previous?.Cancel();
-        previous?.Dispose();
+        CancellationTokenSource source;
 
-        var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _analysis = source;
+        lock (_analysisSync)
+        {
+            // Прежний расчёт только отменяется: его задача ещё проверяет токен и освободит
+            // свой CTS сама, когда закончится (FinishAnalysis). Dispose здесь опасен.
+            _analysis?.Cancel();
+            source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _analysis = source;
+        }
+
         var token = source.Token;
         var version = Interlocked.Increment(ref _analysisVersion);
         var session = _session;
@@ -750,7 +809,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         {
             // Фоновая задача обязана оставить исход, а не упасть молча: иначе исключение
             // уходит в никуда и игрок видит вечное «идёт оценка».
-            _ = refresh;
             Dispatch(() =>
             {
                 if (!IsCurrentAnalysis(version, session, moveNumber, token))
@@ -764,6 +822,29 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             });
 
             return Result<ReviewCost>.Fail($"Оценка хода не удалась: {exception.Message}");
+        }
+        finally
+        {
+            FinishAnalysis(source);
+        }
+    }
+
+    /// <summary>Освобождает источник отмены завершённого расчёта.</summary>
+    /// <param name="source">Источник отмены этого расчёта.</param>
+    /// <remarks>
+    /// Вызывается в <c>finally</c> своей задачи, когда проверять токен больше некому: под замком
+    /// смены источника, чтобы новая задача не отменила уже освобождённый CTS.
+    /// </remarks>
+    private void FinishAnalysis(CancellationTokenSource source)
+    {
+        lock (_analysisSync)
+        {
+            if (ReferenceEquals(_analysis, source))
+            {
+                _analysis = null;
+            }
+
+            source.Dispose();
         }
     }
 
@@ -806,7 +887,12 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsCost)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEvaluating)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EvaluationProgress)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanRetry)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BestMoveText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasBestMove)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoves)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoveLines)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasExpensiveMoves)));
     }
 
     /// <summary>Приёмник прогресса без контекста синхронизации: обновляет модель сразу.</summary>

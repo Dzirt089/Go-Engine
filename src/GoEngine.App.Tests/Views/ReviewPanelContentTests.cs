@@ -178,7 +178,8 @@ public sealed class ReviewPanelContentTests
         [
             "MoveCounterText", "NoteTitleText", "NoteTextText", "MoveInfoText",
             "GameTitleText", "MessageText", "ShapeChips", "PanelActions", "Board",
-            "CostTextBlock", "CostProgress", "RetryButton", "ExportSgfButton"
+            "CostTextBlock", "BestMoveText", "ExpensiveMovesPanel", "ExpensiveMovesList",
+            "CostProgress", "RetryButton", "ExportSgfButton"
         ];
 
         List<string> missing = [];

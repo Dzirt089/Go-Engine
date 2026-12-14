@@ -199,15 +199,15 @@ public sealed partial class ReviewView : UserControl
     /// </remarks>
     public async Task ExportSgfAsync()
     {
-        var file = await PickSaveFileAsync();
-
-        if (file is null)
-        {
-            return;
-        }
-
         try
         {
+            var file = await PickSaveFileAsync();
+
+            if (file is null)
+            {
+                return;
+            }
+
             await using var stream = await file.OpenWriteAsync();
             var saved = SgfStore.SaveText(ViewModel.ExportSgf(), stream);
 
@@ -220,8 +220,10 @@ public sealed partial class ReviewView : UserControl
                 AppLogMessages.SgfFailed(_log, "Экспорт разбора", saved.Error ?? "причина неизвестна");
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
+            // Выбор файла тоже внутри try: отмена диалога и отказ хранилища не должны
+            // теряться в необработанной задаче, которую вид не ожидает.
             AppLogMessages.SgfFailed(_log, "Экспорт разбора", exception.Message);
         }
     }
