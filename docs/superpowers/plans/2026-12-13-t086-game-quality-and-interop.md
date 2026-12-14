@@ -59,6 +59,18 @@
 **Делать:** проверить монотонность; перетюн неразличимых пар ≤2 итераций; иначе укрупнение
 или переименование с алиасом. **Проверка:** таблица до/после, решение записано.
 
+### B3 (уточнение 2026-12-14) — имена по измеренной силе
+
+**Причина:** замер 9×9 дал `Kyu1` (26/20) < `Dan1` (34/10) < `Kyu5` (MCTS 3 с) ≈ `Dan5` (44/0).
+Имена и конфигурации поменяны местами для `Kyu5` и `Dan1`, ранги, Id и имена не меняются.
+
+**Файлы:** `src/GoEngine.AI/Selectors/DifficultyLevel.cs`, `src/GoEngine.App/Services/LevelChooser.cs`,
+`src/GoEngine.App/ViewModels/MainViewModel.cs`, тесты `DifficultyLevelTests`, `NeuralLevelTests`,
+`LevelLadderTests`, `LevelChooserTests`, `LevelListViewTests`, `MainViewModelTests`,
+`NeuralLevelFallbackTests`, а также `AiFactoryTests`, `AiStrengthTests`, `StrengthMatrixTests`.
+
+**Проверка:** сборка без предупреждений; три набора тестов зелёные; калибровка не запускается.
+
 ### B4. Регрессионный тест силы
 **Файлы:** `src/GoEngine.Tests/AI/AiStrengthTests.cs` (закрыть D-014).
 **Делать:** «сильный статистически обыгрывает слабого», фиксированный seed, без флака.

@@ -10,7 +10,9 @@ namespace GoEngine.App.Tests;
 /// <summary>Тесты уровней Дан в интерфейсе — T-034, D-038.</summary>
 /// <remarks>
 /// Интерфейс не должен срывать партию из-за настроек, которые сам же и не предлагает:
-/// уровень Дан без загруженной модели или на доске 9×9 заменяется на 10 кю.
+/// ступени с обязательной сетью (1 и 5 кю, 5 дан) без загруженной модели или на доске 9×9
+/// заменяются на 10 кю. 1 дан сети не требует: без модели он играет перебором и остаётся
+/// доступным (T-086).
 /// </remarks>
 public sealed class NeuralLevelFallbackTests
 {
@@ -59,5 +61,39 @@ public sealed class NeuralLevelFallbackTests
         model.StartGame();
 
         Assert.Equal("1", model.MoveNumber);
+    }
+
+    [Fact]
+    public void Kyu5_Без_Модели_Скрыт_В_Списке()
+    {
+        // 5 кю теперь нейроуровень: без модели он не создаётся и не предлагается (T-086).
+        var settings = AppSettings.From(BoardSize.Size19, DifficultyLevel.Kyu5, StoneColor.White, Komi.For19x19);
+
+        var model = new MainViewModel(settings, new Random(Seed));
+
+        Assert.DoesNotContain(DifficultyLevel.Kyu5, model.LevelOptions);
+    }
+
+    [Fact]
+    public void Kyu5_Без_Модели_Не_Срывает_Партию()
+    {
+        // Сохранённый выбор 5 кю без модели откатывается на 10 кю, как и другие ступени с сетью.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu5, StoneColor.White, Komi.For9x9);
+
+        var model = new MainViewModel(settings, new Random(Seed));
+        model.StartGame();
+
+        Assert.Equal("1", model.MoveNumber);
+    }
+
+    [Fact]
+    public void Dan1_Без_Модели_Доступен_В_Списке()
+    {
+        // 1 дан — MCTS: без модели он играет перебором, поэтому не скрывается (T-086).
+        var settings = AppSettings.From(BoardSize.Size19, DifficultyLevel.Dan1, StoneColor.White, Komi.For19x19);
+
+        var model = new MainViewModel(settings, new Random(Seed));
+
+        Assert.Contains(DifficultyLevel.Dan1, model.LevelOptions);
     }
 }

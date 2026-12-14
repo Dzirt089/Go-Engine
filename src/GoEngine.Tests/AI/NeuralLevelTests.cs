@@ -5,9 +5,10 @@ namespace GoEngine.Tests;
 
 /// <summary>Тесты уровней с сетью и профилей моделей — T-034, T-035 (D-038, D-039).</summary>
 /// <remarks>
-/// Уровни Дан играют только с загруженной моделью, и модель эта зависит от размера доски:
-/// для 13×13 и 19×19 — основная, для 9×9 — специализированная. Нет модели под размер —
-/// уровень недоступен, и это ожидаемый отказ, а не ошибка программиста.
+/// Ступени с обязательной сетью (1 и 5 кю, 5 дан) играют только с загруженной моделью, и модель
+/// эта зависит от размера доски: для 13×13 и 19×19 — основная, для 9×9 — специализированная.
+/// Нет модели под размер — уровень недоступен, и это ожидаемый отказ, а не ошибка программиста.
+/// 1 дан сети не требует: без неё он играет перебором по времени.
 /// </remarks>
 public sealed class NeuralLevelTests
 {
@@ -24,25 +25,31 @@ public sealed class NeuralLevelTests
     public void Лестница_Сети_Состоит_Из_Трёх_Ступеней()
     {
         Assert.True(DifficultyLevel.Kyu1.NeedsNetwork);
-        Assert.True(DifficultyLevel.Dan1.NeedsNetwork);
+        Assert.True(DifficultyLevel.Kyu5.NeedsNetwork);
         Assert.True(DifficultyLevel.Dan5.NeedsNetwork);
+    }
+
+    [Fact]
+    public void Dan1_Сети_Не_Требует()
+    {
+        // Конфигурация прежнего 5 кю: MCTS по времени, сеть — необязательный ускоритель (T-086).
+        Assert.False(DifficultyLevel.Dan1.NeedsNetwork);
+        Assert.Equal(SelectorKind.Mcts, DifficultyLevel.Dan1.Kind);
+        Assert.Equal(TimeSpan.FromMilliseconds(3000), DifficultyLevel.Dan1.TimeBudget);
     }
 
     [Fact]
     public void Ступени_Лестницы_Идут_По_Возрастанию_Силы()
     {
-        // Ранги номинальные, но порядок обязан совпадать с бюджетом: больше итераций — сильнее.
+        // Ранги номинальные, а порядок задаёт замер 9×9: Kyu1 (26) < Kyu5 (34) < Dan5 (44).
         // Бюджет в итерациях, а не во времени: время хода зависит от доски и машины (D-054).
-        Assert.True(DifficultyLevel.Kyu1.RankKyu > DifficultyLevel.Dan1.RankKyu);
-        Assert.True(DifficultyLevel.Dan1.RankKyu > DifficultyLevel.Dan5.RankKyu);
-
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
             Assert.True(
                 DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Dan1.NeuralBudget!.Value.For(size));
+                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
             Assert.True(
-                DifficultyLevel.Dan1.NeuralBudget!.Value.For(size)
+                DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size)
                 > DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size));
         }
     }
@@ -50,7 +57,7 @@ public sealed class NeuralLevelTests
     [Fact]
     public void Каждая_Ступень_Лестницы_Создаётся_На_Доске_С_Моделью()
     {
-        foreach (var level in new[] { DifficultyLevel.Kyu1, DifficultyLevel.Dan1, DifficultyLevel.Dan5 })
+        foreach (var level in new[] { DifficultyLevel.Kyu1, DifficultyLevel.Kyu5, DifficultyLevel.Dan5 })
         {
             var selector = level.CreateSelector(new Random(1), BoardSize.Size9, new FakeEvaluator(true), ModelsDirectory);
 
@@ -62,6 +69,22 @@ public sealed class NeuralLevelTests
     public void Уровень_Кю_Не_Требует_Сети()
     {
         Assert.False(DifficultyLevel.Kyu10.NeedsNetwork);
+    }
+
+    [Fact]
+    public void Уровень_Kyu5_Без_Модели_Отказ()
+    {
+        Assert.Throws<DomainException>(() =>
+            DifficultyLevel.Kyu5.CreateSelector(new Random(1), BoardSize.Size19, null, ModelsDirectory));
+    }
+
+    [Fact]
+    public void Dan1_Без_Модели_Создаётся()
+    {
+        // Сеть не обязательна: без оценщика уровень играет MCTS по времени (T-086).
+        var selector = DifficultyLevel.Dan1.CreateSelector(new Random(1), BoardSize.Size9);
+
+        Assert.IsType<MctsMoveSelector>(selector);
     }
 
     [Fact]

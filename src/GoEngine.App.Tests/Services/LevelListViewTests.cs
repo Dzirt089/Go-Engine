@@ -53,8 +53,20 @@ public sealed class LevelListViewTests
         var view = LevelListView.ForGame(BoardSize.Size9, modelAvailable: false);
 
         Assert.DoesNotContain(DifficultyLevel.Kyu1, view.Levels);
+        Assert.DoesNotContain(DifficultyLevel.Kyu5, view.Levels);
         Assert.DoesNotContain(DifficultyLevel.Dan5, view.Levels);
         Assert.Equal(-1, view.IndexOf(DifficultyLevel.Dan5));
+        Assert.Equal(-1, view.IndexOf(DifficultyLevel.Kyu5));
+    }
+
+    [Fact]
+    public void Без_Модели_Dan1_Остаётся_В_Списке()
+    {
+        // 1 дан — MCTS: без модели он думает перебором и остаётся доступным (T-086).
+        var view = LevelListView.ForGame(BoardSize.Size9, modelAvailable: false);
+
+        Assert.Contains(DifficultyLevel.Dan1, view.Levels);
+        Assert.True(view.IndexOf(DifficultyLevel.Dan1) >= 0);
     }
 
     [Fact]

@@ -8,6 +8,9 @@ public sealed class AiFactoryTests
 {
     private const int Seed = 20260926;
 
+    /// <summary>Каталог моделей для тестов: файлов в нём нет, наличие модели решает подстановка.</summary>
+    private const string ModelsDirectory = "models";
+
     [Fact]
     public void Factory_Создаёт_Mcts_Селектор_Для_20_Кю()
     {
@@ -22,9 +25,18 @@ public sealed class AiFactoryTests
     }
 
     [Fact]
-    public void Factory_Создаёт_Mcts_Селектор_Для_5_Кю()
+    public void Factory_Создаёт_Нейроселектор_Для_5_Кю()
     {
-        Assert.IsType<MctsMoveSelector>(AiFactory.Create(DifficultyLevel.Kyu5, new Random(Seed)));
+        var selector = AiFactory.Create(
+            DifficultyLevel.Kyu5, new Random(Seed), BoardSize.Size9, new FakeEvaluator(), ModelsDirectory);
+
+        Assert.IsType<MctsMoveSelector>(selector);
+    }
+
+    [Fact]
+    public void Factory_Без_Модели_Для_5_Кю_Бросает()
+    {
+        Assert.Throws<DomainException>(() => AiFactory.Create(DifficultyLevel.Kyu5, new Random(Seed)));
     }
 
     [Fact]
@@ -60,5 +72,22 @@ public sealed class AiFactoryTests
     public void Factory_Имя_Селектора_Заполнено()
     {
         Assert.False(string.IsNullOrWhiteSpace(AiFactory.Create(DifficultyLevel.Kyu25, new Random(Seed)).Name));
+    }
+
+    /// <summary>Подставная оценка позиции: тестам не нужна модель.</summary>
+    private sealed class FakeEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[0] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
     }
 }

@@ -108,7 +108,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Создаёт модель представления по настройкам.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="random">Источник случайности для AI; в тестах — с фиксированным seed.</param>
-    /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; <c>null</c> — игра без сети.</param>
+    /// <param name="evaluator">Оценка позиции нейросетью; <c>null</c> — игра без сети.</param>
     /// <param name="modelSizes">Стороны доски, для которых есть модель; <c>null</c> — моделей нет.</param>
     /// <param name="time">Источник времени для часов партии; <c>null</c> — часы приложения.</param>
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
@@ -741,7 +741,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Подсказка, почему уровней Дан нет, или <c>null</c>, если они доступны.</summary>
+    /// <summary>Подсказка, почему ступени с обязательной сетью недоступны, или <c>null</c>, если они доступны.</summary>
     public string? LevelHint
     {
         get
@@ -754,8 +754,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             return _evaluator is null
-                ? "Модель нейросети не найдена: играют уровни кю"
-                : $"Для доски {BoardSizes.Label(size)} нет модели: играют уровни кю";
+                ? "Модель нейросети не найдена: доступны уровни кю и 1 дан"
+                : $"Для доски {BoardSizes.Label(size)} нет модели: доступны уровни кю и 1 дан";
         }
     }
 
@@ -1965,9 +1965,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Уровень партии с оглядкой на доступность сети.</summary>
     /// <returns>Уровень, которым играет соперник.</returns>
     /// <remarks>
-    /// Уровни Дан играют только с сетью и только на больших досках (D-038). Если модель
-    /// не загружена, уровень заменяется на 10 кю: партия не должна срываться из-за настроек,
-    /// которые интерфейс и так не предлагает.
+    /// Ступени с обязательной сетью (1 и 5 кю, 5 дан) играют только с моделью (D-038).
+    /// Если модель не загружена, уровень заменяется на 10 кю: партия не должна срываться
+    /// из-за настроек, которые интерфейс и так не предлагает. 1 дан сети не требует: без неё
+    /// он играет перебором по времени и остаётся выбранным.
     /// </remarks>
     private DifficultyLevel EffectiveLevel()
     {
