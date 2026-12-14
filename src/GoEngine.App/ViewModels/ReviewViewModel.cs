@@ -380,21 +380,27 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// </remarks>
     public IReadOnlyList<string> ExpensiveMoveLines =>
         _session.ExpensiveCosts(ExpensiveThresholdPoints)
-            .Select(static cost => cost.LossPoints is { } points
-                ? $"Ход {cost.MoveNumber}: потеря {points.ToString("0.0", CultureInfo.InvariantCulture)} очков"
-                : $"Ход {cost.MoveNumber}: потеря по вероятности победы")
+            // ExpensiveCosts отбирает только ходы с числом в очках: строки по вероятности
+            // победы здесь нет и не появится без смены порога (ревью фазы C).
+            .Select(static cost => $"Ход {cost.MoveNumber}: потеря {cost.LossPoints!.Value.ToString("0.0", CultureInfo.InvariantCulture)} очков")
             .ToList()
             .AsReadOnly();
 
     /// <summary>Есть дорогие ходы для показа списком.</summary>
     public bool HasExpensiveMoves => ExpensiveMoveLines.Count > 0;
 
-    /// <summary>Описывает ход словами: координата точки или «пас».</summary>
+    /// <summary>Описывает ход словами: координата точки, «пас» или имя другого типа хода.</summary>
     /// <param name="move">Ход партии.</param>
-    /// <returns>Координата точки или слово «пас».</returns>
-    private static string DescribeMove(Move move) => move.Type == MoveType.Play
-        ? move.Point.ToString()
-        : "пас";
+    /// <returns>Координата точки, «пас» или имя типа хода.</returns>
+    private static string DescribeMove(Move move)
+    {
+        if (move.Type == MoveType.Play)
+        {
+            return move.Point.ToString();
+        }
+
+        return move.Type == MoveType.Pass ? "пас" : move.Type?.Name ?? "—";
+    }
 
     /// <summary>Считает цену последнего сыгранного хода в фоне.</summary>
     /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>

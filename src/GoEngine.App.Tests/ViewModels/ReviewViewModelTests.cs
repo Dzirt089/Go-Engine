@@ -303,6 +303,7 @@ public sealed class ReviewViewModelTests
         var evaluator = new LeadEvaluator();
         var handlerThreads = new List<int>();
         var gate = new object();
+        var testThreadId = Environment.CurrentManagedThreadId;
 
         try
         {
@@ -311,9 +312,12 @@ public sealed class ReviewViewModelTests
             var model = new ReviewViewModel([TestGame()], null, evaluator);
             model.PropertyChanged += (_, e) =>
             {
-                // Первое уведомление до входа в оценщик поднимается синхронно в вызывающем
-                // потоке; проверяется публикация результата фонового расчёта.
-                if (e.PropertyName != nameof(ReviewViewModel.CostText) || !evaluator.Entered)
+                // Next() поднимает NotifyAll синхронно в потоке теста; проверяется публикация
+                // результата фонового расчёта через контекст. Фильтр по потоку, а не по флагу
+                // оценщика: фон успевает войти в Evaluate до NotifyAll с CostText, и событие
+                // тестового потока попало бы в проверку случайно.
+                if (e.PropertyName != nameof(ReviewViewModel.CostText)
+                    || Environment.CurrentManagedThreadId == testThreadId)
                 {
                     return;
                 }
@@ -487,13 +491,9 @@ public sealed class ReviewViewModelTests
     {
         private int _calls;
         private int _threadId;
-        private volatile bool _entered;
 
         /// <summary>Сколько раз оценщик был вызван.</summary>
         public int Calls => Volatile.Read(ref _calls);
-
-        /// <summary>Оценщик уже вошёл в вызов: первое синхронное уведомление не проверяем.</summary>
-        public bool Entered => _entered;
 
         /// <summary>Поток, в котором выполнялся <see cref="Evaluate"/>.</summary>
         public int ThreadId => Volatile.Read(ref _threadId);
@@ -502,7 +502,6 @@ public sealed class ReviewViewModelTests
         public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
         {
             Volatile.Write(ref _threadId, Environment.CurrentManagedThreadId);
-            _entered = true;
             _ = Interlocked.Increment(ref _calls);
 
             return EvaluateLead(board, toMove);

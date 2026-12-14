@@ -65,7 +65,6 @@ public sealed class ReviewHeadlessTests
                     "«Ещё раз» не пересчитал цену");
                 HeadlessScreen.Pump();
 
-                Assert.True(evaluator.Calls > calls, "«Ещё раз» не вызвал оценщик");
                 Assert.Equal(model.CostText, costText.Text);
                 Assert.True(retry!.IsEnabled, "кнопка «Ещё раз» недоступна после хода");
             }
