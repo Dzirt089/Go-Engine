@@ -1,6 +1,6 @@
 # T-086, фаза D5 — чек-лист базового уровня Game Accessibility Guidelines
 
-Дата: 2026-12-17. Ветка `task/T-086-game-quality-and-interop`, HEAD `abfb926` (код `150734e`, документы `abfb926`).
+Дата: 2026-12-17. Ветка `task/T-086-game-quality-and-interop`, HEAD `15225c5` (код `150734e`, документы и стабилизация флаков CI — после).
 Задача: `docs/tasks/T-086-game-quality-and-interop.md`, D5 (строки 244–249).
 Спека: `docs/superpowers/specs/2026-12-17-t086-d-accessibility-design.md`.
 План: `docs/superpowers/plans/2026-12-17-t086-d-accessibility.md`.
