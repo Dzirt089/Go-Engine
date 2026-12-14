@@ -231,6 +231,94 @@ public sealed class ReviewViewModelTests
         }
     }
 
+    /// <summary>Лучший ход-пас показывается в панели цены словом «пас».</summary>
+    [Fact]
+    public async Task Лучший_ход_пас_показывается_словом()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator(preferPass: true));
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.Equal("Лучший ход: пас", model.BestMoveText);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>При лучшем ходе-пасе панель цены знает, что есть что показать.</summary>
+    [Fact]
+    public async Task Лучший_ход_пас_доступен_для_показа()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator(preferPass: true));
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.True(model.HasBestMove);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Без оценщика лучшего хода нет — строка лучшего хода пуста.</summary>
+    [Fact]
+    public async Task Без_лучшего_хода_строка_пуста()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, null);
+
+            model.Next();
+            await model.EvaluateAsync();
+
+            Assert.Equal(string.Empty, model.BestMoveText);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Без оценщика лучшего хода нет — показывать нечего.</summary>
+    [Fact]
+    public async Task Без_лучшего_хода_показывать_нечего()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, null);
+
+            model.Next();
+            await model.EvaluateAsync();
+
+            Assert.False(model.HasBestMove);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
     /// <summary>«Ещё раз» очищает кэш и вызывает оценщик заново.</summary>
     [Fact]
     public async Task Ещё_раз_пересчитывает_цену_и_повторяет_вызов_оценщика()
@@ -489,8 +577,13 @@ public sealed class ReviewViewModelTests
     /// <summary>Оценщик со счётчиком вызовов: видно, что «Ещё раз» пересчитывает позицию.</summary>
     private sealed class LeadEvaluator : IPositionEvaluator
     {
+        private readonly bool _preferPass;
         private int _calls;
         private int _threadId;
+
+        /// <summary>Создаёт оценщик; при <paramref name="preferPass"/> лучший ход политики — пас.</summary>
+        /// <param name="preferPass">Ставить наибольшую вероятность пасу, а не точке.</param>
+        public LeadEvaluator(bool preferPass = false) => _preferPass = preferPass;
 
         /// <summary>Сколько раз оценщик был вызван.</summary>
         public int Calls => Volatile.Read(ref _calls);
@@ -504,7 +597,18 @@ public sealed class ReviewViewModelTests
             Volatile.Write(ref _threadId, Environment.CurrentManagedThreadId);
             _ = Interlocked.Increment(ref _calls);
 
-            return EvaluateLead(board, toMove);
+            var evaluation = EvaluateLead(board, toMove);
+
+            if (!_preferPass)
+            {
+                return evaluation;
+            }
+
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area] = 1.0;
+
+            return new PositionEvaluation(policy, evaluation.WinProbability, area, evaluation.ScoreLead);
         }
 
         /// <inheritdoc />

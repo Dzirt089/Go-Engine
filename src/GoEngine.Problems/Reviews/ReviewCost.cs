@@ -57,10 +57,19 @@ public readonly record struct ReviewCost(
         }
     }
 
-    /// <summary>Описывает ход для комментария: координата или пас.</summary>
-    /// <param name="move">Ход партии.</param>
-    /// <returns>Координата точки или слово «пас».</returns>
-    private static string DescribeMove(Move move) => move.Type == MoveType.Play
-        ? move.Point.ToString()
-        : "пас";
+    /// <summary>Описывает ход для комментария: координата точки, «пас», имя типа или «—».</summary>
+    /// <param name="move">Лучший ход политики (не сыгранный ход партии).</param>
+    /// <returns>
+    /// Координата точки для <see cref="MoveType.Play"/>, «пас» для <see cref="MoveType.Pass"/>,
+    /// имя типа для прочих ходов и «—», если тип хода не задан (<see cref="Move.None"/>).
+    /// </returns>
+    private static string DescribeMove(Move move)
+    {
+        if (move.Type == MoveType.Play)
+        {
+            return move.Point.ToString();
+        }
+
+        return move.Type == MoveType.Pass ? "пас" : move.Type?.Name ?? "—";
+    }
 }

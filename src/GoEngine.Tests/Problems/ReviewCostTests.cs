@@ -201,6 +201,61 @@ public sealed class ReviewCostTests
         Assert.Contains("C[", sgf, StringComparison.Ordinal);
     }
 
+    /// <summary>Комментарий к ходу с лучшим ходом-точкой называет её координату.</summary>
+    [Fact]
+    public void Комментарий_к_ходу_называет_координату_лучшего_хода()
+    {
+        var cost = CostWith(Move.Play(new Point(4, 4), StoneColor.White));
+
+        Assert.Equal("Лучший ход: E5; потеря: 1.5 очка", cost.Comment);
+    }
+
+    /// <summary>Комментарий к ходу с лучшим ходом-пасом пишет «пас», а не координату.</summary>
+    [Fact]
+    public void Комментарий_к_ходу_называет_пас_пасом()
+    {
+        var cost = CostWith(Move.Pass(StoneColor.White));
+
+        Assert.Equal("Лучший ход: пас; потеря: 1.5 очка", cost.Comment);
+    }
+
+    /// <summary>Сдача не называется пасом: комментарий показывает имя типа хода.</summary>
+    [Fact]
+    public void Комментарий_к_ходу_называет_сдачу_по_имени_типа()
+    {
+        var cost = CostWith(Move.Resign(StoneColor.White));
+
+        Assert.Equal("Лучший ход: Resign; потеря: 1.5 очка", cost.Comment);
+    }
+
+    /// <summary>Без лучшего хода комментарий ставит тире вместо выдуманного хода.</summary>
+    [Fact]
+    public void Комментарий_без_лучшего_хода_ставит_тире()
+    {
+        var cost = CostWith(null);
+
+        Assert.Equal("Лучший ход: —; потеря: 1.5 очка", cost.Comment);
+    }
+
+    /// <summary>Ход без типа (Move.None) в комментарии даёт тире, а не «пас».</summary>
+    [Fact]
+    public void Комментарий_к_ходу_без_типа_ставит_тире()
+    {
+        var cost = CostWith(Move.None);
+
+        Assert.Equal("Лучший ход: —; потеря: 1.5 очка", cost.Comment);
+    }
+
+    /// <summary>Собирает цену хода с заданным лучшим ходом для проверки комментария.</summary>
+    /// <param name="bestMove">Лучший ход политики или <c>null</c>.</param>
+    /// <returns>Цена хода с потерей 1.5 очка.</returns>
+    private static ReviewCost CostWith(Move? bestMove) => new(
+        0,
+        Move.Play(new Point(3, 3), StoneColor.Black),
+        bestMove,
+        1.5,
+        null);
+
     /// <summary>Собирает партию для проверки цены хода.</summary>
     /// <param name="size">Размер доски.</param>
     /// <param name="moves">Ходы партии по порядку.</param>

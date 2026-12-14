@@ -26,3 +26,14 @@
 
 `Move.Resign` больше не называется «пас»: `Play` — координата, `Pass` — «пас», иной тип — его
 имя, отсутствие типа — «—».
+
+## Дополнение по ревью: `DescribeMove` и тесты
+
+- `ReviewCost.DescribeMove` выровнен по `ReviewViewModel.DescribeMove`: `Play` — координата
+  точки, `Pass` — «пас», иной тип — `move.Type?.Name`, отсутствие типа — «—». XML-доки
+  (`summary`, `returns`) описывают все ветки, включая «—» для хода без типа (`Move.None`), а
+  параметр `move` назван лучшим ходом политики, а не сыгранным ходом партии.
+- `ReviewCostTests`: комментарий к ходу с лучшим ходом-точкой (координата), с пасом («пас»),
+  со сдачей (имя типа `Resign`) и без лучшего хода («—»).
+- `ReviewViewModelTests`: `BestMoveText` и `HasBestMove` для лучшего хода-паса (через
+  `LeadEvaluator(preferPass: true)`), а без оценщика — пустая строка и `false`.
