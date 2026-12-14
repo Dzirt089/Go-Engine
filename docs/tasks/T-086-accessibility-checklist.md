@@ -1,6 +1,6 @@
 # T-086, фаза D5 — чек-лист базового уровня Game Accessibility Guidelines
 
-Дата: 2026-12-17. Ветка `task/T-086-game-quality-and-interop`, HEAD `150734e`.
+Дата: 2026-12-17. Ветка `task/T-086-game-quality-and-interop`, HEAD `abfb926` (код `150734e`, документы `abfb926`).
 Задача: `docs/tasks/T-086-game-quality-and-interop.md`, D5 (строки 244–249).
 Спека: `docs/superpowers/specs/2026-12-17-t086-d-accessibility-design.md`.
 План: `docs/superpowers/plans/2026-12-17-t086-d-accessibility.md`.
@@ -26,12 +26,12 @@ Basic — «Easy to implement, wide reaching and apply to almost all game mechan
 | Категория | Basic-пунктов | сделано | сделано (не применимо) | отложено |
 |---|---:|---:|---:|---:|
 | Моторика (Motor) | 7 | 3 | 1 | 3 |
-| Восприятие (Cognitive) | 7 | 5 | 0 | 2 |
-| Зрение (Vision) | 7 | 4 | 2 | 1 |
-| Слух (Hearing) | 4 | 1 | 2 | 1 |
+| Восприятие (Cognitive) | 7 | 6 | 0 | 1 |
+| Зрение (Vision) | 7 | 5 | 2 | 0 |
+| Слух (Hearing) | 4 | 2 | 2 | 0 |
 | Речь (Speech) | 1 | 1 | 0 | 0 |
 | Общее (General) | 5 | 2 | 0 | 3 |
-| **Итого записей** | **31** | **16** | **5** | **10** |
+| **Итого записей** | **31** | **19** | **5** | **7** |
 
 Примечание: строки-повторы между категориями (Vision: «Use simple clear text formatting»,
 «Use an easily readable default font size», «Ensure interactive elements… large and well
@@ -44,7 +44,7 @@ spaced») отмечены тем же статусом, что и исходн�
 
 | № | Пункт GAG | Статус | Что сделано / причина «отложено» |
 |---|---|---|---|
-| M1 | Include an option to adjust the game speed | **отложено** | Настройки скорости анимации камней/темпа нет. Го пошаговое: таймеров и обязательного темпа нет, игрок сам решает, когда ходить. Регулировка скорости анимации — отдельная задача, в объём D не входила. |
+| M1 | Include an option to adjust the game speed | **отложено** | Настройки темпа и скорости анимации камней нет. Го пошаговое: обязательного темпа ходов нет, игрок сам решает, когда ходить; при этом есть часы партии (`GameClock`, режим `--clock` в `docs/05-development.md`) и 90-секундный таймер сети в сетевой партии (`MainViewModel.Network.cs`), а также одноразовая анимация камня. Настройка скорости анимации/темпа — отдельная задача, в объём D не входила. |
 | M2 | Include toggle/slider for any haptics | **сделано (не применимо)** | В приложении нет виброотклика (`haptic`/`vibrat` в `src/GoEngine.App` и `GoEngine.App.Android` не встречаются), отключать нечего. Если гаптика появится — нужен переключатель. |
 | M3 | Ensure interactive elements / virtual controls are large and well spaced, particularly on small or touch screens | **сделано** | D3, `150734e`, `D-158`: минимум 48 DIP для интерактивных элементов, зазор 8 DIP между соседними целями (`UiStyles.Controls.axaml`, `UiStyles.axaml`, `UiStyles.Mobile.axaml`, `UiTheme.axaml`, виды `SettingsView`/`ProblemView`/`LessonView`/`ReviewView`/`NetworkLobbyView`/`ShellView`/`AppMenuView`/`BoardView`). Тесты: `TargetSizeMarkupTests`, `TargetsAndFocusHeadlessTests`. Осознанные исключения (`D-158`): пересечения доски (смягчены допуском тапа `D-157`), подложка `Button.app-backdrop`, ручка шторки меню. |
 | M4 | Include an option to adjust the sensitivity of controls | **отложено** | Настройки чувствительности нет; допуск попадания фиксирован 1/3 клетки (`BoardGeometry.TapToleranceRatio`, `D-157`, `10ab7fb`). Настройка порога чувствительности в объём T-086 не входила. |
@@ -105,20 +105,24 @@ spaced») отмечены тем же статусом, что и исходн�
 
 ## Ручная проверка диктором (Narrator / TalkBack)
 
-**Статус: отложено, перенос в фазу E** (`D-159`).
+**Статус: полностью не выполнено; на Android проверено частично** (`D-159`).
 
-Причина: живая проверка разрешена только с разрешения владельца и не на рабочей машине
-(`docs/tasks/T-086-game-quality-and-interop.md`, §3 п. 8). В этой итерации она не выполнялась.
-Headless-тесты (`BoardKeyboardHeadlessTests`, `TargetsAndFocusHeadlessTests`) проверяют фокус,
-`AutomationProperties.Name`/`HelpText`/`ItemStatus`, видимость фокуса и отсутствие обязательного
-перетаскивания, но не заменяют слуховую проверку диктором. План — телефон `CTR_LX1`
-(`WKUYD22914002755`), Android 12 (API 31), подключён по ADB и авторизован, после разрешения
-владельца и сборки APK в фазе E.
+- **Android (фаза E, телефон владельца, Android 12, API 31, 1080×2388, 480 dpi):** Google
+  TalkBack на телефоне не установлен. Штатный ScreenReader Huawei включался временно:
+  в дампе `uiautomator` у доски видны `Name` («Доска 9×9, ход чёрных») и `HelpText`
+  («Стрелки двигают курсор, Enter или пробел ставят камень.»); `AutomationProperties.ItemStatus`
+  отдельной строкой в дампе не отражается. Настройки доступности возвращены как были.
+  Слуховая проверка диктором (речь) не проводилась.
+- **Windows Narrator:** не проверялся — живая проверка только с разрешения владельца и не на
+  рабочей машине.
+- Headless-тесты (`BoardKeyboardHeadlessTests`, `TargetsAndFocusHeadlessTests`) проверяют фокус,
+  `AutomationProperties.Name`/`HelpText`/`ItemStatus`, видимость фокуса и отсутствие обязательного
+  перетаскивания, но не заменяют слуховую проверку диктором. Подробности — `T-086-report.md`, §10.
 
 ## Что из Intermediate / Advanced не делалось
 
 Продвинутые пункты GAG за сделанные не выдаются. Не реализованы, в частности:
-- **Intermediate, Motor:** перенастройка управления, изменение размера/раскладки интерфейса,
+- **Intermediate, Motor:** изменение размера/раскладки интерфейса,
   альтернативы удержанию кнопок, «цифровые» альтернативы сложному вводу (у нас уже тап/клавиши),
   стационарные цели, поддержка нескольких устройств ввода.
 - **Intermediate, Vision/Cognitive:** выбор цвета текста и контрастности, настройка размера
