@@ -13,8 +13,8 @@
        сверху выбор урока и словарь, посередине текст шага, снизу одна строка управления.
        Раньше выбор урока стоял в прокрутке и «уезжал» при чтении, а кнопки занимали три ряда —
        на телефоне управление съедало четверть экрана, хотя текст обучения и есть то, ради чего
-       раздел открыт. Теперь управление — две полосы (шапка 44 точки и подписанные значки),
-       а всё остальное место отдано тексту.
+       раздел открыт. Теперь управление — две полосы (шапка 48 точек по D-158 и подписанные
+       значки), а всё остальное место отдано тексту.
 
        Ходы принимает модель (<see cref="LessonViewModel"/>), а не вид: правило «какой ход верный»
        живёт в уроке, и вид только рисует то, что решила модель.
@@ -55,8 +55,8 @@
 
           <ComboBox x:Name="LessonBox"
                     Grid.Column="1"
-                    MinHeight="44"
-                    Margin="6,0"
+                    MinHeight="48"
+                    Margin="8,0"
                     HorizontalAlignment="Stretch">
             <ComboBox.ItemTemplate>
               <DataTemplate>
@@ -81,7 +81,7 @@
           <Button x:Name="GlossaryButton"
                   Grid.Column="3"
                   Classes="app-icon"
-                  Margin="6,0,0,0"
+                  Margin="8,0,0,0"
                   AutomationProperties.Name="Словарь терминов"
                   ToolTip.Tip="Словарь терминов: объяснения и оригинальные названия">
             <!-- Открытая книга: две страницы, сходящиеся к корешку. -->
@@ -157,6 +157,7 @@
                новичку (N6 отчёта QA 2026-10-17). -->
           <Button x:Name="HintButton"
                   Classes="app-icon app-icon-caption"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Подсказка"
                   ToolTip.Tip="Показать ход"
                   IsEnabled="{Binding CanHint}">
@@ -171,6 +172,7 @@
           <Button x:Name="BackButton"
                   Grid.Column="1"
                   Classes="app-icon app-icon-caption"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Назад"
                   ToolTip.Tip="Предыдущий шаг"
                   IsEnabled="{Binding CanGoBack}">
@@ -184,6 +186,7 @@
           <Button x:Name="ResetButton"
                   Grid.Column="2"
                   Classes="app-icon app-icon-caption"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Заново"
                   ToolTip.Tip="Начать урок заново">
             <StackPanel Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -198,8 +201,7 @@
                   Grid.Column="3"
                   Content="Далее"
                   Classes="app-primary"
-                  Margin="8,0,0,0"
-                  MinHeight="44"
+                  MinHeight="48"
                   HorizontalAlignment="Stretch"
                   IsEnabled="{Binding CanGoNext}" />
 

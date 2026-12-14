@@ -29,7 +29,8 @@
             <!-- Главная: возврат к выбору режима из любого экрана. -->
             <Button x:Name="HomeRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Главная">
+                    AutomationProperties.Name="Главная"
+                    AutomationProperties.ItemStatus="{Binding HomeModeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <!-- Дом: крыша и стены. -->
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
@@ -54,7 +55,8 @@
 
             <Button x:Name="GameModeRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Партия с ИИ">
+                    AutomationProperties.Name="Партия с ИИ"
+                    AutomationProperties.ItemStatus="{Binding GameModeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
                       Data="M4,12 A8,8 0 1 1 20,12 A8,8 0 1 1 4,12 Z" />
@@ -79,7 +81,8 @@
 
             <Button x:Name="LessonModeRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Обучение">
+                    AutomationProperties.Name="Обучение"
+                    AutomationProperties.ItemStatus="{Binding LessonModeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <!-- Раскрытая книга: значок обучения, как в нижней навигации. -->
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
@@ -179,7 +182,8 @@
 
             <Button x:Name="ThemeSystemRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Тема как в системе">
+                    AutomationProperties.Name="Тема как в системе"
+                    AutomationProperties.ItemStatus="{Binding SystemThemeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <!-- Монитор: тема приходит от системы. -->
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
@@ -204,7 +208,8 @@
 
             <Button x:Name="ThemeLightRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Светлая тема">
+                    AutomationProperties.Name="Светлая тема"
+                    AutomationProperties.ItemStatus="{Binding LightThemeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <!-- Солнце: круг и четыре луча. -->
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
@@ -229,7 +234,8 @@
 
             <Button x:Name="ThemeDarkRow"
                     Classes="app-menu-row"
-                    AutomationProperties.Name="Тёмная тема">
+                    AutomationProperties.Name="Тёмная тема"
+                    AutomationProperties.ItemStatus="{Binding DarkThemeStatus}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <!-- Месяц: из двух кругов правилом EvenOdd (F0) остаётся серп. -->
                 <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"

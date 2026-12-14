@@ -295,7 +295,7 @@
        шаблоны элементов управления. -->
   <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
   <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
-  <x:Double x:Key="TextControlThemeMinHeight">44</x:Double>
+  <x:Double x:Key="TextControlThemeMinHeight">48</x:Double>
   <Thickness x:Key="TextControlThemePadding">12,10</Thickness>
 
   <!-- Типографика: семь ступеней, больше не нужно. От темы не зависит.
@@ -330,12 +330,13 @@
   <x:Double x:Key="AppGapLarge">16</x:Double>
   <x:Double x:Key="AppGapXLarge">24</x:Double>
 
-  <!-- Размеры элементов: 48 точек — наименьшая цель, по которой попадает палец -->
+  <!-- Размеры элементов: 48 точек — наименьшая цель, по которой попадает палец
+       и по которой уверенно попадает указатель (D-158, T-086 D3). -->
   <x:Double x:Key="AppTouchTarget">48</x:Double>
   <x:Double x:Key="AppNavHeight">64</x:Double>
   <x:Double x:Key="AppStatusHeight">44</x:Double>
   <x:Double x:Key="AppSheetHandleHeight">28</x:Double>
-  <x:Double x:Key="AppIconTarget">44</x:Double>
+  <x:Double x:Key="AppIconTarget">48</x:Double>
 
   <!-- Метрики телефона: те же числа, что в ветке mobile функции PlatformMetrics.For
        (Services/PlatformMetrics.cs). XAML не умеет вызывать C#-функцию, поэтому значения

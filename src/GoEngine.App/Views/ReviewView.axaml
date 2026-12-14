@@ -47,8 +47,8 @@
 
           <ComboBox x:Name="GameBox"
                     Grid.Column="1"
-                    MinHeight="44"
-                    Margin="6,0"
+                    MinHeight="48"
+                    Margin="8,0"
                     HorizontalAlignment="Stretch" />
 
           <Button x:Name="NextGameButton"
@@ -64,7 +64,7 @@
           <Button x:Name="GlossaryButton"
                   Grid.Column="3"
                   Classes="app-icon"
-                  Margin="6,0,0,0"
+                  Margin="8,0,0,0"
                   AutomationProperties.Name="Словарь терминов"
                   ToolTip.Tip="Словарь терминов: объяснения и оригинальные названия">
             <Path Width="22" Height="22" Stretch="Uniform"
@@ -204,6 +204,7 @@
 
           <Button x:Name="HintButton"
                   Classes="app-icon"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Подсказка"
                   ToolTip.Tip="Показать ход"
                   IsEnabled="{Binding CanHint}">
@@ -214,6 +215,7 @@
           <Button x:Name="BackButton"
                   Grid.Column="1"
                   Classes="app-icon"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Назад"
                   ToolTip.Tip="Предыдущий ход"
                   IsEnabled="{Binding CanGoBack}">
@@ -224,6 +226,7 @@
           <Button x:Name="ResetButton"
                   Grid.Column="2"
                   Classes="app-icon"
+                  Margin="0,0,8,0"
                   AutomationProperties.Name="Заново"
                   ToolTip.Tip="Начать разбор заново">
             <Path Width="22" Height="22" Stretch="Uniform"
@@ -234,8 +237,7 @@
                   Grid.Column="3"
                   Content="Далее"
                   Classes="app-primary"
-                  Margin="8,0,0,0"
-                  MinHeight="44"
+                  MinHeight="48"
                   HorizontalAlignment="Stretch"
                   IsEnabled="{Binding CanGoNext}" />
 

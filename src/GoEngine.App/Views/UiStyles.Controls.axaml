@@ -6,12 +6,11 @@
        что UiStyles.axaml описывает базу и классы экранов, а эти правила работают в обеих
        раскладках и различаются только размерами.
 
-       Размеры под платформу. На телефоне цель нажатия не меньше 48 точек — по этому размеру
-       уверенно попадает палец (рекомендация Android Material: 48dp). На настольной версии
-       ряд действий компактнее, но всё равно не ниже 44 точек: в панели 320 точек четыре
-       подписи обязаны помещаться, а высота панели прокручивается. Размеры заданы прямо здесь,
-       а не через DynamicResource AppTouchTarget: мобильные кнопки получают 48 из того ресурса,
-       настольные — своё значение, и одно не переопределяет другое.
+       Размеры по D-158: цель нажатия не меньше 48 точек и на телефоне, и в настольном окне
+       (на телефоне по такому размеру уверенно попадает палец, Android Material 48dp; на
+       настольной системе требование D3 то же — 48). Значение берётся из ресурса
+       AppTouchTarget (48), а на телефоне — AppMobileTapTarget; оба равны 48, и панель
+       действий прокручивается, если четырём кнопкам тесно по ширине.
 
        Цвета — только из темы (UiTheme.axaml): светлая и тёмная темы переключаются без правки
        этого файла. -->
@@ -21,7 +20,7 @@
   <!-- ==================================================================================== -->
 
   <Style Selector="Button.app-row-action">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="6,0" />
     <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
@@ -86,14 +85,15 @@
        Доли ширины заданы в разметке (Grid ColumnDefinitions), а не стилем: ColumnDefinitions —
        не AvaloniaProperty, и присвоить её через Setter нельзя (проверено сборкой — AVLN3000).
        Расстояние между кнопками — отступом самих кнопок: ColumnSpacing у Grid в Avalonia 11.2
-       тоже нет (AVLN2000). -->
+       тоже нет (AVLN2000). Отступ 4 с каждой стороны даёт зазор 8 DIP между соседними целями
+       (D-158): промах по краю не попадает в соседнюю кнопку. -->
   <Style Selector="Grid.app-touch-row.touch > Button, Grid.app-touch-row.touch > ToggleButton">
-    <Setter Property="Margin" Value="3,0" />
+    <Setter Property="Margin" Value="4,0" />
   </Style>
 
-  <!-- Настольный ряд действий: кнопки делят ширину панели и стоят вплотную, различает их рамка.
-       Расстояние между ними задано рамкой, а не отступом: четыре кнопки на 320 точках — это
-       по 80 точек на каждую, и лишние отступы съедали подписи. -->
+  <!-- Настольный ряд действий: кнопки делят ширину панели; зазор 8 DIP между соседними
+       кнопками задаёт разметка (правый Margin у первых трёх кнопок), а не рамка: при
+       ширине панели от 360 точек четыре кнопки с отступом 8 помещаются. -->
   <Style Selector="Grid.app-action-row > Button, Grid.app-action-row > ToggleButton">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
@@ -167,12 +167,12 @@
   <!-- ПЕРЕКЛЮЧАТЕЛИ                                                                        -->
   <!-- ==================================================================================== -->
 
-  <!-- Переключатель территории: цель 44 точки. Включённое состояние обязано быть видно.
+  <!-- Переключатель территории: цель 48 точек (D-158). Включённое состояние обязано быть видно.
        Без этой подсветки игрок не понимал, включена разметка территории или нет
        (жалоба 2026-09-30): серый ToggleButton в нажатом и в обычном состоянии выглядел
        одинаково. -->
   <Style Selector="ToggleButton.app-toggle">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="6,0" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
@@ -248,11 +248,12 @@
   <!-- ЧИПЫ ФОРМ РЕШЕНИЯ                                                                    -->
   <!-- ==================================================================================== -->
 
-  <!-- Чип формы решения: компактная кнопка в горизонтальной полосе. Минимальная высота 36 точек —
-       палец уверенно попадает, а полоса не съедает место у доски (замечание пользователя
-       2026-10-11). Форма — «таблетка»: мягкие круглые подложки, как у значков главного экрана. -->
+  <!-- Чип формы решения: кнопка в горизонтальной полосе. Минимальная высота 48 точек (D-158):
+       прежние 36/44 были меньше минимальной цели и промах по чипу не переключал форму — жалуется
+       пользователь на Android (D-116). Форма — «таблетка»: мягкие круглые подложки, как у
+       значков главного экрана. Зазор 8 задаётся отступом чипа в ShapeChipsControl. -->
   <Style Selector="Button.app-chip">
-    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="12,4" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
@@ -287,21 +288,11 @@
     <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
   </Style>
 
-  <!-- Фокус с клавиатуры: до этого чип, до которого дошли по Tab, ничем не отличался
-       от соседних, и было непонятно, какой из них получит нажатие. Рамка рисуется на
-       ContentPresenter — там же, где подложка выбранного чипа; толщина 2 против 1 отличает
-       фокус от выбора, поэтому два состояния не путаются. Цвет не меняет размер чипа:
-       подпись не сдвигается. -->
-  <Style Selector="Button.app-chip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
-  </Style>
-
-  <!-- Чип формы на телефоне: палец должен попадать в кнопку, а 36 точек меньше рекомендованных
-       48 dp — и это одна из возможных причин жалобы «переключение не работает» на Android
-       (D-116). Класс narrow ставит раскладка «доска и панель» на узком экране. -->
+  <!-- Чип формы на узкой панели: тот же минимум 48 точек (D-158). Класс narrow ставит
+       раскладка «доска и панель» на узком экране; правило оставлено явным, чтобы размер чипа
+       не зависел от порядка подключения стилей. -->
   <Style Selector="Border.narrow Button.app-chip">
-    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
   </Style>
 
   <!-- ==================================================================================== -->
@@ -376,7 +367,7 @@
   </Style>
 
   <Style Selector="Button.app-banner-action">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
@@ -405,7 +396,7 @@
        Отдельный класс, а не порядок файлов: на мобильный размер не должна влиять очерёдность
        включения стилей — она уже один раз чуть не превратила настольную кнопку в мобильную. -->
   <Style Selector="Button.app-banner-action.touch">
-    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppMobileTapTarget}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Padding" Value="18,0" />
   </Style>
@@ -443,6 +434,97 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- ==================================================================================== -->
+  <!-- ВИДИМЫЙ ФОКУС С КЛАВИАТУРЫ                                                           -->
+  <!-- ==================================================================================== -->
+
+  <!-- D4, T-086: тема Fluent не рисует фокус на кнопках и флажках вовсе, а на полях меняет только
+       цвет рамки. Наш фокус — рамка 2 DIP на той же части шаблона, где лежит подложка: толщина 2
+       против обычной 1 отличает фокус от выбора, а цвет — от фона. Для обычных кнопок рамка
+       акцентная, для акцентных (фон уже AppAccentBrush) — контрастная AppOnAccentBrush: иначе
+       рамка слилась бы с фоном (регрессия ревью D4). Селекторы стоят последними в последнем
+       подключаемом файле стилей, поэтому побеждают правила классов кнопок и полей, объявленные
+       выше, а правила акцентных классов объявлены после общего и перебивают его (D-159). -->
+  <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="ToggleButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="TextBox:focus-visible /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- У ComboBox фокус Fluent включает слой HighlightBackground одной рамкой: усиливаем её
+       до 2 DIP и акцента, чтобы фокус не терялся на светлой подложке. -->
+  <Style Selector="ComboBox:focus-visible /template/ Border#HighlightBackground">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- У флажка фокус рисуем на самом квадрате: рамка 2 DIP вокруг квадрата видна и без наведения. -->
+  <Style Selector="CheckBox:focus-visible /template/ Border#NormalRectangle">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="TabItem:focus-visible /template/ Border#PART_LayoutRoot">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="MenuItem:focus-visible /template/ Border#PART_LayoutRoot">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Выбранный чип: рамка выбора тоньше (1 DIP) и акцентная; фокус — 2 DIP, поэтому состояния
+       различаются и на выбранном чипе. Правило идёт после общего фокуса и после выбранного чипа:
+       селектор с псевдоклассом не проигрывает классу selected по порядку объявления. -->
+  <Style Selector="Button.app-chip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Акцентные кнопки: фон и рамка уже акцентные, поэтому фокус рисуется контрастным цветом
+       «на акценте» (белый на тёмно-синем в светлой теме, почти чёрный на голубом в тёмной).
+       Толщина та же — 2 DIP против 0/1 у кнопки. -->
+  <Style Selector="Button.app-primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.accent:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.app-row-action.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.app-touch.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.app-banner-action.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.home-card.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
   </Style>
 
 </Styles>

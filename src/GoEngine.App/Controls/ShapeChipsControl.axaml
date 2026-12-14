@@ -27,7 +27,7 @@
         <DataTemplate x:DataType="controls:ShapeChip">
           <Button Classes="app-chip"
                   Classes.selected="{Binding IsSelected}"
-                  Margin="0,0,6,4"
+                  Margin="0,0,8,8"
                   Content="{Binding Label}"
                   Tag="{Binding Number}"
                   ToolTip.Tip="{Binding Why}"

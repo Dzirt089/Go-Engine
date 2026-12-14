@@ -38,6 +38,18 @@
     <!-- Разметка партии: статическая проверка имени доски для экранного диктора (D-148). -->
     <Content Include="..\GoEngine.App\Views\BoardView.axaml" Link="Views\BoardView.axaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\GoEngine.App\Views\UiStyles.Controls.axaml" Link="Views\UiStyles.Controls.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Базовые и мобильные стили: проверка размеров целей и зазоров читает ту же разметку,
+         что уезжает в приложение (D-158, T-086 D3). -->
+    <Content Include="..\GoEngine.App\Views\UiStyles.axaml" Link="Views\UiStyles.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\UiStyles.Mobile.axaml" Link="Views\UiStyles.Mobile.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Озвучка выбранных строк меню и разделов навигации: проверка разметки (D-159). -->
+    <Content Include="..\GoEngine.App\Views\AppMenuView.axaml" Link="Views\AppMenuView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\ShellView.axaml" Link="Views\ShellView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Зазоры 8 DIP в шапках экранов, лобби и настройках: проверка разметки (D-158). -->
+    <Content Include="..\GoEngine.App\Views\ProblemView.axaml" Link="Views\ProblemView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\LessonView.axaml" Link="Views\LessonView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\ReviewView.axaml" Link="Views\ReviewView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\NetworkLobbyView.axaml" Link="Views\NetworkLobbyView.axaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

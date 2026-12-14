@@ -73,7 +73,7 @@
                       Grid.Column="1"
                       Content="Пауза"
                       Classes="app-row-action"
-                      Margin="4,0,4,0"
+                      Margin="8,0,8,0"
                       IsEnabled="{Binding CanTogglePause}"
                       ToolTip.Tip="Остановить время партии" />
               <Button x:Name="DesktopAbortButton"
@@ -118,18 +118,21 @@
                       Grid.Column="0"
                       Content="Пас"
                       Classes="app-row-action primary"
+                      Margin="0,0,8,0"
                       ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
                       IsEnabled="{Binding CanPass}" />
               <Button x:Name="UndoButton"
                       Grid.Column="1"
                       Content="Отменить"
                       Classes="app-row-action"
+                      Margin="0,0,8,0"
                       ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
                       IsEnabled="{Binding CanUndo}" />
               <Button x:Name="RedoButton"
                       Grid.Column="2"
                       Content="Вернуть"
                       Classes="app-row-action"
+                      Margin="0,0,8,0"
                       IsEnabled="{Binding CanRedo}" />
               <!-- Переключатель остаётся в ряду И КОГДА НЕДОСТУПЕН: скрытая кнопка оставляла бы
                    четвёртую колонку пустой и ряд выглядел бы сломанным (жалоба 2026-10-02).
@@ -279,9 +282,10 @@
            действий: ряд под доской занят ходом партии, а эти действия редкие и должны быть
            под рукой в одно касание (замечание пользователя 2026-10-06).
 
-           Высота целей нажатия — 44 точки, отступы сжаты до 2: строка состояния обязана остаться
-           короткой, иначе доска теряет место (AppStatusHeight). Подписи в строке обрезаются
-           многоточием: подробности (счёт, пленные, коми) живут в шторке. -->
+           Высота целей нажатия — 48 точек (D-158), отступы сжаты до 2: строка состояния обязана
+           остаться короткой, иначе доска теряет место (AppStatusHeight — минимум, а высоту задаёт
+           кнопка). Подписи в строке обрезаются многоточием: подробности (счёт, пленные, коми)
+           живут в шторке. -->
       <Border Grid.Row="0"
               x:Name="MobileStatus"
               Background="{DynamicResource AppSurfaceBrush}"
@@ -591,11 +595,11 @@
                 <Button x:Name="MobileSaveButton"
                         Content="Сохранить"
                         Classes="app-action"
-                        Margin="0,0,6,6" />
+                        Margin="0,0,8,8" />
                 <Button x:Name="MobileLoadButton"
                         Content="Загрузить"
                         Classes="app-action"
-                        Margin="0,0,6,6" />
+                        Margin="0,0,8,8" />
                 <!-- «Настройка партии» открывается шестерёнкой в шапке и строкой меню партии:
                      третий вход в подробностях был бы лишним (замечание 2026-10-06). -->
               </WrapPanel>

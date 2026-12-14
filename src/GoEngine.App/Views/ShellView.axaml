@@ -37,17 +37,17 @@
            а не выталкивает новую кнопку за край (жалоба о наложении при добавлении режима). -->
       <Grid Margin="10,8" ColumnDefinitions="Auto,*">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-          <!-- Кнопки не меньше 44 точек по высоте: это размер, по которому попадает палец. -->
-          <ToggleButton x:Name="GameModeButton" Content="Партия с ИИ" MinHeight="44" MinWidth="130" />
+          <!-- Кнопки не меньше 48 точек по высоте (D-158): это цель, по которой попадает палец. -->
+          <ToggleButton x:Name="GameModeButton" Content="Партия с ИИ" MinHeight="48" MinWidth="130" />
           <ToggleButton x:Name="NetworkModeButton"
                         Content="Партия с другом"
-                        MinHeight="44"
+                        MinHeight="48"
                         MinWidth="170"
                         AutomationProperties.Name="Партия с другом" />
           <!-- «Задачи» больше не отдельный режим: это третий подраздел обучения
                (уточнение интерфейса 2026-11-09). В строке остаются три режима,
                освободившееся место занимает «Партия с другом». -->
-          <ToggleButton x:Name="LessonModeButton" Content="Обучение" MinHeight="44" MinWidth="110" />
+          <ToggleButton x:Name="LessonModeButton" Content="Обучение" MinHeight="48" MinWidth="110" />
         </StackPanel>
         <TextBlock x:Name="ModeHintText"
                    Grid.Column="1"
@@ -86,21 +86,21 @@
           <ToggleButton x:Name="StudyLessonsButton"
                         Grid.Column="0"
                         Content="Уроки"
-                        MinHeight="44"
+                        MinHeight="48"
                         MinWidth="0"
-                        Margin="0,0,6,0"
+                        Margin="0,0,8,0"
                         HorizontalAlignment="Stretch" />
           <ToggleButton x:Name="StudyReviewsButton"
                         Grid.Column="1"
                         Content="Партии"
-                        MinHeight="44"
+                        MinHeight="48"
                         MinWidth="0"
-                        Margin="0,0,6,0"
+                        Margin="0,0,8,0"
                         HorizontalAlignment="Stretch" />
           <ToggleButton x:Name="StudyProblemsButton"
                         Grid.Column="2"
                         Content="Задачи"
-                        MinHeight="44"
+                        MinHeight="48"
                         MinWidth="0"
                         HorizontalAlignment="Stretch" />
         </Grid>
@@ -218,8 +218,10 @@
         <Button x:Name="NavGameButton"
                 Grid.Column="0"
                 Classes="app-nav"
-                Classes.active="{Binding IsGameSection}"
-                AutomationProperties.Name="Партия с ИИ">
+                Classes.active="{Binding IsGameSectionActive}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="Партия с ИИ"
+                AutomationProperties.ItemStatus="{Binding GameSectionStatus}">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <!-- Значок — вектор, а не шрифт: значкового шрифта в проекте нет. «Таблетка» вокруг
                  значка показывает выбранный раздел (Border.app-nav-icon). -->
@@ -235,7 +237,10 @@
         <Button x:Name="NavNetworkButton"
                 Grid.Column="1"
                 Classes="app-nav"
+                Classes.active="{Binding IsNetworkSection}"
+                Margin="0,0,8,0"
                 AutomationProperties.Name="Партия с другом"
+                AutomationProperties.ItemStatus="{Binding NetworkSectionStatus}"
                 Click="OnNetworkModeClick">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <Border Classes="app-nav-icon">
@@ -252,8 +257,10 @@
         <Button x:Name="NavLessonButton"
                 Grid.Column="2"
                 Classes="app-nav"
-                Classes.active="{Binding IsLessonSection}"
-                AutomationProperties.Name="Обучение">
+                Classes.active="{Binding IsLessonSectionActive}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="Обучение"
+                AutomationProperties.ItemStatus="{Binding LessonSectionStatus}">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <!-- Раскрытая книга: значок обучения без значкового шрифта. -->
             <Border Classes="app-nav-icon">
@@ -272,8 +279,9 @@
         <Button x:Name="NavMenuButton"
                 Grid.Column="3"
                 Classes="app-nav"
-                Classes.active="{Binding IsMenuSection}"
-                AutomationProperties.Name="Меню">
+                Classes.active="{Binding IsMenuSectionActive}"
+                AutomationProperties.Name="Меню"
+                AutomationProperties.ItemStatus="{Binding MenuSectionStatus}">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <!-- Три полосы: значок меню без значкового шрифта. -->
             <Border Classes="app-nav-icon">
