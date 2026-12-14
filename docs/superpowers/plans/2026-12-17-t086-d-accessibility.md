@@ -57,8 +57,12 @@
       `GoEngine.App.Tests`, `GoEngine.App.Headless.Tests` через `GoEngine.Tools.TestRunner`
       с `TEMP/TMP=artifacts/test-temp`; `git diff --check`. Числа тестов — в отчёт.
 
-## Этап 4. D5 (следующая итерация)
+## Этап 4. D5 (выполнено; ручная проверка — перенос в фазу E)
 
-- [ ] Чек-лист Game Accessibility Guidelines (базовый уровень): сделано / отложено
+- [x] Чек-лист Game Accessibility Guidelines (базовый уровень): сделано / отложено
       с причиной; продвинутые пункты не выдавать за сделанные.
-- [ ] Отчёт в `docs/tasks/T-086-report.md` с числами тестов и командами.
+      Файл: `docs/tasks/T-086-accessibility-checklist.md` (список Basic получен через
+      `webfetch` со страницы `https://gameaccessibilityguidelines.com/full-list/`).
+- [x] Отчёт в `docs/tasks/T-086-report.md` с числами тестов и командами (HEAD `150734e`).
+- [ ] Ручная проверка Narrator/TalkBack — отложено (`D-159`), перенос в фазу E:
+      только с разрешения владельца и не на рабочей машине (телефон `CTR_LX1`).
