@@ -307,7 +307,9 @@ public sealed class GameFlowTests
     [Fact]
     public async Task Пауза_Во_Время_Раздумий_Не_Даёт_Сопернику_Сходить()
     {
-        var model = Model();
+        // Уровень с бюджетом времени, а не с двумя playout'ами: иначе поиск успевает
+        // завершиться до прикрепления await, и к проверке IsThinking уже false (флак CI).
+        var model = Model(level: DifficultyLevel.Kyu10);
 
         await PauseWhileThinking(model);
 
@@ -319,7 +321,8 @@ public sealed class GameFlowTests
     [Fact]
     public async Task Продолжение_После_Паузы_Даёт_Сопернику_Ответить()
     {
-        var model = Model();
+        // Тот же бюджет времени: после паузы соперник отвечает настоящим поиском заново.
+        var model = Model(level: DifficultyLevel.Kyu10);
 
         await PauseWhileThinking(model);
         await model.ResumeGameAsync();
@@ -331,8 +334,13 @@ public sealed class GameFlowTests
     }
 
     /// <summary>Ходит игроком и сразу ставит партию на паузу: соперник остаётся в раздумьях.</summary>
-    /// <param name="model">Модель партии.</param>
+    /// <param name="model">Модель партии с уровнем, у которого поиск идёт по времени (Kyu10).</param>
     /// <returns>Задача, завершающаяся после отмены поиска хода соперника.</returns>
+    /// <remarks>
+    /// Поиск MCTS с бюджетом времени (1 с) не может завершиться синхронно до прикрепления
+    /// ожидания в <see cref="MainViewModel.PlayAiTurnAsync"/>: <c>SetThinking(true)</c>
+    /// выполняется до <c>Task.Run</c>, и к этой строке <c>IsThinking</c> детерминированно true.
+    /// </remarks>
     private static async Task PauseWhileThinking(MainViewModel model)
     {
         var turn = model.PlayMoveAsync(new Point(4, 4));
@@ -345,13 +353,14 @@ public sealed class GameFlowTests
         _ = await turn;
     }
 
-    /// <summary>Создаёт модель партии 9×9 со слабым соперником и поддельными часами.</summary>
+    /// <summary>Создаёт модель партии 9×9 с поддельными часами и выбранным соперником.</summary>
     /// <param name="color">Цвет игрока; по умолчанию чёрные.</param>
     /// <param name="time">Источник времени; <c>null</c> — новые поддельные часы.</param>
+    /// <param name="level">Уровень соперника; по умолчанию 30 кю.</param>
     /// <returns>Модель представления партии.</returns>
-    private static MainViewModel Model(StoneColor? color = null, FakeTime? time = null) =>
+    private static MainViewModel Model(StoneColor? color = null, FakeTime? time = null, DifficultyLevel? level = null) =>
         new(
-            AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, color ?? StoneColor.Black, Komi.For9x9),
+            AppSettings.From(BoardSize.Size9, level ?? DifficultyLevel.Kyu30, color ?? StoneColor.Black, Komi.For9x9),
             new Random(Seed),
             time: time ?? new FakeTime());
 }

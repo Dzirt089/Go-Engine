@@ -25,17 +25,81 @@ namespace GoEngine.App.Headless.Tests;
 /// Оба вызова — то же, что делает сама платформа при изоляции тестов, поэтому вынесены
 /// в одно место: сброс диспетчера в Avalonia внутренний и вызывается отражением.
 /// </para>
+/// <para>
+/// Обход гонки Avalonia.Headless 11.3.23: в <c>HeadlessUnitTestSession.StartNew</c>
+/// <c>Task? task = null; task = Task.Run(() => { ... tcs.SetResult(new HeadlessUnitTestSession(..., task!, ...)); ... });</c>
+/// — если лямбда прочитает <c>task</c> до присваивания результата <c>Task.Run</c>, то
+/// <c>_dispatchTask</c> в сессии окажется <c>null</c>, и <c>Dispose()</c> упадёт
+/// <c>NullReferenceException</c> на <c>_dispatchTask.Wait()</c>. Версия пакета зафиксирована,
+/// поэтому после <c>StartNew</c> поле проверяется отражением; сломанная сессия гасится без
+/// слепого <c>Dispose()</c> (отмена токена и закрытие очереди), и <c>StartNew</c> повторяется.
+/// Исходник: <c>https://github.com/AvaloniaUI/Avalonia/blob/11.3.23/src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs</c>.
+/// </para>
 /// </remarks>
 internal sealed class HeadlessSession : IDisposable
 {
+    /// <summary>Сколько раз пробовать поднять сессию, если гонка <c>StartNew</c> оставила её без диспетчера.</summary>
+    private const int MaxStartAttempts = 3;
+
+    /// <summary>Приватное поле <c>_dispatchTask</c> сессии: по его <c>null</c> видно сломанную гонкой сессию.</summary>
+    private static readonly FieldInfo DispatchTaskField = typeof(HeadlessUnitTestSession)
+        .GetField("_dispatchTask", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    /// <summary>Приватное поле <c>_cancellationTokenSource</c>: им останавливается цикл диспетчера.</summary>
+    private static readonly FieldInfo CancellationField = typeof(HeadlessUnitTestSession)
+        .GetField("_cancellationTokenSource", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    /// <summary>Приватное поле <c>_queue</c>: закрытие очереди будит цикл диспетчера на <c>Take</c>.</summary>
+    private static readonly FieldInfo QueueField = typeof(HeadlessUnitTestSession)
+        .GetField("_queue", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
     private readonly HeadlessUnitTestSession _session;
 
     private HeadlessSession(HeadlessUnitTestSession session) => _session = session;
 
     /// <summary>Поднимает сессию headless-платформы с приложением стенда.</summary>
     /// <returns>Сессия: её закрывает тест.</returns>
-    internal static HeadlessSession Start() =>
-        new(HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
+    /// <exception cref="InvalidOperationException">Гонка <c>StartNew</c> повторилась все попытки.</exception>
+    internal static HeadlessSession Start()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+
+            if (DispatchTaskField.GetValue(session) is not null)
+            {
+                return new HeadlessSession(session);
+            }
+
+            // Сессия с null вместо _dispatchTask бесполезна: её Dispatch повис бы без цикла
+            // диспетчера, а Dispose падает до освобождения ресурсов. Не вызываем Dispose:
+            // отменяем токен и закрываем очередь, чтобы фоновый цикл StartNew завершился сам.
+            AbortBroken(session);
+
+            if (attempt >= MaxStartAttempts)
+            {
+                throw new InvalidOperationException(
+                    $"HeadlessUnitTestSession.StartNew не поднял диспетчер за {MaxStartAttempts} попытки: " +
+                    "гонка Avalonia.Headless 11.3.23 (поле _dispatchTask осталось null).");
+            }
+        }
+    }
+
+    /// <summary>Гасит сессию, у которой гонка <c>StartNew</c> забрала <c>_dispatchTask</c>.</summary>
+    /// <param name="session">Сломанная сессия.</param>
+    private static void AbortBroken(HeadlessUnitTestSession session)
+    {
+        if (CancellationField.GetValue(session) is CancellationTokenSource cancellation)
+        {
+            cancellation.Cancel();
+        }
+
+        var queue = QueueField.GetValue(session);
+
+        queue?.GetType()
+            .GetMethod("CompleteAdding", BindingFlags.Instance | BindingFlags.Public)!
+            .Invoke(queue, null);
+    }
 
     /// <summary>Выполняет тело проверки в потоке интерфейса headless-платформы.</summary>
     /// <param name="body">Тело проверки.</param>

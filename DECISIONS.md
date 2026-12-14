@@ -5681,3 +5681,44 @@ check.ps1 — «всё зелёное».
   остаётся невыполненным.
 
 **Проверки:** код не менялся; документы согласованы, `git diff --check` — чисто.
+
+## D-161. Флаки CI фазы E: пауза во время раздумий и гонка `HeadlessUnitTestSession.StartNew`
+
+**Дата:** 2026-12-17. **Статус:** сделано (T-086, фаза E); поведение продукта не менялось.
+
+**Контекст.** Linux-job CI на коммите 23c909b (только документы; предыдущий прогон на ef1f191
+зелёный) упал на двух тестах, оба — гонки, а не регресс поведения:
+- `GoEngine.App.Tests.GameFlowTests.Продолжение_После_Паузы_Даёт_Сопернику_Ответить`:
+  `Assert.True(model.IsThinking)` false в `PauseWhileThinking`. У `Kyu30` всего два playout'а
+  (60 % случайности), и на нагруженной машине `Task.Run(ComputeAiMove)` успевает завершиться
+  до прикрепления `await` в `PlayAiTurnAsync`: продолжение идёт синхронно, ИИ делает ход,
+  `finally` вызывает `SetThinking(false)`, и `PlayMoveAsync` возвращает завершённую задачу.
+- `GoEngine.App.Headless.Tests.TargetsAndFocusHeadlessTests.Зазоры_В_Шапках_Задачи_Урока_И_Разбора_Не_Меньше_8`:
+  `NullReferenceException` в `HeadlessUnitTestSession.Dispose()`. В Avalonia.Headless 11.3.23
+  `StartNew` делает `Task? task = null; task = Task.Run(() => { ... new HeadlessUnitTestSession(..., task!, ...); ... });`
+  — лямбда может прочитать `task` до присваивания, тогда `_dispatchTask` остаётся `null`, и
+  `Dispose()` падает на `_dispatchTask.Wait()`.
+
+**Решение.**
+- Правило `backend.md` §8 («упавший тест не переписывается под зелёный») соблюдено: разобраны
+  обе гонки, утверждения тестов не убраны и не ослаблены, поведение приложения не тронуто.
+- Тесты паузы (`Пауза_Во_Время_Раздумий_Не_Даёт_Сопернику_Сходить` и
+  `Продолжение_После_Паузы_Даёт_Сопернику_Ответить`) играют `DifficultyLevel.Kyu10`
+  (MCTS по `TimeBudget` 1 с без сети) вместо `Kyu30`: поиск не может завершиться до `await`,
+  `IsThinking` детерминированно `true`. В `Model(...)` добавлен необязательный параметр
+  `level` (по умолчанию `Kyu30`, как раньше).
+- В `HeadlessSession.Start()` после `StartNew` приватное поле `_dispatchTask` проверяется
+  отражением; при `null` сломанная сессия гасится без слепого `Dispose()` (`Cancel()` у
+  `_cancellationTokenSource`, `CompleteAdding()` у `_queue`) и `StartNew` повторяется, не более
+  трёх попыток. Поведение `Dispose()` успешной сессии не менялось: `_session.Dispose()`,
+  `Dispatcher.ResetForUnitTests`, `SkiaPlatform.Initialize`. Ссылка на исходник —
+  https://github.com/AvaloniaUI/Avalonia/blob/11.3.23/src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs.
+- Версия Avalonia не менялась; при обновлении пакета имена приватных полей нужно сверить заново.
+- Плата — длительность тестов паузы: около 2 с и 3 с процесса против ~1 с у пустого теста.
+
+**Проверки:** `dotnet build src/GoEngine.sln` — 0 предупреждений / 0 ошибок;
+`GoEngine.Tests` — найдено 1407 (1396 пройдено, 0 провалено, 11 пропущено, 202 с);
+`GoEngine.App.Tests` — 1199/1199 (40,1 с), ещё два полных прогона — 1199/1199 (39,3 с и 39 с);
+`GoEngine.App.Headless.Tests` — 43/43 (8,3 с), ещё два полных прогона — 43/43 (7,5 с и 7,6 с);
+точечно по фильтру: два теста паузы прошли по 3 повтора, headless-тест зазоров — 5 повторов;
+`git diff --check` — чисто.
