@@ -118,16 +118,17 @@ public sealed class DifficultyLevel : Enumeration
     /// <remarks>
     /// Ранги номинальные: силу этих уровней внешним соперником не мерили, поэтому в интерфейсе
     /// рядом с рангом стоит движок — понятным словом, без числа итераций (жалоба 2026-09-30).
-    /// Ступени различаются числом итераций поиска: сеть одна, а число просмотренных вариантов
-    /// растёт с бюджетом. Играют только там, где есть модель под размер доски (D-038, D-039).
+    /// Ступени различаются числом итераций поиска и долей случайных ходов: сеть одна, а число
+    /// просмотренных вариантов растёт с бюджетом, слабые ступени чаще ошибаются намеренно.
+    /// Играют только там, где есть модель под размер доски (D-038, D-039).
     /// </remarks>
     public static DifficultyLevel Kyu1 { get; } = new(
-        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 0, PlayoutConfig.Default,
+        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 20, PlayoutConfig.Default,
         new NeuralBudget(26, 21, 15));
 
     /// <summary>1 дан: средняя ступень лестницы с нейросетью.</summary>
     public static DifficultyLevel Dan1 { get; } = new(
-        -1, nameof(Dan1), -1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 0, PlayoutConfig.Default,
+        -1, nameof(Dan1), -1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 10, PlayoutConfig.Default,
         new NeuralBudget(34, 27, 20));
 
     /// <summary>5 дан: сильнейшая ступень — самый большой бюджет итераций с сетью.</summary>

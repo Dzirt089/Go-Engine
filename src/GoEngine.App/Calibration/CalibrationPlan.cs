@@ -1,4 +1,5 @@
 using GoEngine.AI;
+using GoEngine.Core;
 
 namespace GoEngine.App.Calibration;
 
@@ -46,7 +47,34 @@ public sealed record CalibrationGame(
     int Index,
     int Seed,
     DifficultyLevel Black,
-    DifficultyLevel White);
+    DifficultyLevel White)
+{
+    /// <summary>Цвет, которым играет сильнейший уровень пары.</summary>
+    public StoneColor StrongerColor => Black == Pair.Stronger ? StoneColor.Black : StoneColor.White;
+
+    /// <summary>Запас в очках с точки зрения сильнейшего уровня пары.</summary>
+    /// <param name="score">Счёт партии; <c>null</c>, если партия закончилась сдачей.</param>
+    /// <returns>
+    /// Разница очков со знаком сильнейшего; <c>null</c>, если счёта нет.
+    /// </returns>
+    /// <remarks>
+    /// Сильный чёрными получает <c>Black - White</c>, белыми — <c>White - Black</c>.
+    /// Победа сильного всегда даёт плюс, поражение — минус, независимо от того,
+    /// кому достался первый ход. Винрейт этого перекоса не различает, поэтому вторая
+    /// метрика калибровки считается в очках.
+    /// </remarks>
+    public double? StrongerMargin(Score? score)
+    {
+        if (score is not { } value)
+        {
+            return null;
+        }
+
+        var blackMargin = value.Black - value.White;
+
+        return StrongerColor == StoneColor.Black ? blackMargin : -blackMargin;
+    }
+}
 
 /// <summary>План калибровки: пары уровней, партии, seed и чередование цветов.</summary>
 /// <remarks>

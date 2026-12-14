@@ -56,6 +56,18 @@ public sealed class MctsSearchTests
     }
 
     [Fact]
+    public void Оценка_Доигрываниями_Раскрывает_Все_Ходы_Без_Ограничения()
+    {
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+        var evaluation = new PlayoutEvaluation(new PlayoutPolicy(), new Random(Seed));
+        var before = tree.Root.UntriedMoves.Count;
+
+        evaluation.Evaluate(tree, tree.Select(), [], Komi.For9x9);
+
+        Assert.Equal(before - 1, tree.Root.UntriedMoves.Count);
+    }
+
+    [Fact]
     public void Оценка_Сетью_Даёт_Приоритеты()
     {
         var evaluation = new NeuralEvaluation(new StubEvaluator());

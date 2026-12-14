@@ -114,6 +114,40 @@ public sealed class MctsTreeTests
     }
 
     [Fact]
+    public void RetainUntried_Оставляет_Ровно_Лимит_Ходов()
+    {
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+
+        tree.Root.RetainUntried(_ => 1.0, NeuralEvaluation.NeuralUntriedLimit);
+
+        Assert.Equal(NeuralEvaluation.NeuralUntriedLimit, tree.Root.UntriedMoves.Count);
+    }
+
+    [Fact]
+    public void RetainUntried_Оставляет_Топ_Ходов_По_Приоритету()
+    {
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+        var original = tree.Root.UntriedMoves.ToList();
+
+        // Приоритет растёт вместе с индексом точки: в топе — последние ходы порядка доски.
+        tree.Root.RetainUntried(move => Index(move), NeuralEvaluation.NeuralUntriedLimit);
+
+        var expected = original.Skip(original.Count - NeuralEvaluation.NeuralUntriedLimit).ToList();
+        Assert.Equal(expected, tree.Root.UntriedMoves);
+    }
+
+    [Fact]
+    public void RetainUntried_При_Равных_Приоритетах_Сохраняет_Исходный_Порядок()
+    {
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+        var expected = tree.Root.UntriedMoves.Take(NeuralEvaluation.NeuralUntriedLimit).ToList();
+
+        tree.Root.RetainUntried(_ => 1.0, NeuralEvaluation.NeuralUntriedLimit);
+
+        Assert.Equal(expected, tree.Root.UntriedMoves);
+    }
+
+    [Fact]
     public void Backpropagate_Обновляет_Визиты_И_Победы()
     {
         var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
@@ -188,6 +222,11 @@ public sealed class MctsTreeTests
 
         Assert.Equal(StoneColor.White, tree.Root.ToMove);
     }
+
+    /// <summary>Индекс точки в векторе вероятностей: построчно, слева направо.</summary>
+    /// <param name="move">Ход по пустой точке.</param>
+    /// <returns>Индекс в политике сети.</returns>
+    private static int Index(Move move) => (move.Point.Y * BoardSize.Size9.Value) + move.Point.X;
 
     /// <summary>Строит дерево с одним разобранным ходом и передаёт ему результат.</summary>
     /// <param name="winner">Победитель, которого нужно передать наверх.</param>

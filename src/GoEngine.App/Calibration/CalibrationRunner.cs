@@ -3,22 +3,37 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Calibration;
 
-/// <summary>Итог одной калибровочной партии: победитель или причина аборта.</summary>
+/// <summary>Итог одной калибровочной партии: победитель, запас в очках или причина аборта.</summary>
 /// <param name="Winner">Победитель; <c>null</c>, если партия прервана.</param>
 /// <param name="AbortReason">Причина аборта; <c>null</c>, если партия доиграна.</param>
-public readonly record struct CalibrationGameOutcome(StoneColor? Winner, string? AbortReason)
+/// <param name="Margin">Запас в очках с точки зрения сильного уровня; <c>null</c>, если счёта нет.</param>
+/// <param name="BlackMargin">Запас в очках с точки зрения чёрных; <c>null</c>, если счёта нет.</param>
+public readonly record struct CalibrationGameOutcome(
+    StoneColor? Winner,
+    string? AbortReason,
+    double? Margin,
+    double? BlackMargin)
 {
     /// <summary>Партия прервана и не говорит о силе уровней.</summary>
     public bool IsAborted => AbortReason is not null;
 
-    /// <summary>Партия доиграна с победителем.</summary>
+    /// <summary>Партия доиграна с победителем и, если известен, запасом в очках.</summary>
     /// <param name="winner">Победитель.</param>
+    /// <param name="margin">Запас с точки зрения сильного уровня; <c>null</c> — счёта нет.</param>
+    /// <param name="blackMargin">Запас с точки зрения чёрных; <c>null</c> — счёта нет.</param>
     /// <returns>Итог без причины аборта.</returns>
-    public static CalibrationGameOutcome Won(StoneColor winner)
+    /// <remarks>
+    /// Запас приходит уже со знаком сильного уровня: партия знает, каким цветом он играл.
+    /// Сдача счёта не даёт, поэтому у доигранной партии запас может быть <c>null</c>.
+    /// </remarks>
+    public static CalibrationGameOutcome Won(
+        StoneColor winner,
+        double? margin = null,
+        double? blackMargin = null)
     {
         ArgumentNullException.ThrowIfNull(winner);
 
-        return new CalibrationGameOutcome(winner, null);
+        return new CalibrationGameOutcome(winner, null, margin, blackMargin);
     }
 
     /// <summary>Партия прервана с причиной.</summary>
@@ -28,7 +43,7 @@ public readonly record struct CalibrationGameOutcome(StoneColor? Winner, string?
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
-        return new CalibrationGameOutcome(null, reason);
+        return new CalibrationGameOutcome(null, reason, null, null);
     }
 }
 
@@ -87,6 +102,12 @@ public sealed class CalibrationRunner
             var blackWins = 0;
             var whiteWins = 0;
             var strongerWins = 0;
+            var strongerBlackGames = 0;
+            var strongerBlackWins = 0;
+            var strongerWhiteGames = 0;
+            var strongerWhiteWins = 0;
+            var marginGames = 0;
+            var marginSum = 0.0;
             var aborted = 0;
             var reasons = new List<string>();
 
@@ -121,11 +142,39 @@ public sealed class CalibrationRunner
                 }
 
                 // Победитель — цвет, а не уровень: сильнейший мог играть и чёрными, и белыми.
-                var strongerColor = game.Black == pair.Stronger ? StoneColor.Black : StoneColor.White;
+                // Счётчики по цветам показывают, не перекошен ли винрейт первым ходом.
+                var strongerColor = game.StrongerColor;
+                var strongerIsBlack = strongerColor == StoneColor.Black;
+
+                if (strongerIsBlack)
+                {
+                    strongerBlackGames++;
+                }
+                else
+                {
+                    strongerWhiteGames++;
+                }
 
                 if (winner == strongerColor)
                 {
                     strongerWins++;
+
+                    if (strongerIsBlack)
+                    {
+                        strongerBlackWins++;
+                    }
+                    else
+                    {
+                        strongerWhiteWins++;
+                    }
+                }
+
+                // Партия со счётом говорит не только «кто», но и «с каким перевесом»:
+                // при равном винрейте это единственная различающая метрика.
+                if (outcome.Margin is { } margin)
+                {
+                    marginSum += margin;
+                    marginGames++;
                 }
             }
 
@@ -136,7 +185,13 @@ public sealed class CalibrationRunner
                 whiteWins,
                 strongerWins,
                 aborted,
-                reasons.AsReadOnly()));
+                reasons.AsReadOnly(),
+                strongerBlackGames,
+                strongerBlackWins,
+                strongerWhiteGames,
+                strongerWhiteWins,
+                marginGames,
+                marginGames == 0 ? null : marginSum / marginGames));
         }
 
         return new CalibrationReport(
@@ -187,9 +242,11 @@ public sealed class SelfPlayCalibrationGameRunner : ICalibrationGameRunner
             var black = AiFactory.Create(game.Black, new Random(game.Seed), _size, _evaluator, _modelsDirectory);
             var white = AiFactory.Create(game.White, new Random(game.Seed), _size, _evaluator, _modelsDirectory);
             var result = new SelfPlayHarness().PlayGame(black, white, _size, _komi, game.Seed);
+            var score = result.Result.Score;
+            var blackMargin = score is { } value ? value.Black - value.White : (double?)null;
 
             return result.Result.Winner is { } winner && winner.Id != StoneColor.Empty.Id
-                ? CalibrationGameOutcome.Won(winner)
+                ? CalibrationGameOutcome.Won(winner, game.StrongerMargin(score), blackMargin)
                 : CalibrationGameOutcome.Aborted("партия завершилась без победителя");
         }
         catch (Exception exception) when (exception is AiException or DomainException)

@@ -72,6 +72,40 @@ public sealed class MctsNode
     /// <summary>Проверяет, что все ходы из позиции уже попробованы.</summary>
     public bool IsFullyExpanded => _untriedMoves.Count == 0;
 
+    /// <summary>Оставляет среди неразобранных ходов только лучшие по приоритету.</summary>
+    /// <param name="prior">Приоритет хода: чем больше, тем раньше ход будет разобран.</param>
+    /// <param name="limit">Сколько ходов оставить.</param>
+    /// <exception cref="ArgumentNullException">Приоритет не задан.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Предел не положительный.</exception>
+    /// <remarks>
+    /// Прогрессивное расширение по политике: бюджеты нейроуровней меньше числа легальных
+    /// ходов, и с полным списком итерация уходит на новый корневой ход, а не на углубление
+    /// (T-086). При равных приоритетах сохраняется исходный порядок — иначе ход зависел бы
+    /// от порядка перебора, а не от позиции.
+    /// </remarks>
+    public void RetainUntried(Func<Move, double> prior, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(prior);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        if (_untriedMoves.Count <= limit)
+        {
+            return;
+        }
+
+        var retained = _untriedMoves
+            .Select((move, index) => (Move: move, Prior: prior(move), Index: index))
+            .OrderByDescending(item => item.Prior)
+            .ThenBy(item => item.Index)
+            .Take(limit)
+            .OrderBy(item => item.Index)
+            .Select(item => item.Move)
+            .ToList();
+
+        _untriedMoves.Clear();
+        _untriedMoves.AddRange(retained);
+    }
+
     /// <summary>Считает оценку UCB1 — баланс выигрышей и исследования.</summary>
     /// <param name="c">Коэффициент исследования: больше — шире поиск.</param>
     /// <returns>Оценка узла; у непосещённого узла — бесконечность, поэтому он выбирается первым.</returns>

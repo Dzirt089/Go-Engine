@@ -82,7 +82,127 @@ public sealed class CalibrationRunTests
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         Assert.Equal(CalibrationReport.CsvHeader, lines[0]);
-        Assert.Equal("Kyu30-Kyu25;2;2;0;Kyu25;0.500;0;42", lines[1]);
+        Assert.Equal("Kyu30-Kyu25;2;2;0;Kyu25;0.500;0;42;1;1;1;0;0;", lines[1]);
+    }
+
+    [Fact]
+    public void CSV_Печатает_Цвета_И_Запас_Сильного()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25);
+        var games = new FakeGameRunner(
+            CalibrationGameOutcome.Won(StoneColor.Black, 5.0, 5.0),
+            CalibrationGameOutcome.Won(StoneColor.Black, -2.5, 2.5));
+
+        var report = new CalibrationRunner(TimeProvider.System).Run(options, games);
+        var lines = report.ToCsv().Split(
+            '\n',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        Assert.Equal("Kyu30-Kyu25;2;2;0;Kyu25;0.500;0;42;1;1;1;0;2;1.250", lines[1]);
+    }
+
+    [Fact]
+    public void Победы_Сильного_Считаются_По_Цветам()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25) with { Games = 4 };
+        var games = new FakeGameRunner(
+            CalibrationGameOutcome.Won(StoneColor.Black),
+            CalibrationGameOutcome.Won(StoneColor.White),
+            CalibrationGameOutcome.Won(StoneColor.White),
+            CalibrationGameOutcome.Won(StoneColor.Black));
+
+        var report = new CalibrationRunner(TimeProvider.System).Run(options, games);
+        var pair = Assert.Single(report.Pairs);
+
+        Assert.Equal(2, pair.StrongerBlackGames);
+        Assert.Equal(1, pair.StrongerBlackWins);
+        Assert.Equal(2, pair.StrongerWhiteGames);
+        Assert.Equal(1, pair.StrongerWhiteWins);
+        Assert.Equal(2, pair.StrongerWins);
+    }
+
+    [Fact]
+    public void Запас_Из_Счёта_Меняет_Знак_По_Цвету_Сильного()
+    {
+        var pair = new CalibrationPair(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25);
+        var strongBlack = CalibrationPlan.CreateGame(pair, 0, 42);
+        var strongWhite = CalibrationPlan.CreateGame(pair, 1, 42);
+
+        Assert.Equal(4.0, strongBlack.StrongerMargin(new Score(7, 3)));
+        Assert.Equal(-4.0, strongWhite.StrongerMargin(new Score(7, 3)));
+        Assert.Equal(4.0, strongWhite.StrongerMargin(new Score(3, 7)));
+        Assert.Null(strongWhite.StrongerMargin(null));
+    }
+
+    [Fact]
+    public void Средний_Запас_Сильного_Считается_Со_Знаком()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25) with { Games = 2 };
+        var games = new FakeGameRunner(
+            CalibrationGameOutcome.Won(StoneColor.White, -3.0, -3.0),
+            CalibrationGameOutcome.Won(StoneColor.White, 1.0, -1.0));
+
+        var report = new CalibrationRunner(TimeProvider.System).Run(options, games);
+        var pair = Assert.Single(report.Pairs);
+
+        Assert.Equal(2, pair.MarginGames);
+        Assert.Equal(-1.0, pair.StrongerMargin!.Value, 3);
+    }
+
+    [Fact]
+    public void Партии_Без_Счёта_Не_Входят_В_Запас()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25) with { Games = 3 };
+        var games = new FakeGameRunner(
+            CalibrationGameOutcome.Won(StoneColor.Black, 5.0, 5.0),
+            CalibrationGameOutcome.Won(StoneColor.White),
+            CalibrationGameOutcome.Aborted("сбой сети"));
+
+        var report = new CalibrationRunner(TimeProvider.System).Run(options, games);
+        var pair = Assert.Single(report.Pairs);
+
+        Assert.Equal(1, pair.MarginGames);
+        Assert.Equal(5.0, pair.StrongerMargin!.Value, 3);
+        Assert.Equal(2, pair.StrongerWins);
+    }
+
+    [Fact]
+    public void Markdown_Печатает_Цвета_И_Средний_Запас()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25);
+        var games = new FakeGameRunner(
+            CalibrationGameOutcome.Won(StoneColor.Black, 4.0, 4.0),
+            CalibrationGameOutcome.Won(StoneColor.White, 3.0, -3.0));
+
+        var markdown = new CalibrationRunner(TimeProvider.System).Run(options, games).ToMarkdown();
+
+        Assert.Contains("| Чёрными | Белыми | Запас сильного |", markdown);
+        Assert.Contains("| 1/1 | 1/1 | 3.5 |", markdown);
+    }
+
+    [Fact]
+    public void Пустая_Пара_Печатается_Без_Деления_На_Ноль()
+    {
+        var options = Options(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25);
+        var pair = new CalibrationPair(DifficultyLevel.Kyu30, DifficultyLevel.Kyu25);
+        var row = new CalibrationPairReport(pair, 0, 0, 0, 0, 0, []);
+        var report = new CalibrationReport(options, [row], [], TimeSpan.Zero);
+
+        Assert.Equal(0.0, row.Winrate);
+        Assert.Null(row.StrongerMargin);
+        Assert.Contains("| Запас сильного |", report.ToMarkdown());
+        Assert.Equal(
+            2,
+            report.ToCsv().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
+
+    [Fact]
+    public void Один_Уровень_Даёт_Пустой_Отчёт()
+    {
+        var options = Options(DifficultyLevel.Kyu30) with { Games = 1 };
+        var report = new CalibrationRunner(TimeProvider.System).Run(options, new FakeGameRunner());
+
+        Assert.Empty(report.Pairs);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-using GoEngine.AI;
+﻿using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.Core;
 
@@ -336,4 +336,5 @@ public sealed class OnnxModelTests
 
         return board;
     }
+
 }

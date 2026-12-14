@@ -4,7 +4,7 @@ using GoEngine.AI;
 
 namespace GoEngine.App.Calibration;
 
-/// <summary>Итог одной пары уровней: победы, аборты и винрейт сильнейшего.</summary>
+/// <summary>Итог одной пары уровней: победы, аборты, винрейт и запас сильнейшего.</summary>
 /// <param name="Pair">Пара уровней.</param>
 /// <param name="Games">Сколько партий пытались сыграть, включая аборты.</param>
 /// <param name="BlackWins">Победы чёрных.</param>
@@ -12,6 +12,18 @@ namespace GoEngine.App.Calibration;
 /// <param name="StrongerWins">Победы сильнейшего уровня пары.</param>
 /// <param name="Aborted">Партии, прерванные ошибкой или без победителя.</param>
 /// <param name="AbortReasons">Причины абортов в порядке появления.</param>
+/// <param name="StrongerBlackGames">Решившиеся партии, где сильнейший играл чёрными.</param>
+/// <param name="StrongerBlackWins">Победы сильнейшего, когда он играл чёрными.</param>
+/// <param name="StrongerWhiteGames">Решившиеся партии, где сильнейший играл белыми.</param>
+/// <param name="StrongerWhiteWins">Победы сильнейшего, когда он играл белыми.</param>
+/// <param name="MarginGames">Партии с известным счётом; сдачи и аборты не входят.</param>
+/// <param name="StrongerMargin">Средний запас в очках с точки зрения сильнейшего; <c>null</c>, если счёта нет.</param>
+/// <remarks>
+/// Счётчики по цветам отделяют силу уровня от перевеса первого хода: на 9×9 чёрные
+/// выигрывают чаще, и общий винрейт сильнейшего это скрывает. Запас в очках не зависит
+/// от победителя партии и показывает, насколько сильный был впереди в среднем.
+/// Аборты не входят ни в один знаменатель.
+/// </remarks>
 public sealed record CalibrationPairReport(
     CalibrationPair Pair,
     int Games,
@@ -19,7 +31,13 @@ public sealed record CalibrationPairReport(
     int WhiteWins,
     int StrongerWins,
     int Aborted,
-    IReadOnlyList<string> AbortReasons)
+    IReadOnlyList<string> AbortReasons,
+    int StrongerBlackGames = 0,
+    int StrongerBlackWins = 0,
+    int StrongerWhiteGames = 0,
+    int StrongerWhiteWins = 0,
+    int MarginGames = 0,
+    double? StrongerMargin = null)
 {
     /// <summary>Доля побед сильнейшего среди решившихся партий.</summary>
     /// <remarks>
@@ -45,8 +63,15 @@ public sealed record CalibrationPairReport(
 /// </remarks>
 public sealed class CalibrationReport
 {
-    /// <summary>Заголовок CSV: порядок колонок зафиксирован задачей T-086.</summary>
-    public const string CsvHeader = "pair;games;black_wins;white_wins;stronger;winrate;aborted;seed";
+    /// <summary>Заголовок CSV: прежние колонки T-086, затем запас и цвета сильнейшего.</summary>
+    /// <remarks>
+    /// Порядок первых колонок зафиксирован задачей T-086 и не меняется: новые колонки
+    /// дописаны в конец, чтобы старые таблицы читались по тем же индексам.
+    /// </remarks>
+    public const string CsvHeader =
+        "pair;games;black_wins;white_wins;stronger;winrate;aborted;seed;"
+        + "stronger_black_games;stronger_black_wins;stronger_white_games;stronger_white_wins;"
+        + "margin_games;stronger_margin";
 
     /// <summary>Собирает отчёт прогона.</summary>
     /// <param name="options">Настройки прогона.</param>
@@ -91,14 +116,17 @@ public sealed class CalibrationReport
             + $"seed {Options.Seed.ToString(CultureInfo.InvariantCulture)}, "
             + $"партий на пару {Options.Games.ToString(CultureInfo.InvariantCulture)}");
         builder.AppendLine();
-        builder.AppendLine("| Пара | Партий | Чёрные | Белые | Сильнейший | Винрейт сильного | Аборты |");
-        builder.AppendLine("|---|---:|---:|---:|---|---:|---:|");
+        builder.AppendLine("| Пара | Партий | Чёрные | Белые | Сильнейший | Винрейт сильного | Аборты | Чёрными | Белыми | Запас сильного |");
+        builder.AppendLine("|---|---:|---:|---:|---|---:|---:|---|---|---:|");
 
         foreach (var pair in Pairs)
         {
             builder.AppendLine(
                 $"| {pair.Pair.Label} | {pair.Games} | {pair.BlackWins} | {pair.WhiteWins} | "
-                + $"{pair.Pair.Stronger.Name} | {FormatWinrate(pair.Winrate)} | {pair.Aborted} |");
+                + $"{pair.Pair.Stronger.Name} | {FormatWinrate(pair.Winrate)} | {pair.Aborted} | "
+                + $"{FormatColorRecord(pair.StrongerBlackWins, pair.StrongerBlackGames)} | "
+                + $"{FormatColorRecord(pair.StrongerWhiteWins, pair.StrongerWhiteGames)} | "
+                + $"{FormatMarkdownMargin(pair.StrongerMargin)} |");
         }
 
         if (UnavailableLevels.Count > 0)
@@ -148,7 +176,13 @@ public sealed class CalibrationReport
                 .Append(pair.Pair.Stronger.Name).Append(';')
                 .Append(FormatWinrate(pair.Winrate)).Append(';')
                 .Append(pair.Aborted.ToString(CultureInfo.InvariantCulture)).Append(';')
-                .Append(Options.Seed.ToString(CultureInfo.InvariantCulture))
+                .Append(Options.Seed.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(pair.StrongerBlackGames.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(pair.StrongerBlackWins.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(pair.StrongerWhiteGames.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(pair.StrongerWhiteWins.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(pair.MarginGames.ToString(CultureInfo.InvariantCulture)).Append(';')
+                .Append(FormatCsvMargin(pair.StrongerMargin))
                 .AppendLine();
         }
 
@@ -160,6 +194,25 @@ public sealed class CalibrationReport
     /// <returns>Строка вида <c>0.500</c>.</returns>
     private static string FormatWinrate(double winrate) =>
         winrate.ToString("0.000", CultureInfo.InvariantCulture);
+
+    /// <summary>Печатает счёт по цвету сильнейшего как «победы/партии».</summary>
+    /// <param name="wins">Победы сильнейшего этим цветом.</param>
+    /// <param name="games">Решившиеся партии этим цветом.</param>
+    /// <returns>Строка вида <c>3/5</c>.</returns>
+    private static string FormatColorRecord(int wins, int games) =>
+        $"{wins.ToString(CultureInfo.InvariantCulture)}/{games.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Печатает средний запас в очках с тремя знаками для CSV.</summary>
+    /// <param name="margin">Средний запас; <c>null</c> — счёта не было.</param>
+    /// <returns>Строка вида <c>-2.500</c> или пустая ячейка.</returns>
+    private static string FormatCsvMargin(double? margin) =>
+        margin is { } value ? value.ToString("0.000", CultureInfo.InvariantCulture) : string.Empty;
+
+    /// <summary>Печатает средний запас в очках с одним знаком для Markdown.</summary>
+    /// <param name="margin">Средний запас; <c>null</c> — счёта не было.</param>
+    /// <returns>Строка вида <c>-2.5</c> или прочерк.</returns>
+    private static string FormatMarkdownMargin(double? margin) =>
+        margin is { } value ? value.ToString("0.0", CultureInfo.InvariantCulture) : "—";
 
     /// <summary>Печатает время прогона без долей секунды.</summary>
     /// <param name="elapsed">Время прогона.</param>
