@@ -210,6 +210,9 @@ public sealed class CalibrationRunner
 /// </remarks>
 public sealed class SelfPlayCalibrationGameRunner : ICalibrationGameRunner
 {
+    /// <summary>Соль seed белых: разводит потоки случайности двух селекторов одной партии.</summary>
+    private const int WhiteSeedSalt = 1_000_003;
+
     private readonly BoardSize _size;
     private readonly Komi _komi;
     private readonly IPositionEvaluator? _evaluator;
@@ -239,8 +242,13 @@ public sealed class SelfPlayCalibrationGameRunner : ICalibrationGameRunner
 
         try
         {
-            var black = AiFactory.Create(game.Black, new Random(game.Seed), _size, _evaluator, _modelsDirectory);
-            var white = AiFactory.Create(game.White, new Random(game.Seed), _size, _evaluator, _modelsDirectory);
+            // Один seed на обе стороны сделал бы их потоки случайных чисел одинаковыми: слабые
+            // ступени ошибались бы синхронно, и замер силы смещался. Соль разводит потоки,
+            // но остаётся детерминированной: тот же seed партии даёт тот же прогон (T-086).
+            var blackSeed = game.Seed;
+            var whiteSeed = unchecked(game.Seed + WhiteSeedSalt);
+            var black = AiFactory.Create(game.Black, new Random(blackSeed), _size, _evaluator, _modelsDirectory);
+            var white = AiFactory.Create(game.White, new Random(whiteSeed), _size, _evaluator, _modelsDirectory);
             var result = new SelfPlayHarness().PlayGame(black, white, _size, _komi, game.Seed);
             var score = result.Result.Score;
             var blackMargin = score is { } value ? value.Black - value.White : (double?)null;

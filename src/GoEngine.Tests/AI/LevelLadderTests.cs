@@ -28,12 +28,12 @@ public sealed class LevelLadderTests
         DifficultyLevel.Kyu8
     ];
 
-    /// <summary>Ступени, которым сеть нужна всегда: 1 кю, 5 кю, 5 дан.</summary>
-    /// <remarks>Порядок — по замеру 9×9: Kyu1 (26) < Kyu5 (34) < Dan5 (44), T-086.</remarks>
+    /// <summary>Ступени, которым сеть нужна всегда: 5 кю, 1 кю, 5 дан.</summary>
+    /// <remarks>Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0), T-086.</remarks>
     private static readonly DifficultyLevel[] NeuralLadder =
     [
-        DifficultyLevel.Kyu1,
         DifficultyLevel.Kyu5,
+        DifficultyLevel.Kyu1,
         DifficultyLevel.Dan5
     ];
 

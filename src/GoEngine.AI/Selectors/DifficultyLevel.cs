@@ -113,16 +113,17 @@ public sealed class DifficultyLevel : Enumeration
         8, nameof(Kyu8), 8, SelectorKind.Mcts, 0, TimeSpan.FromMilliseconds(2000), MctsConfig.DefaultUcb1C, 3,
         PlayoutConfig.Default, new NeuralBudget(14, 11, 8));
 
-    /// <summary>5 кю: с сетью.</summary>
+    /// <summary>5 кю: младшая ступень с сетью — бюджет 26/20 итераций и 20 % случайности.</summary>
     /// <remarks>
-    /// Бюджет итераций прежнего 1 дана: на 9×9 эта ступень сильнее 1 кю, поэтому имя
-    /// и конфигурация совпадают с измеренной силой (T-086). Сеть обязательна (D-038).
+    /// Ранг 5 кю слабее 1 кю, поэтому и конфигурация слабее: меньше итераций поиска и больше
+    /// намеренных ошибок. Сеть обязательна (D-038). Прежняя конфигурация 34/27/20 принадлежит
+    /// 1 кю — ранги и измеренная сила должны совпадать (T-086).
     /// </remarks>
     public static DifficultyLevel Kyu5 { get; } = new(
-        5, nameof(Kyu5), 5, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 10, PlayoutConfig.Default,
-        new NeuralBudget(34, 27, 20));
+        5, nameof(Kyu5), 5, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 20, PlayoutConfig.Default,
+        new NeuralBudget(26, 21, 15));
 
-    /// <summary>1 кю: младшая ступень с сетью.</summary>
+    /// <summary>1 кю: старшая ступень с сетью — бюджет прежнего 1 дана (34/27/20).</summary>
     /// <remarks>
     /// Ступени с обязательной сетью — 1 кю, 5 кю и 5 дан — играют только с моделью под размер
     /// доски. Ранги номинальные: силу этих уровней внешним соперником не мерили, поэтому
@@ -132,8 +133,8 @@ public sealed class DifficultyLevel : Enumeration
     /// ошибаются намеренно. Играют только там, где есть модель под размер доски (D-038, D-039).
     /// </remarks>
     public static DifficultyLevel Kyu1 { get; } = new(
-        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 20, PlayoutConfig.Default,
-        new NeuralBudget(26, 21, 15));
+        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 10, PlayoutConfig.Default,
+        new NeuralBudget(34, 27, 20));
 
     /// <summary>1 дан: три секунды без сети.</summary>
     /// <remarks>

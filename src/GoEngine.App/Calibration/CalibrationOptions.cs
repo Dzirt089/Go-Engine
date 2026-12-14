@@ -25,6 +25,13 @@ public sealed record CalibrationOptions
     /// <summary>Число партий на пару по умолчанию.</summary>
     public const int DefaultGames = 10;
 
+    /// <summary>Верхняя граница числа партий на пару: прогон сверх неё — почти сутки self-play.</summary>
+    /// <remarks>
+    /// Полная матрица из 45 пар на 9×9 при бюджетах нейроуровней идёт часами, поэтому опечатка
+    /// вроде <c>--games 1000000</c> должна останавливать прогон до старта, а не после суток.
+    /// </remarks>
+    public const int MaxGames = 100_000;
+
     /// <summary>Базовый seed по умолчанию: дата выдачи задачи T-086.</summary>
     public const int DefaultSeed = 20261213;
 
@@ -110,9 +117,10 @@ public sealed record CalibrationOptions
                     }
 
                     if (!int.TryParse(gamesText, NumberStyles.None, CultureInfo.InvariantCulture, out games)
-                        || games <= 0)
+                        || games <= 0
+                        || games > MaxGames)
                     {
-                        error = $"{argument}: ожидается положительное число, получено «{gamesText}»";
+                        error = $"{argument}: ожидается число от 1 до {MaxGames}, получено «{gamesText}»";
 
                         return false;
                     }

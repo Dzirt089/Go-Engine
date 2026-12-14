@@ -72,7 +72,7 @@ public sealed class MctsNode
     /// <summary>Проверяет, что все ходы из позиции уже попробованы.</summary>
     public bool IsFullyExpanded => _untriedMoves.Count == 0;
 
-    /// <summary>Оставляет среди неразобранных ходов только лучшие по приоритету.</summary>
+    /// <summary>Оставляет среди неразобранных ходов только лучшие по приоритету, сохраняя пас.</summary>
     /// <param name="prior">Приоритет хода: чем больше, тем раньше ход будет разобран.</param>
     /// <param name="limit">Сколько ходов оставить.</param>
     /// <exception cref="ArgumentNullException">Приоритет не задан.</exception>
@@ -81,7 +81,10 @@ public sealed class MctsNode
     /// Прогрессивное расширение по политике: бюджеты нейроуровней меньше числа легальных
     /// ходов, и с полным списком итерация уходит на новый корневой ход, а не на углубление
     /// (T-086). При равных приоритетах сохраняется исходный порядок — иначе ход зависел бы
-    /// от порядка перебора, а не от позиции.
+    /// от порядка перебора, а не от позиции. Пас сохраняется всегда, даже если политика дала
+    /// ему наименьший приоритет: без паса поиск теряет право остановиться и доигрывает партию
+    /// до заполнения доски. Место паса занимает худший из отобранных ходов, поэтому предел
+    /// остаётся тем же.
     /// </remarks>
     public void RetainUntried(Func<Move, double> prior, int limit)
     {
@@ -93,17 +96,25 @@ public sealed class MctsNode
             return;
         }
 
-        var retained = _untriedMoves
+        var ranked = _untriedMoves
             .Select((move, index) => (Move: move, Prior: prior(move), Index: index))
             .OrderByDescending(item => item.Prior)
             .ThenBy(item => item.Index)
-            .Take(limit)
-            .OrderBy(item => item.Index)
-            .Select(item => item.Move)
             .ToList();
 
+        var passIndex = ranked.FindIndex(item => item.Move.Type == MoveType.Pass);
+        var keep = passIndex >= limit ? limit - 1 : limit;
+        var retained = ranked.Take(keep).ToList();
+
+        if (passIndex >= limit)
+        {
+            retained.Add(ranked[passIndex]);
+        }
+
+        retained.Sort((left, right) => left.Index.CompareTo(right.Index));
+
         _untriedMoves.Clear();
-        _untriedMoves.AddRange(retained);
+        _untriedMoves.AddRange(retained.Select(item => item.Move));
     }
 
     /// <summary>Считает оценку UCB1 — баланс выигрышей и исследования.</summary>

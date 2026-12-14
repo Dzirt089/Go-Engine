@@ -101,6 +101,7 @@ public sealed class CalibrationOptionsTests
     [InlineData("--size", "10")]
     [InlineData("--games", "0")]
     [InlineData("--games", "-2")]
+    [InlineData("--games", "100001")]
     [InlineData("--seed", "-1")]
     [InlineData("--pairs", "diagonal")]
     public void Неверное_Значение_Даёт_Ошибку(string argument, string value)
@@ -109,6 +110,27 @@ public sealed class CalibrationOptionsTests
 
         Assert.False(parsed);
         Assert.Contains(argument, error);
+    }
+
+    [Fact]
+    public void Верхняя_Граница_Числа_Партий_Сообщает_Допустимый_Диапазон()
+    {
+        var parsed = CalibrationOptions.TryParse(["--games", "100001"], out _, out var error);
+
+        Assert.False(parsed);
+        Assert.Contains(CalibrationOptions.MaxGames.ToString(System.Globalization.CultureInfo.InvariantCulture), error);
+    }
+
+    [Fact]
+    public void Число_Партий_На_Верхней_Границе_Принимается()
+    {
+        var parsed = CalibrationOptions.TryParse(
+            ["--games", CalibrationOptions.MaxGames.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            out var options,
+            out var error);
+
+        Assert.True(parsed, error);
+        Assert.Equal(CalibrationOptions.MaxGames, options.Games);
     }
 
     [Fact]

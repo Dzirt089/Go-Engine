@@ -176,6 +176,7 @@ public static class SgfReader
         double? komi = null;
         string? comment = null;
         List<Move> moves = [];
+        List<string?> moveComments = [];
 
         foreach (var (name, value) in properties)
         {
@@ -196,8 +197,18 @@ public static class SgfReader
                     komi = parsedKomi;
                     break;
 
-                case SgfPropertyNames.Comment when comment is null:
-                    comment = value;
+                case SgfPropertyNames.Comment:
+                    if (moves.Count == 0)
+                    {
+                        comment ??= value;
+                    }
+                    else if (moveComments[^1] is null)
+                    {
+                        // Комментарий после хода относится к этому ходу: так пишется разбор
+                        // главной линии (T-086 C3) и так его читают обратно без потерь.
+                        moveComments[^1] = value;
+                    }
+
                     break;
 
                 case SgfPropertyNames.BlackMove:
@@ -211,6 +222,7 @@ public static class SgfReader
                     }
 
                     moves.Add(move.Value);
+                    moveComments.Add(null);
                     break;
                 }
 
@@ -227,11 +239,23 @@ public static class SgfReader
             return Result<SgfGame>.Fail($"Недопустимое коми в SGF: {komiValue}.");
         }
 
+        var hasMoveComments = false;
+
+        foreach (var moveComment in moveComments)
+        {
+            if (moveComment is not null)
+            {
+                hasMoveComments = true;
+                break;
+            }
+        }
+
         return Result<SgfGame>.Ok(new SgfGame(
             size,
             new Komi(komiValue),
             moves.AsReadOnly(),
-            comment));
+            comment,
+            hasMoveComments ? moveComments.AsReadOnly() : null));
     }
 
     /// <summary>Определяет размер доски по значениям <c>SZ</c>.</summary>

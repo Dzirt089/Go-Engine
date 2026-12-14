@@ -171,6 +171,9 @@ public static class AppComposition
 
         // Платформенные значения читаются здесь и сейчас: голова могла задать их после
         // Configure, но до первого разрешения модели (подготовка сети идёт в фоне).
+        // Оценщик платформо-зависим: OnnxEvaluator создаёт голова (Desktop/Android) и кладёт
+        // в App.Evaluator; без модели значение null — разбор честно говорит «оценка недоступна»,
+        // а не падает (T-086 C2).
         services.AddSingleton<IPositionEvaluator>(_ => App.Evaluator!);
         services.AddSingleton<IReadOnlySet<int>>(_ => App.ModelSizes);
         services.AddSingleton<ISoundPlayer>(_ => App.Sound);
@@ -189,7 +192,8 @@ public static class AppComposition
             sp.GetRequiredService<StudyProgress>()));
         services.AddSingleton(sp => new ReviewViewModel(
             ReviewLibrary.All,
-            sp.GetRequiredService<StudyProgress>()));
+            sp.GetRequiredService<StudyProgress>(),
+            sp.GetService<IPositionEvaluator>()));
         services.AddSingleton<ShellViewModel>();
 
         services.AddTransient<GlossaryViewModel>();

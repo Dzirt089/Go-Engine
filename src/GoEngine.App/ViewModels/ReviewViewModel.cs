@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using GoEngine.AI;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
@@ -20,10 +22,13 @@ namespace GoEngine.App.ViewModels;
 /// Тексты разбора — на русском: обучение ведётся по-русски (замечание пользователя 2026-10-07).
 /// </para>
 /// </remarks>
-public sealed class ReviewViewModel : INotifyPropertyChanged
+public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 {
     /// <summary>Что показать, когда партия просмотрена.</summary>
     public const string CompletedText = "Партия просмотрена";
+
+    /// <summary>Честный текст, когда цену хода посчитать нечем: нет модели, доска 9×9 или сбой сети.</summary>
+    public const string CostUnavailableText = "Оценка недоступна";
 
     /// <remarks>
     /// Список ведётся руками, поэтому в нём обязаны быть <b>все</b> свойства, зависящие от хода:
@@ -38,11 +43,13 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         nameof(HintPoint), nameof(CanHint), nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted),
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
-        nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor)
+        nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
+        nameof(CostText), nameof(HasCost), nameof(IsEvaluating), nameof(EvaluationProgress)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
     private readonly StudyProgress _progress;
+    private readonly IPositionEvaluator? _evaluator;
     private IReadOnlyList<string> _labels;
     private ReviewSession _session;
 
@@ -51,21 +58,26 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
     private Point? _lastMove;
     private IReadOnlyList<Point> _lastCaptured = [];
     private StoneColor _lastCapturedColor = StoneColor.Empty;
+    private CancellationTokenSource? _analysis;
+    private ReviewCost? _cost;
+    private bool _isEvaluating;
+    private int _evaluationProgress;
 
     /// <summary>Логгер разбора: по нему видно, какая партия шла перед сбоем.</summary>
     private readonly ILogger _log = AppLog.For<ReviewViewModel>();
 
     /// <summary>Создаёт модель разбора со встроенной библиотекой партий.</summary>
     public ReviewViewModel()
-        : this(ReviewLibrary.All, null)
+        : this(ReviewLibrary.All, null, null)
     {
     }
 
     /// <summary>Создаёт модель разбора с готовым набором партий.</summary>
     /// <param name="games">Партии в порядке разбора.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
+    /// <param name="evaluator">Оценщик позиции нейросетью; <c>null</c> — разбор без оценки.</param>
     /// <exception cref="DomainException">Набор партий пуст.</exception>
-    public ReviewViewModel(IReadOnlyList<ReviewGame> games, StudyProgress? progress = null)
+    public ReviewViewModel(IReadOnlyList<ReviewGame> games, StudyProgress? progress = null, IPositionEvaluator? evaluator = null)
     {
         ArgumentNullException.ThrowIfNull(games);
 
@@ -76,12 +88,13 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
 
         _games = games;
         _progress = progress ?? StudyProgress.Empty;
+        _evaluator = evaluator;
         _labels = BuildLabels();
 
         // Разбор продолжается с того же хода: партия идёт сотни ходов, и начинать её заново
         // каждый раз — потеря времени.
         _selectedIndex = Math.Max(IndexOf(_progress.LastGame), 0);
-        _session = new ReviewSession(games[_selectedIndex]);
+        _session = new ReviewSession(games[_selectedIndex], evaluator);
 
         var saved = _progress.ForGame(games[_selectedIndex].Id);
 
@@ -166,6 +179,14 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
 
     /// <inheritdoc />
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Останавливает фоновую оценку хода при закрытии приложения.</summary>
+    public void Dispose()
+    {
+        _analysis?.Cancel();
+        _analysis?.Dispose();
+        _analysis = null;
+    }
 
     /// <summary>Прогресс обучения изменился: оболочка записывает его в файл.</summary>
     public event EventHandler? ProgressChanged;
@@ -270,6 +291,73 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
     /// <summary>Цвет снятых камней.</summary>
     public StoneColor LastCapturedColor => _lastCapturedColor;
 
+    /// <summary>Цена последнего сыгранного хода или <c>null</c>, если она ещё не считалась.</summary>
+    public ReviewCost? Cost => _cost;
+
+    /// <summary>Цена хода посчитана и содержит число.</summary>
+    public bool HasCost => _cost is { IsAvailable: true };
+
+    /// <summary>Текст цены хода для панели разбора.</summary>
+    /// <remarks>
+    /// На 9×9, без модели и при сбое сети числа нет — показывается честное «оценка недоступна»:
+    /// выдуманное число хуже молчания (C2).
+    /// </remarks>
+    public string CostText => _cost switch
+    {
+        { LossPoints: { } points } =>
+            $"Цена хода: {points.ToString("0.0", CultureInfo.InvariantCulture)} очка",
+        { LossWinProbability: { } probability } =>
+            $"Цена хода: {(probability * 100).ToString("0.0", CultureInfo.InvariantCulture)}% вероятности победы",
+        _ => CostUnavailableText
+    };
+
+    /// <summary>Идёт фоновая оценка хода.</summary>
+    public bool IsEvaluating => _isEvaluating;
+
+    /// <summary>Ход оценки в процентах от 0 до 100.</summary>
+    public int EvaluationProgress => _evaluationProgress;
+
+    /// <summary>Считает цену последнего сыгранного хода в фоне.</summary>
+    /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
+    /// <returns>Цена хода или причина отказа.</returns>
+    /// <remarks>
+    /// Тяжёлый вызов сети уходит с потока интерфейса (<see cref="Task.Run{TResult}(Func{TResult})"/>):
+    /// разбор обязан оставаться отзывчивым (C1). Задача возвращается вызывающему — по ней видно
+    /// исход; <c>async void</c> и <c>.Result</c> здесь не используются.
+    /// </remarks>
+    public Task<Result<ReviewCost>> EvaluateAsync(CancellationToken cancellationToken = default)
+    {
+        var moveNumber = _session.MoveNumber - 1;
+
+        if (moveNumber < 0)
+        {
+            return Task.FromResult(Result<ReviewCost>.Fail("Ход ещё не сыгран: оценивать нечего."));
+        }
+
+        return AnalyzeAsync(moveNumber, refresh: false, cancellationToken);
+    }
+
+    /// <summary>Пересчитывает цену хода на текущей позиции («ещё раз»).</summary>
+    /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
+    /// <returns>Цена хода или причина отказа.</returns>
+    public Task<Result<ReviewCost>> RetryAsync(CancellationToken cancellationToken = default)
+    {
+        var moveNumber = _session.MoveNumber - 1;
+
+        if (moveNumber < 0)
+        {
+            return Task.FromResult(Result<ReviewCost>.Fail("Ход ещё не сыгран: оценивать нечего."));
+        }
+
+        _session.ForgetCost(moveNumber);
+
+        return AnalyzeAsync(moveNumber, refresh: true, cancellationToken);
+    }
+
+    /// <summary>Экспортирует главную линию партии в SGF с комментариями-делтами.</summary>
+    /// <returns>Текст SGF одной строкой.</returns>
+    public string ExportSgf() => _session.ExportSgf();
+
     /// <summary>Принимает ход игрока в точке доски: ответ на вопрос разбора.</summary>
     /// <param name="point">Точка, по которой щёлкнул игрок.</param>
     /// <remarks>
@@ -309,6 +397,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         if (_session.MoveNumber != number)
         {
             RefreshShapes();
+            StartCostAnalysis();
         }
 
         SaveProgress();
@@ -350,6 +439,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
 
         SaveProgress();
         RefreshShapes();
+        StartCostAnalysis();
         NotifyAll();
     }
 
@@ -360,6 +450,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         {
             ResetMove();
             SaveProgress();
+            ResetCost();
         }
 
         RefreshShapes();
@@ -372,6 +463,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         _session.Restart();
         ResetMove();
         SaveProgress();
+        ResetCost();
         RefreshShapes();
         NotifyAll();
     }
@@ -402,8 +494,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         }
 
         _selectedIndex = index;
-        _session = new ReviewSession(_games[index]);
+        _session = new ReviewSession(_games[index], _evaluator);
         ResetMove();
+        ResetCost();
         AppLogMessages.ReviewStarted(_log, _session.Game.Id);
 
         SaveProgress();
@@ -518,6 +611,111 @@ public sealed class ReviewViewModel : INotifyPropertyChanged
         _lastMove = null;
         _lastCaptured = [];
         _lastCapturedColor = StoneColor.Empty;
+    }
+
+    /// <summary>Запускает фоновую оценку последнего хода в новой позиции.</summary>
+    /// <remarks>
+    /// Предыдущий расчёт отменяется: игрок ушёл с позиции, и её цена больше не нужна. Без
+    /// оценщика ничего не запускается — разбор работает как раньше, с честным «недоступно».
+    /// </remarks>
+    private void StartCostAnalysis()
+    {
+        ResetCost();
+
+        if (_evaluator is null || _session.MoveNumber == 0)
+        {
+            return;
+        }
+
+        _analysis = new CancellationTokenSource();
+
+        // Задача не ожидается видом, но и не теряется: AnalyseAsync сам ловит отказы
+        // и кладёт их в Result, поэтому необработанных исключений не остаётся.
+        _ = AnalyzeAsync(_session.MoveNumber - 1, refresh: false, _analysis.Token);
+    }
+
+    /// <summary>Сбрасывает цену хода: позиция сменилась, старая цена к ней не относится.</summary>
+    private void ResetCost()
+    {
+        _analysis?.Cancel();
+        _analysis?.Dispose();
+        _analysis = null;
+        _cost = null;
+        _isEvaluating = false;
+        _evaluationProgress = 0;
+    }
+
+    /// <summary>Считает цену хода в фоне.</summary>
+    /// <param name="moveNumber">Номер хода партии с нуля.</param>
+    /// <param name="refresh">Пересчитывать ли цену заново («ещё раз»).</param>
+    /// <param name="cancellationToken">Токен отмены.</param>
+    /// <returns>Цена хода или причина отказа.</returns>
+    private async Task<Result<ReviewCost>> AnalyzeAsync(
+        int moveNumber,
+        bool refresh,
+        CancellationToken cancellationToken)
+    {
+        _isEvaluating = true;
+        _evaluationProgress = 0;
+        NotifyCost();
+
+        var session = _session;
+        var progress = new InlineProgress(value =>
+        {
+            _evaluationProgress = value;
+            NotifyCost();
+        });
+
+        try
+        {
+            var result = await Task.Run(
+                () => session.EvaluateCost(moveNumber, progress, cancellationToken)).ConfigureAwait(true);
+
+            _isEvaluating = false;
+            _evaluationProgress = result.IsSuccess ? 100 : _evaluationProgress;
+            _cost = result.IsSuccess ? result.Value : null;
+            NotifyCost();
+
+            return result;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Фоновая задача обязана оставить исход, а не упасть молча: иначе исключение
+            // уходит в никуда и игрок видит вечное «идёт оценка».
+            _ = refresh;
+            _isEvaluating = false;
+            _cost = null;
+            NotifyCost();
+
+            return Result<ReviewCost>.Fail($"Оценка хода не удалась: {exception.Message}");
+        }
+    }
+
+    /// <summary>Сообщает виду о смене цены хода и ходе оценки.</summary>
+    private void NotifyCost()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CostText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasCost)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEvaluating)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EvaluationProgress)));
+    }
+
+    /// <summary>Приёмник прогресса без контекста синхронизации: обновляет модель сразу.</summary>
+    /// <remarks>
+    /// <see cref="Progress{T}"/> откладывает вызов на захваченный контекст: в тестах без окна
+    /// он может выполниться позже, и тест увидел бы прогресс не вовремя. Разбору нужен
+    /// точный и предсказуемый отчёт — поэтому приёмник прямой.
+    /// </remarks>
+    private sealed class InlineProgress : IProgress<int>
+    {
+        private readonly Action<int> _report;
+
+        /// <summary>Создаёт приёмник прогресса.</summary>
+        /// <param name="report">Действие над процентом хода.</param>
+        internal InlineProgress(Action<int> report) => _report = report;
+
+        /// <inheritdoc />
+        public void Report(int value) => _report(value);
     }
 
     /// <summary>Сообщает виду о смене выбранной формы: только свойства формы, без хода и позиции.</summary>

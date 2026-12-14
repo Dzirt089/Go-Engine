@@ -754,8 +754,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             return _evaluator is null
-                ? "Модель нейросети не найдена: доступны уровни кю и 1 дан"
-                : $"Для доски {BoardSizes.Label(size)} нет модели: доступны уровни кю и 1 дан";
+                ? "Модель нейросети не найдена: доступны уровни кю 30–8 и 1 дан"
+                : $"Для доски {BoardSizes.Label(size)} нет модели: доступны уровни кю 30–8 и 1 дан";
         }
     }
 

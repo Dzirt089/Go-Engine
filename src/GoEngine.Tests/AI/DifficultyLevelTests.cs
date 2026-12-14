@@ -82,12 +82,12 @@ public sealed class DifficultyLevelTests
     [Fact]
     public void DifficultyLevel_Бюджеты_Сети_Растут_С_Уровнем()
     {
-        // Замер 9×9: Kyu1 (26) < Kyu5 (34) < Dan5 (44). Dan1 — MCTS по времени, его бюджет
-        // итераций не задаёт силу ступени, поэтому в нейролестницу не входит (T-086).
+        // Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0). Dan1 — MCTS по времени,
+        // его бюджет итераций не задаёт силу ступени, поэтому в нейролестницу не входит (T-086).
         var budgets = new[]
         {
-            DifficultyLevel.Kyu10, DifficultyLevel.Kyu8, DifficultyLevel.Kyu1,
-            DifficultyLevel.Kyu5, DifficultyLevel.Dan5
+            DifficultyLevel.Kyu10, DifficultyLevel.Kyu8, DifficultyLevel.Kyu5,
+            DifficultyLevel.Kyu1, DifficultyLevel.Dan5
         }
         .Select(level => level.NeuralBudget!.Value.For9x9)
         .ToList();

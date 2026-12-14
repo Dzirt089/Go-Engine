@@ -35,9 +35,16 @@ public static class SgfWriter
             builder.Append(SgfPropertyNames.Comment.AsSpan()).Append(CultureInfo.InvariantCulture, $"[{Escape(game.Comment)}]");
         }
 
-        foreach (var move in game.Moves)
+        for (var index = 0; index < game.Moves.Count; index++)
         {
+            var move = game.Moves[index];
+
             builder.Append(CultureInfo.InvariantCulture, $";{Property(move)}[{Value(move)}]");
+
+            if (CommentOf(game, index) is { } moveComment)
+            {
+                builder.Append(SgfPropertyNames.Comment.AsSpan()).Append(CultureInfo.InvariantCulture, $"[{Escape(moveComment)}]");
+            }
         }
 
         return builder.Append(')').ToString();
@@ -114,6 +121,17 @@ public static class SgfWriter
             }
         }
     }
+
+    /// <summary>Возвращает комментарий к ходу по его номеру.</summary>
+    /// <param name="game">Партия с возможными комментариями к ходам.</param>
+    /// <param name="index">Номер хода.</param>
+    /// <returns>Комментарий или <c>null</c>, если его нет.</returns>
+    private static string? CommentOf(SgfGame game, int index) =>
+        game.MoveComments is { } comments
+            && index < comments.Count
+            && !string.IsNullOrEmpty(comments[index])
+            ? comments[index]
+            : null;
 
     /// <summary>Возвращает свойство хода: <c>B</c> для чёрных, <c>W</c> для белых.</summary>
     /// <param name="move">Ход.</param>

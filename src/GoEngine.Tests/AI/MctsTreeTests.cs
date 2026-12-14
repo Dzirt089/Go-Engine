@@ -148,6 +148,41 @@ public sealed class MctsTreeTests
     }
 
     [Fact]
+    public void Пас_Сохраняется_При_Отсечении_Топ_8()
+    {
+        // Политика сети может дать пасу наименьший приоритет, но без паса поиск теряет право
+        // остановиться и доигрывает партию до заполнения доски (T-086).
+        var moves = Enumerable.Range(0, 20)
+            .Select(index => Move.Play(new Point((byte)(index % 9), (byte)(index / 9)), StoneColor.Black))
+            .Append(Move.Pass(StoneColor.Black))
+            .ToList();
+        var node = new MctsNode(Move.None, null, new Board(BoardSize.Size9), StoneColor.Black, moves);
+
+        node.RetainUntried(move => move.Type == MoveType.Pass ? 0.0 : 1.0, NeuralEvaluation.NeuralUntriedLimit);
+
+        Assert.Equal(NeuralEvaluation.NeuralUntriedLimit, node.UntriedMoves.Count);
+        Assert.Contains(node.UntriedMoves, move => move.Type == MoveType.Pass);
+    }
+
+    [Fact]
+    public void Пас_При_Отсечении_Детерминирован()
+    {
+        // При равных приоритетах исходный порядок сохраняется, поэтому повтор даёт тот же список.
+        var moves = Enumerable.Range(0, 20)
+            .Select(index => Move.Play(new Point((byte)(index % 9), (byte)(index / 9)), StoneColor.White))
+            .Append(Move.Pass(StoneColor.White))
+            .ToList();
+        var first = new MctsNode(Move.None, null, new Board(BoardSize.Size9), StoneColor.White, moves);
+        var second = new MctsNode(Move.None, null, new Board(BoardSize.Size9), StoneColor.White, moves);
+
+        first.RetainUntried(_ => 1.0, NeuralEvaluation.NeuralUntriedLimit);
+        second.RetainUntried(_ => 1.0, NeuralEvaluation.NeuralUntriedLimit);
+
+        Assert.Equal(first.UntriedMoves, second.UntriedMoves);
+        Assert.Contains(first.UntriedMoves, move => move.Type == MoveType.Pass);
+    }
+
+    [Fact]
     public void Backpropagate_Обновляет_Визиты_И_Победы()
     {
         var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);

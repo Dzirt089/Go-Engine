@@ -284,7 +284,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
             updates ?? global::GoEngine.App.App.Updates,
             lessons is null ? new LessonViewModel(LessonLibrary.All, progress) : new LessonViewModel(lessons, progress),
-            reviews is null ? new ReviewViewModel(ReviewLibrary.All, progress) : new ReviewViewModel(reviews, progress),
+            reviews is null
+                ? new ReviewViewModel(ReviewLibrary.All, progress, evaluator)
+                : new ReviewViewModel(reviews, progress, evaluator),
             theme,
             progress);
 

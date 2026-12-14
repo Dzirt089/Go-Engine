@@ -39,17 +39,38 @@ public sealed class NeuralLevelTests
     }
 
     [Fact]
+    public void Ранг_Kyu5_Слабее_Ранга_Kyu1()
+    {
+        // Больше кю — слабее: 5 кю младше 1 кю, и конфигурация это повторяет (T-086).
+        Assert.True(DifficultyLevel.Kyu5.RankKyu > DifficultyLevel.Kyu1.RankKyu);
+    }
+
+    [Fact]
+    public void Бюджет_Kyu1_Больше_Бюджета_Kyu5()
+    {
+        // Старшая ступень с сетью просматривает больше итераций и реже ошибается наугад.
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            Assert.True(
+                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
+                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
+        }
+
+        Assert.True(DifficultyLevel.Kyu1.RandomnessPercent < DifficultyLevel.Kyu5.RandomnessPercent);
+    }
+
+    [Fact]
     public void Ступени_Лестницы_Идут_По_Возрастанию_Силы()
     {
-        // Ранги номинальные, а порядок задаёт замер 9×9: Kyu1 (26) < Kyu5 (34) < Dan5 (44).
+        // Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0).
         // Бюджет в итерациях, а не во времени: время хода зависит от доски и машины (D-054).
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
             Assert.True(
-                DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
+                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
                 > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
             Assert.True(
-                DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size)
+                DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
                 > DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size));
         }
     }

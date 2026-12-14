@@ -18,7 +18,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Партия_Начинается_С_Первой_Из_Библиотеки()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         Assert.Equal(0, model.SelectedIndex);
         Assert.Equal(0, model.MoveNumber);
@@ -29,7 +29,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Счётчик_Ходов_Показывает_Номер_И_Всего()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         Assert.Equal($"Ход 0 из {model.MoveCount}", model.MoveCounter);
     }
@@ -37,7 +37,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Далее_Играет_Ход_Партии()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
         Step(model);
 
         var before = model.Board;
@@ -52,7 +52,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Партия_Проходится_До_Конца()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
         var guard = 0;
 
         while (!model.IsCompleted && guard++ < model.MoveCount + 10)
@@ -119,7 +119,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Ход_Без_Вопроса_Не_Принимается()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         // Доходим до позиции без вопроса: вопрос сначала решается, иначе разбор не идёт дальше.
         while (model.IsQuiz && !model.IsCompleted)
@@ -144,7 +144,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Назад_И_Заново_Возвращают_Партию()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         Step(model);
         Step(model);
@@ -162,7 +162,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Выбор_Партии_Начинает_Её_С_Начала()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         model.Next();
         model.SelectGame(1);
@@ -175,7 +175,7 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Повторный_Выбор_Партии_Ничего_Не_Меняет()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         Step(model);
         model.SelectGame(0);
@@ -186,9 +186,22 @@ public sealed class ReviewViewModelTests
     [Fact]
     public void Список_Партий_Содержит_Все()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         Assert.Equal(ReviewLibrary.Count, model.Labels.Count);
+    }
+
+    [Fact]
+    public async Task Без_модели_честный_текст_без_падения()
+    {
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
+        Step(model);
+
+        var result = await model.EvaluateAsync();
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+        Assert.False(model.HasCost);
     }
 
     /// <summary>Делает один шаг разбора: отвечает на вопрос, если он есть, и играет ход партии.</summary>
@@ -212,7 +225,7 @@ public sealed class ReviewViewModelTests
     /// <summary>Ставит модель на первую позицию с вопросом.</summary>
     private static (ReviewViewModel Model, ReviewGame Game) AtQuiz()
     {
-        var model = new ReviewViewModel();
+        var model = new ReviewViewModel(ReviewLibrary.All, null, null);
 
         while (!model.IsQuiz && !model.IsCompleted)
         {
