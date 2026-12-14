@@ -1,0 +1,67 @@
+using GoEngine.App.Rendering;
+using GoEngine.Core;
+
+namespace GoEngine.App.Tests;
+
+/// <summary>Допуск попадания в точку доски: прощающий тап не уводит ход в соседнюю точку.</summary>
+/// <remarks>
+/// D-157: допуск — треть клетки по каждой оси. Попадание в допуск даёт эту точку, промах
+/// за допуском возвращает <c>null</c>, а не ближайшую или соседнюю точку. Правила <c>Core</c>
+/// здесь не участвуют: проверяется только геометрия ввода.
+/// </remarks>
+public sealed class BoardGeometryTapTests
+{
+    /// <summary>Сторона области рисования проверок в пикселях.</summary>
+    private const float CanvasSize = 400f;
+
+    [Fact]
+    public void Попадание_В_Допуск_Возвращает_Эту_Точку()
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+        var point = new Point(4, 4);
+        var center = geometry.Pixel(point);
+        var offset = geometry.Cell * BoardGeometry.TapToleranceRatio * 0.9f;
+
+        Assert.Equal(point, geometry.PointAt(center.X + offset, center.Y - offset));
+    }
+
+    [Fact]
+    public void Промах_За_Допуском_Возвращает_null()
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+        var center = geometry.Pixel(new Point(4, 4));
+        var offset = geometry.Cell * BoardGeometry.TapToleranceRatio * 1.15f;
+
+        Assert.Null(geometry.PointAt(center.X + offset, center.Y));
+    }
+
+    [Fact]
+    public void Промах_Между_Соседними_Точками_Не_Попадает_В_Соседнюю()
+    {
+        // Смещение на 0,45 и 0,55 клетки от точки (4,4): обе позиции ближе к одной из соседних
+        // линий, но расстояние до любой точки больше допуска — хода нет вовсе.
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+        var center = geometry.Pixel(new Point(4, 4));
+
+        Assert.Null(geometry.PointAt(center.X + (geometry.Cell * 0.45f), center.Y));
+        Assert.Null(geometry.PointAt(center.X + (geometry.Cell * 0.55f), center.Y));
+    }
+
+    [Fact]
+    public void Центр_Точки_Попадает_В_Неё_На_Всех_Размерах()
+    {
+        // Совместимость с проверочным режимом --check (CheckModes.PointMapping):
+        // круг Pixel → PointAt на центрах пересечений не должен расходиться.
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            var geometry = BoardGeometry.Fit(size, CanvasSize, CanvasSize);
+
+            foreach (var point in new Board(size).AllPoints())
+            {
+                var pixel = geometry.Pixel(point);
+
+                Assert.Equal(point, geometry.PointAt(pixel.X, pixel.Y));
+            }
+        }
+    }
+}

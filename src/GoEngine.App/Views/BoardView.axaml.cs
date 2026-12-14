@@ -100,6 +100,9 @@ public sealed partial class BoardView : UserControl
     /// <summary>Пояснение к паузе: почему щелчок по доске не играет ход.</summary>
     private const string PausedDetail = "Ходы не принимаются";
 
+    /// <summary>Подсказка диктору о клавиатуре доски: ставится один раз при создании вида.</summary>
+    internal const string BoardHelpText = "Стрелки двигают курсор, Enter или пробел ставят камень.";
+
     /// <summary>Слова о паузе рядом со временем: время стоит, и это должно быть видно.</summary>
     /// <remarks>
     /// Состояние «партия не начата» в строке времени больше не пишется: подпись переносилась
@@ -393,6 +396,8 @@ public sealed partial class BoardView : UserControl
         {
             _boardControl.MoveRequested += OnMoveRequested;
             _boardControl.SizeChanged += OnBoardSizeChanged;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+            AutomationProperties.SetHelpText(_boardControl, BoardHelpText);
         }
 
         if (_settingsView is not null)
@@ -1585,16 +1590,10 @@ public sealed partial class BoardView : UserControl
             _mobileTurnWhite.IsVisible = stone && !finished && !IsBlackTurn();
         }
 
-        // Экранный диктор камней не видит: имя доски — единственное, что он о ней скажет.
-        // Меняется оно там же, где строка состояния: оба отвечают на вопрос «что сейчас
-        // на доске». Своего свойства у доски нет — новое StyledProperty попало бы в список
-        // свойств отрисовки (BoardControlRenderRegistrationTests).
-        if (_boardControl is not null)
-        {
-            AutomationProperties.SetName(
-                _boardControl,
-                GameStatusLines.BoardName(ViewModel.Board.Size.Value, verdict, paused, ViewModel.ToMove));
-        }
+        // Экранный диктор камней не видит: имя и состояние доски — единственное, что он о ней
+        // скажет. Меняются они там же, где строка состояния: оба отвечают на вопрос «что сейчас
+        // на доске». Курсор клавиатуры приходит в состояние через OnBoardPropertyChanged.
+        RefreshBoardAutomation();
 
         SetText(_desktopStatus, status);
 
@@ -1964,6 +1963,60 @@ public sealed partial class BoardView : UserControl
         if (IsPanelProperty(e.PropertyName, PanelProperties))
         {
             RefreshSummary();
+        }
+    }
+
+    /// <summary>Обновляет состояние доски, когда меняется её курсор клавиатуры.</summary>
+    /// <param name="sender">Элемент доски.</param>
+    /// <param name="e">Изменившееся свойство элемента.</param>
+    /// <remarks>
+    /// Курсор двигается стрелками в самом элементе, без участия модели; диктору координату
+    /// и состояние точки называет вид через <c>AutomationProperties.ItemStatus</c>.
+    /// </remarks>
+    private void OnBoardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoardControl.CursorPointProperty)
+        {
+            RefreshBoardAutomation();
+        }
+    }
+
+    /// <summary>Обновляет имя и состояние доски для экранного диктора.</summary>
+    /// <remarks>
+    /// Камни диктор не читает, поэтому имя называет размер и очередь хода, а состояние —
+    /// координату курсора клавиатуры и то, что стоит в этой точке: пусто, чёрный или белый камень.
+    /// Тексты на русском и обновляются при каждом сдвиге курсора, ходе и смене состояния партии.
+    /// </remarks>
+    private void RefreshBoardAutomation()
+    {
+        if (_boardControl is null)
+        {
+            return;
+        }
+
+        var board = ViewModel.Board;
+
+        AutomationProperties.SetName(
+            _boardControl,
+            GameStatusLines.BoardName(board.Size.Value, ViewModel.HasOutcome, ViewModel.IsGamePaused, ViewModel.ToMove));
+
+        // Курсор сбрасывается и при смене размера доски; проверка границ здесь — защита
+        // от рассинхрона на секунду, пока привязка не донесла новую позицию до элемента.
+        if (_boardControl.CursorPoint is { } point && point.X < board.Size.Value && point.Y < board.Size.Value)
+        {
+            var label = BoardCoordinates.Label(point, board.Size);
+            var stone = board.At(point);
+            var state = stone == StoneColor.Black
+                ? "чёрный камень"
+                : stone == StoneColor.White
+                    ? "белый камень"
+                    : "пустая точка";
+
+            AutomationProperties.SetItemStatus(_boardControl, $"Курсор: {label}, {state}");
+        }
+        else
+        {
+            AutomationProperties.SetItemStatus(_boardControl, "Курсор не выбран");
         }
     }
 

@@ -20,6 +20,15 @@ public readonly record struct BoardGeometry
     /// <summary>Доля клетки, которую занимает камень.</summary>
     private const float StoneRadiusRatio = 0.47f;
 
+    /// <summary>Допуск попадания пальцем или указателем в точку доски, в долях клетки.</summary>
+    /// <remarks>
+    /// Треть клетки — верхняя граница предложения T-086 (D-157): между зонами соседних точек
+    /// остаётся зазор в треть клетки, поэтому промах рядом с пересечением не превращается в ход
+    /// в соседнюю точку, а честно возвращает <c>null</c>. Увеличенный допуск прощает неточный тап
+    /// на телефоне, где клетка 19×19 меньше пальца.
+    /// </remarks>
+    public const float TapToleranceRatio = 1f / 3f;
+
     private BoardGeometry(BoardSize size, float cell, float origin)
     {
         Size = size;
@@ -70,7 +79,12 @@ public readonly record struct BoardGeometry
     /// <summary>Переводит пиксельные координаты в точку доски.</summary>
     /// <param name="x">Координата по горизонтали в пикселях.</param>
     /// <param name="y">Координата по вертикали в пикселях.</param>
-    /// <returns>Ближайшая точка доски или <c>null</c>, если щелчок пришёлся мимо доски.</returns>
+    /// <returns>Точка доски в пределах допуска или <c>null</c>, если щелчок пришёлся мимо.</returns>
+    /// <remarks>
+    /// Сначала выбирается ближайшая линия, затем проверяется допуск <see cref="TapToleranceRatio"/>
+    /// по обеим осям. Проверка нужна, чтобы промах рядом с точкой не ставил камень в соседнюю:
+    /// за пределами допуска хода нет вовсе (D-157).
+    /// </remarks>
     public Point? PointAt(float x, float y)
     {
         var column = MathF.Round((x - Origin) / Cell);
@@ -81,8 +95,9 @@ public readonly record struct BoardGeometry
             return null;
         }
 
-        // Щелчок мимо пересечения линий дальше половины клетки не считается ходом.
-        if (Math.Abs(x - Center((int)column)) > Cell / 2 || Math.Abs(y - Center((int)line)) > Cell / 2)
+        var tolerance = Cell * TapToleranceRatio;
+
+        if (Math.Abs(x - Center((int)column)) > tolerance || Math.Abs(y - Center((int)line)) > tolerance)
         {
             return null;
         }
