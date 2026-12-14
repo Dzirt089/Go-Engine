@@ -3,9 +3,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using GoEngine.App.Controls;
 using GoEngine.App.Services;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -35,6 +38,9 @@ public sealed partial class ReviewView : UserControl
     private readonly TextBlock? _players;
     private readonly TextBlock? _result;
     private readonly TextBlock? _message;
+
+    /// <summary>Логгер разбора: по нему видно, что случилось с экспортом SGF.</summary>
+    private readonly ILogger _log = AppLog.For<ReviewView>();
 
     /// <summary>Состояние списка партий: программное обновление не считается выбором игрока.</summary>
     private readonly ComboState _gameCombo = new();
@@ -100,6 +106,8 @@ public sealed partial class ReviewView : UserControl
         Wire("PreviousGameButton", OnPreviousGameClick);
         Wire("NextGameButton", OnNextGameClick);
         Wire("GlossaryButton", OnGlossaryClick);
+        Wire("RetryButton", OnRetryClick);
+        Wire("ExportSgfButton", OnExportSgfClick);
 
         SizeChanged += OnViewSizeChanged;
         ApplyLayout(Bounds.Width, Bounds.Height);
@@ -168,6 +176,80 @@ public sealed partial class ReviewView : UserControl
     /// <param name="sender">Кнопка.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnNextClick(object? sender, RoutedEventArgs e) => ViewModel.Next();
+
+    /// <summary>Пересчитывает цену хода на текущей позиции («Ещё раз»).</summary>
+    /// <param name="sender">Кнопка.</param>
+    /// <param name="e">Событие нажатия.</param>
+    /// <remarks>
+    /// Задача не ожидается видом: модель сама ловит отказы и кладёт их в ответ, а цена
+    /// приходит в модель через <c>PropertyChanged</c> — без <c>async void</c> (<c>backend.md</c> §4).
+    /// </remarks>
+    private void OnRetryClick(object? sender, RoutedEventArgs e) => _ = ViewModel.RetryAsync();
+
+    /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
+    /// <param name="sender">Кнопка.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnExportSgfClick(object? sender, RoutedEventArgs e) => _ = ExportSgfAsync();
+
+    /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
+    /// <returns>Задача сохранения.</returns>
+    /// <remarks>
+    /// Пишем в поток, а не в путь: на телефоне у выбранного файла локального пути может не быть
+    /// (то же решение, что в <c>BoardView.SaveGameAsync</c>).
+    /// </remarks>
+    public async Task ExportSgfAsync()
+    {
+        var file = await PickSaveFileAsync();
+
+        if (file is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var stream = await file.OpenWriteAsync();
+            var saved = SgfStore.SaveText(ViewModel.ExportSgf(), stream);
+
+            if (saved.IsSuccess)
+            {
+                AppLogMessages.SgfSaved(_log, file.Name, ViewModel.MoveCount);
+            }
+            else
+            {
+                AppLogMessages.SgfFailed(_log, "Экспорт разбора", saved.Error ?? "причина неизвестна");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            AppLogMessages.SgfFailed(_log, "Экспорт разбора", exception.Message);
+        }
+    }
+
+    /// <summary>Выбирает файл для сохранения разбора.</summary>
+    /// <returns>Файл или <c>null</c>, если игрок отказался.</returns>
+    private async Task<IStorageFile?> PickSaveFileAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider)
+        {
+            AppLogMessages.SgfFailed(_log, "Экспорт разбора", "нет доступа к выбору файлов");
+            return null;
+        }
+
+        return await provider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Экспорт разбора",
+            SuggestedFileName = "review",
+            DefaultExtension = SgfStore.Extension,
+            FileTypeChoices = [SgfFileType]
+        });
+    }
+
+    /// <summary>Тип файла SGF для диалога выбора файла.</summary>
+    private static FilePickerFileType SgfFileType => new("Партия Go (SGF)")
+    {
+        Patterns = [$"*.{SgfStore.Extension}"]
+    };
 
     /// <summary>Открывает предыдущую партию списка.</summary>
     /// <param name="sender">Стрелка «назад» в шапке панели.</param>

@@ -292,6 +292,36 @@ public sealed class ReviewSession
         }
     }
 
+    /// <summary>Все посчитанные цены ходов в порядке номеров ходов.</summary>
+    /// <remarks>
+    /// Нужно разбору для списка дорогих ходов (C1) и экспорта: кэш ведётся по номеру хода,
+    /// а наружу отдаётся упорядоченный снимок — порядок словаря не гарантирован.
+    /// </remarks>
+    public IReadOnlyList<ReviewCost> Costs
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _costs.Values.OrderBy(static cost => cost.MoveNumber).ToList().AsReadOnly();
+            }
+        }
+    }
+
+    /// <summary>Дорогие ходы: потеря в очках не меньше порога.</summary>
+    /// <param name="thresholdPoints">Порог потери в очках: ход с потерей не меньше порога — дорогой.</param>
+    /// <returns>Цены ходов с потерей не меньше порога, по номерам ходов.</returns>
+    /// <remarks>
+    /// В список попадают только ходы с числом в очках: на 9×9, без модели и без головы владения
+    /// числа нет, и выдумывать «дорогой» ход нельзя (C2). Запасная оценка по вероятности победы
+    /// в порог по очкам не переводится — такие ходы остаются вне списка.
+    /// </remarks>
+    public IReadOnlyList<ReviewCost> ExpensiveCosts(double thresholdPoints) =>
+        Costs
+            .Where(cost => cost.LossPoints is { } points && points >= thresholdPoints)
+            .ToList()
+            .AsReadOnly();
+
     /// <summary>Сбрасывает сохранённые оценки: «ещё раз» пересчитывает цену заново.</summary>
     /// <param name="moveNumber">Номер хода, цену которого надо забыть.</param>
     public void ForgetCost(int moveNumber)
@@ -383,6 +413,14 @@ public sealed class ReviewSession
         if (!root.IsSuccess)
         {
             return Result<ReviewCost>.Fail(root.Error!);
+        }
+
+        // Отмена во время оценки корня не должна попасть в кэш: на 9×9 ниже возвращается
+        // Unavailable без второго обращение к сети, и без проверки отменённая цена легла бы
+        // в _costs как посчитанная (находка ревью фазы C).
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Result<ReviewCost>.Fail(CancellationText);
         }
 
         progress?.Report(25);
@@ -533,8 +571,23 @@ public sealed class ReviewSession
     /// <summary>Собирает позицию перед ходом с указанным номером.</summary>
     /// <param name="moveNumber">Номер хода партии с нуля.</param>
     /// <returns>Позиция перед ходом.</returns>
+    /// <remarks>
+    /// Сначала берётся снимок из <see cref="Positions"/>: XML обещает позицию без повторного
+    /// проигрывания записи, и это важно — цена хода считается из фонового потока на каждый ход.
+    /// Реплей остаётся запасным путём для номера, которого ещё нет в истории (например, оценка
+    /// хода вперёд, до перехода разбора). Список позиций меняется на UI-потоке, поэтому
+    /// чтение идёт под тем же замком, что и запись.
+    /// </remarks>
     private Board BoardBefore(int moveNumber)
     {
+        lock (_sync)
+        {
+            if (moveNumber >= 0 && moveNumber < _positions.Count)
+            {
+                return _positions[moveNumber];
+            }
+        }
+
         var board = Game.StartPosition();
 
         for (var index = 0; index < moveNumber; index++)

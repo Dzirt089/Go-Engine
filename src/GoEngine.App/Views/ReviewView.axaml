@@ -101,6 +101,38 @@
                        Text="{Binding MoveCounter}"
                        FontWeight="SemiBold" />
 
+            <!-- Цена хода и фоновая оценка (C1): честный текст цены, полоса хода оценки и две
+                 кнопки — «Ещё раз» пересчитывает цену, «Экспорт SGF» сохраняет разбор главной
+                 линии. Панель видна, когда цена есть или считается, чтобы не занимать место
+                 пустой строкой «оценка недоступна» до первого расчёта. -->
+            <StackPanel x:Name="CostPanel" Spacing="4" Margin="0,4,0,0">
+
+              <TextBlock x:Name="CostTextBlock"
+                         Text="{Binding CostText}"
+                         IsVisible="{Binding ShowsCost}"
+                         Classes.cost-available="{Binding HasCost}"
+                         TextWrapping="Wrap"
+                         FontWeight="SemiBold" />
+
+              <ProgressBar x:Name="CostProgress"
+                           Minimum="0"
+                           Maximum="100"
+                           Height="6"
+                           Value="{Binding EvaluationProgress}"
+                           IsVisible="{Binding IsEvaluating}" />
+
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="RetryButton"
+                        Content="Ещё раз"
+                        Classes="app-action"
+                        IsEnabled="{Binding CanGoBack}" />
+                <Button x:Name="ExportSgfButton"
+                        Content="Экспорт SGF"
+                        Classes="app-action" />
+              </StackPanel>
+
+            </StackPanel>
+
             <TextBlock x:Name="NoteTitleText"
                        Text="{Binding NoteTitle}"
                        IsVisible="{Binding HasNote}"

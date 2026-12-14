@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using GoEngine.AI;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
@@ -202,6 +203,270 @@ public sealed class ReviewViewModelTests
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
         Assert.False(model.HasCost);
+    }
+
+    /// <summary>После «Далее» с оценщиком цена хода показывается числом.</summary>
+    [Fact]
+    public async Task После_Далее_цена_хода_содержит_число()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+
+            model.Next();
+
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась после «Далее»");
+
+            Assert.True(model.HasCost, model.CostText);
+            Assert.Contains("Цена хода:", model.CostText, StringComparison.Ordinal);
+            Assert.Contains("очк", model.CostText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>«Ещё раз» очищает кэш и вызывает оценщик заново.</summary>
+    [Fact]
+    public async Task Ещё_раз_пересчитывает_цену_и_повторяет_вызов_оценщика()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var evaluator = new LeadEvaluator();
+            var model = new ReviewViewModel([TestGame()], null, evaluator);
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась после «Далее»");
+
+            var calls = evaluator.Calls;
+            var result = await model.RetryAsync();
+
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.True(evaluator.Calls > calls, $"оценщик вызван {evaluator.Calls} раз вместо {calls}+");
+            Assert.True(model.HasCost, model.CostText);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Отменённый при переходе расчёт не затирает цену новой позиции.</summary>
+    [Fact]
+    public async Task Отмена_при_переходе_не_затирает_новую_цену()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        using var gate = new ManualResetEventSlim(false);
+
+        try
+        {
+            var evaluator = new GatedEvaluator(gate);
+            var model = new ReviewViewModel([TestGame()], null, evaluator);
+
+            model.Next();
+            await WaitAsync(() => evaluator.Started, "оценка первого хода не началась");
+
+            // Переход вперёд: прежний расчёт отменяется, запускается новый — и оценивает
+            // уже другой ход.
+            model.Next();
+            await WaitAsync(() => model.Cost?.MoveNumber == 1, "цена нового хода не пришла");
+
+            gate.Set();
+
+            await Task.Delay(50);
+
+            Assert.Equal(1, model.Cost?.MoveNumber);
+            Assert.False(model.IsEvaluating);
+        }
+        finally
+        {
+            gate.Set();
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>События цены приходят в контекст интерфейса, а не с фонового потока.</summary>
+    [Fact]
+    public async Task События_цены_поднимаются_в_контексте_интерфейса()
+    {
+        var context = new RecordingContext();
+        var previous = SynchronizationContext.Current;
+
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+            var raised = 0;
+            model.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ReviewViewModel.CostText))
+                {
+                    raised++;
+                }
+            };
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.True(context.Posts > 0, "PropertyChanged не прошёл через контекст интерфейса");
+            Assert.True(raised > 0, "CostText не уведомлён");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Ждёт выполнения условия с конечным сроком: фоновая оценка приходит не сразу.</summary>
+    /// <param name="condition">Условие готовности.</param>
+    /// <param name="because">Что именно не дождались.</param>
+    /// <returns>Задача ожидания.</returns>
+    private static async Task WaitAsync(Func<bool> condition, string because)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"не дождались: {because}");
+    }
+
+    /// <summary>Партия 13×13 без заметок: цена хода считается в очках (C1).</summary>
+    /// <returns>Тестовая партия на два хода.</returns>
+    private static ReviewGame TestGame() => new(
+        "test",
+        "Тестовая партия",
+        "Проверка цены хода",
+        "движок",
+        "вы и движок",
+        "ничья",
+        BoardSize.Size13,
+        Komi.For(BoardSize.Size13),
+        [
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White)
+        ],
+        []);
+
+    /// <summary>Детерминированная оценка позиции: перевес зависит от занятых точек.</summary>
+    /// <param name="board">Позиция.</param>
+    /// <param name="toMove">Цвет, который ходит.</param>
+    /// <returns>Оценка с перевесом в очках.</returns>
+    private static PositionEvaluation EvaluateLead(Board board, StoneColor toMove)
+    {
+        var size = board.Size.Value;
+        var area = board.Size.Area;
+        var policy = new double[area + 1];
+        policy[area - 1] = 1.0;
+
+        var blackLead = 0.0;
+
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var stone = board.At(new Point((byte)x, (byte)y));
+
+                if (stone == StoneColor.Black)
+                {
+                    blackLead += x + y;
+                }
+                else if (stone == StoneColor.White)
+                {
+                    blackLead -= x + y;
+                }
+            }
+        }
+
+        var lead = toMove == StoneColor.White ? -blackLead : blackLead;
+
+        return new PositionEvaluation(policy, 0.5, area, lead);
+    }
+
+    /// <summary>Оценщик со счётчиком вызовов: видно, что «Ещё раз» пересчитывает позицию.</summary>
+    private sealed class LeadEvaluator : IPositionEvaluator
+    {
+        private int _calls;
+
+        /// <summary>Сколько раз оценщик был вызван.</summary>
+        public int Calls => Volatile.Read(ref _calls);
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = Interlocked.Increment(ref _calls);
+
+            return EvaluateLead(board, toMove);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик, задерживающий первый вызов: проверка отмены при переходе.</summary>
+    private sealed class GatedEvaluator : IPositionEvaluator
+    {
+        private readonly ManualResetEventSlim _gate;
+        private int _calls;
+        private int _first = 1;
+        private volatile bool _started;
+
+        /// <summary>Создаёт оценщик, блокирующий первый вызов до открытия шлюза.</summary>
+        /// <param name="gate">Шлюз, открывающий первый вызов.</param>
+        public GatedEvaluator(ManualResetEventSlim gate) => _gate = gate;
+
+        /// <summary>Первый вызов дошел до оценщика.</summary>
+        public bool Started => _started;
+
+        /// <summary>Сколько раз оценщик был вызван.</summary>
+        public int Calls => Volatile.Read(ref _calls);
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = Interlocked.Increment(ref _calls);
+
+            if (Interlocked.Exchange(ref _first, 0) == 1)
+            {
+                _started = true;
+                _ = _gate.Wait(TimeSpan.FromSeconds(5));
+            }
+
+            return EvaluateLead(board, toMove);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Контекст синхронизации с подсчётом перекладываний: след маршрута событий.</summary>
+    private sealed class RecordingContext : SynchronizationContext
+    {
+        private int _posts;
+
+        /// <summary>Сколько действий было переложено через контекст.</summary>
+        public int Posts => Volatile.Read(ref _posts);
+
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            _ = Interlocked.Increment(ref _posts);
+            d(state);
+        }
     }
 
     /// <summary>Делает один шаг разбора: отвечает на вопрос, если он есть, и играет ход партии.</summary>

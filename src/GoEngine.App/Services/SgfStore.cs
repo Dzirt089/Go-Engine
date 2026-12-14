@@ -68,6 +68,22 @@ public static class SgfStore
         return WriteText(text, stream);
     }
 
+    /// <summary>Записывает готовый текст SGF в поток.</summary>
+    /// <param name="text">Текст SGF.</param>
+    /// <param name="stream">Поток для записи; остаётся открытым.</param>
+    /// <returns>Успех или причина отказа словами.</returns>
+    /// <remarks>
+    /// Нужен экспорту разбора: текст уже собран сессией (<c>ReviewSession.ExportSgf</c>),
+    /// превращать его обратно в <see cref="SgfGame"/> ради записи незачем.
+    /// </remarks>
+    public static Result SaveText(string text, Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        return WriteText(text, stream);
+    }
+
     /// <summary>Пишет готовый текст партии в поток; поток остаётся открытым.</summary>
     /// <param name="text">Текст SGF.</param>
     /// <param name="stream">Поток для записи.</param>

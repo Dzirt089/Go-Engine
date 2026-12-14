@@ -30,6 +30,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Честный текст, когда цену хода посчитать нечем: нет модели, доска 9×9 или сбой сети.</summary>
     public const string CostUnavailableText = "Оценка недоступна";
 
+    /// <summary>Порог дорогого хода в очках: потеря не меньше порога (C1).</summary>
+    public const double ExpensiveThresholdPoints = 5.0;
+
     /// <remarks>
     /// Список ведётся руками, поэтому в нём обязаны быть <b>все</b> свойства, зависящие от хода:
     /// пропущенное имя — это застывшая надпись на экране (та же причина, что в модели уроков).
@@ -44,12 +47,21 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
-        nameof(CostText), nameof(HasCost), nameof(IsEvaluating), nameof(EvaluationProgress)
+        nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
     private readonly StudyProgress _progress;
     private readonly IPositionEvaluator? _evaluator;
+
+    /// <summary>Контекст интерфейса, захваченный при создании модели: в нём поднимаются события цены.</summary>
+    /// <remarks>
+    /// Фоновая оценка идёт в <see cref="Task.Run{TResult}(Func{TResult})"/>, и без перекладывания
+    /// <c>PropertyChanged</c> прилетал бы в чужой поток (<c>backend.md</c> §6). В тестах без окна
+    /// контекст может быть <c>null</c> — тогда вызов прямой, чтобы проверки были синхронными.
+    /// </remarks>
+    private readonly SynchronizationContext? _uiContext;
+
     private IReadOnlyList<string> _labels;
     private ReviewSession _session;
 
@@ -59,6 +71,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<Point> _lastCaptured = [];
     private StoneColor _lastCapturedColor = StoneColor.Empty;
     private CancellationTokenSource? _analysis;
+    private int _analysisVersion;
     private ReviewCost? _cost;
     private bool _isEvaluating;
     private int _evaluationProgress;
@@ -89,6 +102,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _games = games;
         _progress = progress ?? StudyProgress.Empty;
         _evaluator = evaluator;
+        _uiContext = SynchronizationContext.Current;
         _labels = BuildLabels();
 
         // Разбор продолжается с того же хода: партия идёт сотни ходов, и начинать её заново
@@ -183,6 +197,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Останавливает фоновую оценку хода при закрытии приложения.</summary>
     public void Dispose()
     {
+        _ = Interlocked.Increment(ref _analysisVersion);
         _analysis?.Cancel();
         _analysis?.Dispose();
         _analysis = null;
@@ -297,6 +312,13 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Цена хода посчитана и содержит число.</summary>
     public bool HasCost => _cost is { IsAvailable: true };
 
+    /// <summary>Есть что показать о цене: она посчитана (числом или «недоступна») или считается.</summary>
+    /// <remarks>
+    /// Пустая панель до первого расчёта хуже скрытой строки: «оценка недоступна» до нажатия
+    /// «Далее» читается как поломка, а не как честное «ещё не считали».
+    /// </remarks>
+    public bool ShowsCost => _cost is not null || _isEvaluating;
+
     /// <summary>Текст цены хода для панели разбора.</summary>
     /// <remarks>
     /// На 9×9, без модели и при сбое сети числа нет — показывается честное «оценка недоступна»:
@@ -317,13 +339,21 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Ход оценки в процентах от 0 до 100.</summary>
     public int EvaluationProgress => _evaluationProgress;
 
+    /// <summary>Дорогие ходы партии: потеря в очках не меньше порога <see cref="ExpensiveThresholdPoints"/>.</summary>
+    /// <remarks>
+    /// Список ведётся по уже посчитанным ценам сессии: на 9×9, без модели и без головы владения
+    /// числа нет, и таких ходов здесь нет (C2). Обновляется вместе с ценой хода.
+    /// </remarks>
+    public IReadOnlyList<ReviewCost> ExpensiveMoves => _session.ExpensiveCosts(ExpensiveThresholdPoints);
+
     /// <summary>Считает цену последнего сыгранного хода в фоне.</summary>
     /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
     /// <returns>Цена хода или причина отказа.</returns>
     /// <remarks>
     /// Тяжёлый вызов сети уходит с потока интерфейса (<see cref="Task.Run{TResult}(Func{TResult})"/>):
     /// разбор обязан оставаться отзывчивым (C1). Задача возвращается вызывающему — по ней видно
-    /// исход; <c>async void</c> и <c>.Result</c> здесь не используются.
+    /// исход; <c>async void</c> и <c>.Result</c> здесь не используются. Прежний расчёт отменяется:
+    /// два параллельных посчитали бы одну позицию дважды и гонялись за публикацию.
     /// </remarks>
     public Task<Result<ReviewCost>> EvaluateAsync(CancellationToken cancellationToken = default)
     {
@@ -340,6 +370,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Пересчитывает цену хода на текущей позиции («ещё раз»).</summary>
     /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
     /// <returns>Цена хода или причина отказа.</returns>
+    /// <remarks>Кэш текущей позиции очищается, прежний расчёт отменяется (C1).</remarks>
     public Task<Result<ReviewCost>> RetryAsync(CancellationToken cancellationToken = default)
     {
         var moveNumber = _session.MoveNumber - 1;
@@ -627,16 +658,19 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        _analysis = new CancellationTokenSource();
-
-        // Задача не ожидается видом, но и не теряется: AnalyseAsync сам ловит отказы
+        // Задача не ожидается видом, но и не теряется: AnalyzeAsync сам ловит отказы
         // и кладёт их в Result, поэтому необработанных исключений не остаётся.
-        _ = AnalyzeAsync(_session.MoveNumber - 1, refresh: false, _analysis.Token);
+        _ = AnalyzeAsync(_session.MoveNumber - 1, refresh: false, CancellationToken.None);
     }
 
     /// <summary>Сбрасывает цену хода: позиция сменилась, старая цена к ней не относится.</summary>
+    /// <remarks>
+    /// Вместе с отменой растёт версия запроса: запоздавшая публикация старого расчёта
+    /// увидит чужую версию и не тронет новую позицию.
+    /// </remarks>
     private void ResetCost()
     {
+        _ = Interlocked.Increment(ref _analysisVersion);
         _analysis?.Cancel();
         _analysis?.Dispose();
         _analysis = null;
@@ -650,31 +684,65 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <param name="refresh">Пересчитывать ли цену заново («ещё раз»).</param>
     /// <param name="cancellationToken">Токен отмены.</param>
     /// <returns>Цена хода или причина отказа.</returns>
+    /// <remarks>
+    /// <para>
+    /// Прежний расчёт отменяется и заменяется новым: «ещё раз» и оценка после перехода не должны
+    /// идти параллельно. Версия запроса, сессия и номер хода запоминаются до ухода в фон и
+    /// сверяются после <c>await</c>: отменённый или устаревший расчёт не затирает новую цену.
+    /// </para>
+    /// <para>
+    /// Прогресс и публикация идут через <see cref="Dispatch"/>: <c>EvaluateCost</c> выполняется
+    /// в <see cref="Task.Run{TResult}(Func{TResult})"/>, и без этого <c>PropertyChanged</c>
+    /// поднимался бы с фонового потока (<c>backend.md</c> §6, D-129).
+    /// </para>
+    /// </remarks>
     private async Task<Result<ReviewCost>> AnalyzeAsync(
         int moveNumber,
         bool refresh,
         CancellationToken cancellationToken)
     {
+        var previous = _analysis;
+        previous?.Cancel();
+        previous?.Dispose();
+
+        var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _analysis = source;
+        var token = source.Token;
+        var version = Interlocked.Increment(ref _analysisVersion);
+        var session = _session;
+
         _isEvaluating = true;
         _evaluationProgress = 0;
         NotifyCost();
 
-        var session = _session;
-        var progress = new InlineProgress(value =>
+        var progress = new InlineProgress(value => Dispatch(() =>
         {
+            if (!IsCurrentAnalysis(version, session, moveNumber, token) || !_isEvaluating)
+            {
+                return;
+            }
+
             _evaluationProgress = value;
             NotifyCost();
-        });
+        }));
 
         try
         {
             var result = await Task.Run(
-                () => session.EvaluateCost(moveNumber, progress, cancellationToken)).ConfigureAwait(true);
+                () => session.EvaluateCost(moveNumber, progress, token)).ConfigureAwait(true);
 
-            _isEvaluating = false;
-            _evaluationProgress = result.IsSuccess ? 100 : _evaluationProgress;
-            _cost = result.IsSuccess ? result.Value : null;
-            NotifyCost();
+            Dispatch(() =>
+            {
+                if (!IsCurrentAnalysis(version, session, moveNumber, token))
+                {
+                    return;
+                }
+
+                _isEvaluating = false;
+                _evaluationProgress = result.IsSuccess ? 100 : _evaluationProgress;
+                _cost = result.IsSuccess ? result.Value : null;
+                NotifyCost();
+            });
 
             return result;
         }
@@ -683,12 +751,51 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             // Фоновая задача обязана оставить исход, а не упасть молча: иначе исключение
             // уходит в никуда и игрок видит вечное «идёт оценка».
             _ = refresh;
-            _isEvaluating = false;
-            _cost = null;
-            NotifyCost();
+            Dispatch(() =>
+            {
+                if (!IsCurrentAnalysis(version, session, moveNumber, token))
+                {
+                    return;
+                }
+
+                _isEvaluating = false;
+                _cost = null;
+                NotifyCost();
+            });
 
             return Result<ReviewCost>.Fail($"Оценка хода не удалась: {exception.Message}");
         }
+    }
+
+    /// <summary>Тот же ли это расчёт, что сейчас актуален.</summary>
+    /// <param name="version">Версия запроса на момент запуска.</param>
+    /// <param name="session">Сессия разбора на момент запуска.</param>
+    /// <param name="moveNumber">Номер оцениваемого хода.</param>
+    /// <param name="token">Токен расчёта.</param>
+    /// <returns><c>true</c>, если результат ещё относится к текущей позиции.</returns>
+    private bool IsCurrentAnalysis(int version, ReviewSession session, int moveNumber, CancellationToken token) =>
+        !token.IsCancellationRequested
+        && Volatile.Read(ref _analysisVersion) == version
+        && ReferenceEquals(session, _session)
+        && _session.MoveNumber - 1 == moveNumber;
+
+    /// <summary>Выполняет действие в потоке интерфейса, если модель создана с контекстом.</summary>
+    /// <param name="action">Действие над состоянием модели.</param>
+    /// <remarks>
+    /// Захваченный контекст синхронизации — это контекст UI-потока (`AvaloniaSynchronizationContext`),
+    /// тот же приём, что в сетевых моделях. Если контекста нет (тесты без окна), действие
+    /// выполняется сразу — проверки синхронны. На том же контексте тоже сразу: повторный Post
+    /// менял бы порядок уведомлений.
+    /// </remarks>
+    private void Dispatch(Action action)
+    {
+        if (_uiContext is null || ReferenceEquals(SynchronizationContext.Current, _uiContext))
+        {
+            action();
+            return;
+        }
+
+        _uiContext.Post(static state => ((Action)state!)(), action);
     }
 
     /// <summary>Сообщает виду о смене цены хода и ходе оценки.</summary>
@@ -696,8 +803,10 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CostText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasCost)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsCost)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEvaluating)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EvaluationProgress)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoves)));
     }
 
     /// <summary>Приёмник прогресса без контекста синхронизации: обновляет модель сразу.</summary>

@@ -117,6 +117,64 @@ public sealed class ReviewCostTests
         Assert.Equal(2, session.Positions.Count);
     }
 
+    /// <summary>Дорогие ходы отбираются по порогу потери в очках; порядок — по номерам ходов.</summary>
+    [Fact]
+    public void Дорогие_ходы_отбираются_по_порогу_потери()
+    {
+        var game = GameOn(
+            BoardSize.Size13,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White));
+        var session = new ReviewSession(game, new WeightedEvaluator());
+
+        Assert.True(session.EvaluateCost(0).IsSuccess);
+        Assert.True(session.EvaluateCost(1).IsSuccess);
+
+        var costs = session.Costs;
+        var expensive = session.ExpensiveCosts(10.0);
+
+        Assert.Equal(2, costs.Count);
+        Assert.Equal([0, 1], costs.Select(cost => cost.MoveNumber));
+        Assert.Equal(2, expensive.Count);
+        Assert.Empty(session.ExpensiveCosts(100.0));
+    }
+
+    /// <summary>Цена хода берёт позицию из истории снимков, а не проигрывает запись заново.</summary>
+    [Fact]
+    public void Оценка_цены_берёт_позицию_из_истории()
+    {
+        var game = GameOn(
+            BoardSize.Size13,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White));
+        var evaluator = new BoardRecorder();
+        var session = new ReviewSession(game, evaluator);
+
+        _ = session.Next();
+        _ = session.Next();
+
+        var expected = session.Positions[0];
+
+        Assert.True(session.EvaluateCost(0).IsSuccess);
+        Assert.Same(expected, evaluator.Boards[0]);
+    }
+
+    /// <summary>Отмена на 9×9 во время оценки корня не кладёт цену в кэш.</summary>
+    [Fact]
+    public void Отмена_на_9х9_во_время_оценки_корня_не_пишет_цену()
+    {
+        var game = GameOn(BoardSize.Size9, Move.Play(new Point(5, 5), StoneColor.Black));
+        using var cancellation = new CancellationTokenSource();
+        var evaluator = new WeightedEvaluator { OnEvaluate = cancellation.Cancel };
+        var session = new ReviewSession(game, evaluator);
+
+        var result = session.EvaluateCost(0, null, cancellation.Token);
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(session.CostOf(0));
+        Assert.Empty(session.Costs);
+    }
+
     /// <summary>Экспорт SGF пишет главную линию с комментариями-делтами и читается обратно.</summary>
     [Fact]
     public void Экспорт_SGF_главной_линии_с_комментариями_дельт()
@@ -158,6 +216,32 @@ public sealed class ReviewCostTests
         Komi.For(size),
         moves,
         []);
+
+    /// <summary>Подставной оценщик, запоминающий доски, которые ему передали.</summary>
+    /// <remarks>
+    /// Нужен проверке истории: если цена хода берёт снимок из <c>Positions</c>, оценщик увидит
+    /// тот же объект доски, а не её копию после повторного проигрывания записи.
+    /// </remarks>
+    private sealed class BoardRecorder : IPositionEvaluator
+    {
+        /// <summary>Доски в порядке обращения к оценщику.</summary>
+        public List<Board> Boards { get; } = [];
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            Boards.Add(board);
+
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[0] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area, 0.0);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
 
     /// <summary>Подставной оценщик: перевес детерминированно зависит от занятых точек.</summary>
     /// <remarks>
