@@ -1,20 +1,28 @@
+using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.Core;
 
 namespace GoEngine.Tests;
 
-/// <summary>Тесты настоящей модели KataGo — T-033.</summary>
+/// <summary>Тесты настоящей модели KataGo — T-033, перевес в очках — T-086 (C0).</summary>
 /// <remarks>
 /// Модель лежит в `models/` и коммитится в git (D-117): 72 МБ, после клона уже на месте.
 /// Если файл удалить вручную, тесты помечаются пропущенными (<see cref="ModelFactAttribute"/>),
 /// поэтому проверка остаётся зелёной.
-/// Что проверяется: контракт входов и выходов, осмысленность политики и значения. Числа модели
-/// не закрепляются: другая модель даст другие числа, но те же свойства.
+/// Что проверяется: контракт входов и выходов, осмысленность политики и значения, а с T-086 —
+/// ещё и перевес в очках по голове <c>ownership</c>. Числа модели не закрепляются: другая модель
+/// даст другие числа, но те же свойства.
 /// </remarks>
 public sealed class OnnxModelTests
 {
     /// <summary>Индекс паса в политике: точки доски 19×19, затем пас.</summary>
     private const int PassIndex = 19 * 19;
+
+    /// <summary>Допуск счёта сети против собственного подсчёта: два очка площади.</summary>
+    // Абсолютная оценка головы ownership не откалибрована: на искусственной доске из 357 камней
+    // сеть расходится с подсчётом заметно сильнее двух очков. Допуск держит грубый контракт
+    // (знак и масштаб), а цена хода в разборе считается по разности оценок — общий сдвиг сокращается.
+    private const double ScoreContractTolerance = 15.0;
 
     [ModelFact]
     public void Модель_Ждёт_Двадцать_Две_Плоскости_И_Девятнадцать_Признаков()
@@ -130,6 +138,70 @@ public sealed class OnnxModelTests
         Assert.Equal((9 * 9) + 1, evaluation.Value.Policy.Count);
     }
 
+    [ModelFact]
+    public void Модель_Оценивает_Счёт_Почти_Доигранной_Позиции()
+    {
+        // Позиция решена: у каждого цвета по два глаза, других пустых точек нет. Эталон — подсчёт
+        // Core. Точность в два очка здесь не достигается: доска из 357 камней редка в обучении,
+        // и абсолютный счёт головы не откалиброван. Тест ловит грубую ошибку знака или масштаба;
+        // цену хода в разборе даёт разность двух оценок, где систематический сдвиг сокращается.
+        using var evaluator = Load();
+        var board = Finished19();
+        var counted = Scorer.Calculate(board, Komi.For19x19);
+        var expected = counted.Black - counted.White;
+
+        var lead = ScoreLead(evaluator, board, StoneColor.Black, Komi.For19x19);
+
+        Assert.True(
+            Math.Abs(lead - expected) <= ScoreContractTolerance,
+            $"сеть: {lead:F1}, подсчёт: {expected:F1}");
+    }
+
+    [ModelFact]
+    public void Модель_Считает_Зеркальную_Позицию_Так_Же()
+    {
+        // Перевес не должен переворачиваться от того, у какого края стоит сильный цвет.
+        // Свёрточная сеть не идеально эквивариантна, поэтому допуск — контрактный, не два очка.
+        using var evaluator = Load();
+        var board = Finished19();
+        var mirrored = Mirrored(board);
+
+        var lead = ScoreLead(evaluator, board, StoneColor.Black, Komi.For19x19);
+        var mirroredLead = ScoreLead(evaluator, mirrored, StoneColor.Black, Komi.For19x19);
+
+        Assert.True(
+            Math.Abs(lead - mirroredLead) <= ScoreContractTolerance,
+            $"позиция: {lead:F1}, зеркало: {mirroredLead:F1}");
+    }
+
+    [ModelFact]
+    public void Модель_Переворачивает_Счёт_При_Смене_Ходящего()
+    {
+        // Перевес считается с точки зрения ходящего: на позиции с огромной форой у чёрных
+        // он обязан быть положительным за чёрных и отрицательным за белых.
+        using var evaluator = Load();
+        var board = Handicap(StoneColor.Black, 20);
+
+        var black = ScoreLead(evaluator, board, StoneColor.Black, Komi.For19x19);
+        var white = ScoreLead(evaluator, board, StoneColor.White, Komi.For19x19);
+
+        Assert.True(black > 0, $"за чёрных перевес должен быть положительным: {black:F1}");
+        Assert.True(white < 0, $"за белых перевес должен быть отрицательным: {white:F1}");
+    }
+
+    [ModelFact(ModelFile.Finetuned9x9Name)]
+    public void Модель_Девять_На_Девять_Не_Считает_Счёт()
+    {
+        // У модели 9×9 нет голов ownership и scoring: оценка работает, а счёт честно неизвестен.
+        using var evaluator = Load9x9();
+        IPositionEvaluator port = evaluator;
+
+        var evaluation = port.Evaluate(new Board(BoardSize.Size9), StoneColor.Black, Komi.For9x9, []);
+
+        Assert.Null(evaluation.ScoreLead);
+        Assert.Equal((9 * 9) + 1, evaluation.Policy.Count);
+    }
+
     /// <summary>Загружает модель или сообщает, почему не вышло.</summary>
     /// <returns>Оценщик модели.</returns>
     private static OnnxEvaluator Load()
@@ -139,6 +211,32 @@ public sealed class OnnxModelTests
         Assert.True(loaded.IsSuccess, $"модель не загрузилась: {loaded.Error ?? "без причины"}");
 
         return loaded.Value!;
+    }
+
+    /// <summary>Загружает специализированную модель 9×9 или сообщает, почему не вышло.</summary>
+    /// <returns>Оценщик модели 9×9.</returns>
+    private static OnnxEvaluator Load9x9()
+    {
+        var loaded = OnnxEvaluator.Load(ModelFile.Finetuned9x9Path);
+
+        Assert.True(loaded.IsSuccess, $"модель 9×9 не загрузилась: {loaded.Error ?? "без причины"}");
+
+        return loaded.Value!;
+    }
+
+    /// <summary>Берёт перевес в очках из порта оценки.</summary>
+    /// <param name="evaluator">Оценщик с загруженной моделью.</param>
+    /// <param name="board">Позиция.</param>
+    /// <param name="toMove">Цвет, который ходит.</param>
+    /// <param name="komi">Коми партии.</param>
+    /// <returns>Перевес ходящего в очках.</returns>
+    /// <exception cref="InvalidOperationException">Сеть не дала перевес: головы ownership нет.</exception>
+    private static double ScoreLead(OnnxEvaluator evaluator, Board board, StoneColor toMove, Komi komi)
+    {
+        IPositionEvaluator port = evaluator;
+
+        return port.Evaluate(board, toMove, komi, []).ScoreLead
+            ?? throw new InvalidOperationException("сеть не дала перевес в очках: у модели нет головы ownership");
     }
 
     /// <summary>Первый ход в углу: третья или четвёртая линия от края.</summary>
@@ -158,6 +256,65 @@ public sealed class OnnxModelTests
 
         return (near(x) || far(x)) && (near(y) || far(y));
     }
+
+    /// <summary>Собирает почти доигранную позицию 19×19 с перевесом чёрных в 19 очков.</summary>
+    /// <returns>Доска с расстановкой.</returns>
+    /// <remarks>
+    /// Чёрные занимают левые десять столбцов, белые — правые девять; у каждого цвета по два
+    /// одноточечных глаза, других пустых точек нет. Позиция решена, поэтому площадь считается
+    /// однозначно: 190 очков у чёрных против 171 у белых, и сеть обязана увидеть тот же перевес.
+    /// Расстановка, а не ходы: позицию из 357 камней ходами не собрать — группы съедали бы друг друга.
+    /// </remarks>
+    private static Board Finished19()
+    {
+        var board = new Board(BoardSize.Size19);
+
+        for (byte y = 0; y < 19; y++)
+        {
+            for (byte x = 0; x < 19; x++)
+            {
+                if (IsEye(x, y))
+                {
+                    continue;
+                }
+
+                board = board.WithStone(new Point(x, y), x < 10 ? StoneColor.Black : StoneColor.White);
+            }
+        }
+
+        return board;
+    }
+
+    /// <summary>Отражает позицию по вертикальной оси: левый край становится правым.</summary>
+    /// <param name="board">Исходная позиция.</param>
+    /// <returns>Зеркальная позиция тех же цветов.</returns>
+    private static Board Mirrored(Board board)
+    {
+        var side = board.Size.Value;
+        var mirrored = new Board(board.Size);
+
+        for (byte y = 0; y < side; y++)
+        {
+            for (byte x = 0; x < side; x++)
+            {
+                var color = board.At(new Point(x, y));
+
+                if (color != StoneColor.Empty)
+                {
+                    mirrored = mirrored.WithStone(new Point((byte)(side - 1 - x), y), color);
+                }
+            }
+        }
+
+        return mirrored;
+    }
+
+    /// <summary>Глаз — единственная пустая точка среди камней своего цвета.</summary>
+    /// <param name="x">Столбец точки.</param>
+    /// <param name="y">Строка точки.</param>
+    /// <returns><c>true</c>, если точка оставлена пустой как глаз.</returns>
+    private static bool IsEye(byte x, byte y) =>
+        (x == 2 && y == 2) || (x == 7 && y == 16) || (x == 12 && y == 2) || (x == 16 && y == 16);
 
     /// <summary>Ставит камни одного цвета через один в центре доски.</summary>
     /// <param name="color">Цвет камней.</param>

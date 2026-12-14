@@ -93,7 +93,7 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
         }
     }
 
-    /// <summary>Оценивает позицию: вероятности ходов и исход партии.</summary>
+    /// <summary>Оценивает позицию: вероятности ходов, исход партии и перевес в очках.</summary>
     /// <param name="board">Позиция.</param>
     /// <param name="komi">Коми партии.</param>
     /// <param name="toMove">Цвет, который ходит.</param>
@@ -102,6 +102,9 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// <remarks>
     /// Входы модели — <c>bin_input</c> (22 плоскости) и <c>global_input</c> (19 признаков),
     /// выходы — <c>policy</c> (логиты ходов) и <c>value</c> (победа, поражение, ничья).
+    /// У основной модели есть ещё головы <c>ownership</c> и <c>scoring</c>: по ним считается
+    /// перевес ходящего в очках (<see cref="OnnxEvaluation.ScoreLead"/>). У модели 9×9 этих
+    /// голов нет, и перевес остаётся <c>null</c> — это ожидаемый исход, а не отказ.
     /// </remarks>
     public Result<OnnxEvaluation> Evaluate(Board board, Komi komi, StoneColor toMove, IReadOnlyList<Move> moves)
     {
@@ -121,17 +124,20 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
             var raw = _session.Run(board, komi, toMove, moves);
 
             return raw.IsSuccess
-                ? Result<OnnxEvaluation>.Ok(EvaluationReader.Read(raw.Value))
+                ? Result<OnnxEvaluation>.Ok(EvaluationReader.Read(raw.Value, komi, toMove))
                 : Result<OnnxEvaluation>.Fail(raw.Error!);
         }
     }
 
-    /// <summary>Оценивает позицию для MCTS: вероятности ходов и шансы ходящего.</summary>
+    /// <summary>Оценивает позицию для MCTS: вероятности ходов, шансы ходящего и перевес в очках.</summary>
     /// <param name="board">Позиция на доске.</param>
     /// <param name="toMove">Цвет, который ходит.</param>
     /// <param name="komi">Коми партии.</param>
     /// <param name="moves">Ходы партии — для плоскостей истории.</param>
-    /// <returns>Оценка в терминах MCTS: вероятности и вероятность победы.</returns>
+    /// <returns>
+    /// Оценка в терминах MCTS: вероятности, вероятность победы и перевес в очках; перевес
+    /// <c>null</c>, если у модели нет головы владения (9×9).
+    /// </returns>
     /// <exception cref="AiException">Сеть не смогла оценить позицию.</exception>
     /// <remarks>
     /// Порт <see cref="IPositionEvaluator"/> не возвращает <c>Result</c>: поиск идёт тысячами
@@ -155,7 +161,7 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
             policy[index] = value.Policy[index];
         }
 
-        return new PositionEvaluation(policy, Math.Clamp(value.WinProbability, 0.0, 1.0), value.BoardArea);
+        return new PositionEvaluation(policy, Math.Clamp(value.WinProbability, 0.0, 1.0), value.BoardArea, value.ScoreLead);
     }
 
     /// <summary>Загружает модель, подходящую для размера доски, заменяя текущую.</summary>

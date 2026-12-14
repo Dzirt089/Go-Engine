@@ -70,6 +70,22 @@
 
 ## Фаза C — разбор с ценой ошибки
 
+### C0. Счёт в очках из модели (предусловие C1)
+
+**Зачем:** разбор называет цену ошибки в очках; брать её неоткуда, пока оценщик отдаёт только
+вероятность победы.
+
+**Файлы:** `ModelSession.cs`, `OnnxModel.cs`, `EvaluationReader.cs`, `OnnxEvaluator.cs`,
+`AI/Evaluation/IPositionEvaluator.cs`, `Tests/Onnx/{EvaluationReaderTests,ModelSessionTests,OnnxModelTests}.cs`.
+**Делать:** читать голову `ownership` (и `scoring` — для перекрёстной суммы) терпимо: выхода нет —
+`null`, а не падение; `own(i) = tanh(сырое)`; `BoardLead = Σ own(i)` — перевес ходящего без коми;
+`ScoreLead = Σ own(i) ± коми` (минус чёрным, плюс белым); `null` при отсутствии карты.
+`PositionEvaluation` получает `double? ScoreLead` последним параметром со значением по умолчанию.
+MCTS и `NeuralEvaluation` не трогаются.
+**Проверка:** синтетические карты в `EvaluationReaderTests`, эталонная почти доигранная позиция
+19×19 в `OnnxModelTests` (допуск 2 очка против `Scorer`), зеркало и смена ходящего;
+9×9 — `ScoreLead == null`. Сборка и тесты этой части — после калибровки B2 (общий `bin/`).
+
 ### C1. Оценщик через DI
 **Файлы:** `ReviewViewModel.cs`, `ReviewSession.cs`, `AppComposition.cs`.
 **Делать:** `IPositionEvaluator?` конструктором; лучший альтернативный ход и потеря в очках;
