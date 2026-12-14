@@ -283,4 +283,7 @@ Kyu5–Kyu10) остаются `[Fact(Skip)]` (причина в коде отс
   в дампе uiautomator у доски видны имя и `HelpText`, `ItemStatus` отдельной строкой не виден;
   настройки доступности возвращены как были.
 
-**CI/PR:** ветка запушена в `github`; PR создан после коммита документов — статус прогона `.github/workflows/ci.yml` см. в PR. `main` не тронут.
+**CI/PR:** ветка запушена в `github`, открыт PR #2 — https://github.com/Dzirt089/Go-Engine/pull/2
+(`mergeStateStatus: CLEAN`). Прогон `.github/workflows/ci.yml` № 49412509290: Windows — сборка
+и тесты (4m49s) — pass; Linux — сборка, тесты, режимы (5m4s) — pass; GitGuardian — pass.
+`main` не тронут: слияние — только после явного «да» владельца.

@@ -357,7 +357,7 @@ dotnet test  src/GoEngine.sln --no-build -p:NuGetAudit=false
 - [x] Чек-лист Game Accessibility Guidelines: сделано / отложено с причиной.
 - [x] Headless-тесты фокуса, клавиатуры, выбора; обычные тесты не ослаблены.
 - [x] Свежий клон: SHA-256 моделей, build, tests, `check`. — клон `--no-local` на `abfb926`: SHA-256 совпал, build 0/0, 1407/1396/11, 1199/1199, 43/43, check.ps1 зелёный, без сетевых загрузок (§10 отчёта).
-- [ ] CI на ветке/PR зелёный; `main` не тронут без «да». — фаза E, проверяет лидер.
+- [x] CI на ветке/PR зелёный; `main` не тронут без «да». — PR #2, run 49412509290: Windows 4m49s, Linux 5m4s, GitGuardian pass, merge state CLEAN; `main` не тронут, слияние — после «да» владельца.
 - [x] Документы и `DECISIONS.md` (`D-151+`) согласованы; нет секретов и машинных путей. — после правок по ревью.
 
 ---
