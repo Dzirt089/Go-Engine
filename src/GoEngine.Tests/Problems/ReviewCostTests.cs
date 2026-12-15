@@ -437,7 +437,7 @@ public sealed class ReviewCostTests
 
             if (!_leads.TryGetValue(Key(board, toMove), out var lead))
             {
-                throw new InvalidOperationException($"Позиция не размечена в тесте: {Key(board, toMove)}");
+                throw new AiException($"Позиция не размечена в тесте: {Key(board, toMove)}");
             }
 
             return new PositionEvaluation(policy, 0.5, area, lead);
