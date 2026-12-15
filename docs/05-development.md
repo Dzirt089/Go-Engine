@@ -6,7 +6,7 @@
 |---|---|---|
 | .NET SDK | 8.0.x (см. `global.json`) | сборка и тесты |
 | PowerShell 7 (`pwsh`) | любая | `check.ps1`, вспомогательные скрипты (Windows) |
-| Android SDK + workload `android` | для APK | **APK локально не собирается** в этой среде (SDK 10 vs `net8.0-android`); APK берётся из CI |
+| Android SDK + workload `android` | для APK | **APK локально собирается только Debug под `net10.0-android36.0`** (SDK 10 vs `net8.0-android`; подтверждено артефактами T-086); релизная сборка под `net8.0-android` — в CI |
 | Эмулятор Android | AVD `Android_Emulator_35` | живые проверки |
 
 Остальное — пакеты NuGet, версии централизованы в `Directory.Packages.props`.
@@ -81,7 +81,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 
 SGF: старый линейный путь (`SgfStore.Save`/`Load`) проверяет режим `--sgf`; дерево вариантов
 (`SgfStore.SaveTree`/`LoadTree`, `SgfReader.ReadTree`) в проверочный режим не входит — его держат
-тесты `SgfTreeTests`, а живой обмен с чужими программами остаётся на приёмку (фаза E).
+тесты `SgfTreeTests`, а живой обмен с чужими программами (Sabaki) не проверялся — см. `docs/tasks/T-086-report.md`, §8.
 
 ## Как писать код: краткая выжимка Style Bible
 

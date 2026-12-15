@@ -1,6 +1,6 @@
 # T-086, фаза D — план работ
 
-Дата: 2026-12-17. Спека: `docs/superpowers/specs/2026-12-17-t086-d-accessibility-design.md`.
+Дата: 2026-12-15. Спека: `docs/superpowers/specs/2026-12-15-t086-d-accessibility-design.md`.
 
 ## Этап 1. D1 + D2 (эта итерация)
 

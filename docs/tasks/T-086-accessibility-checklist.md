@@ -1,11 +1,11 @@
 # T-086, фаза D5 — чек-лист базового уровня Game Accessibility Guidelines
 
-Дата: 2026-12-17. Ветка `task/T-086-game-quality-and-interop`, HEAD `15225c5` (код `150734e`, документы и стабилизация флаков CI — после).
+Дата: 2026-12-15. Ветка `task/T-086-game-quality-and-interop`, HEAD `4cbb9c3` (фаза D — `150734e`, D5 — `abfb926`; далее документы, стабилизация флаков CI и шаг 1 перепроверки).
 Задача: `docs/tasks/T-086-game-quality-and-interop.md`, D5 (строки 244–249).
-Спека: `docs/superpowers/specs/2026-12-17-t086-d-accessibility-design.md`.
-План: `docs/superpowers/plans/2026-12-17-t086-d-accessibility.md`.
+Спека: `docs/superpowers/specs/2026-12-15-t086-d-accessibility-design.md`.
+План: `docs/superpowers/plans/2026-12-15-t086-d-accessibility.md`.
 
-**Источник списка.** Список базовых (Basic) пунктов получен 2026-12-17 через `webfetch`
+**Источник списка.** Список базовых (Basic) пунктов получен 2026-12-15 через `webfetch`
 со страницы <https://gameaccessibilityguidelines.com/full-list/>. По определению сайта,
 Basic — «Easy to implement, wide reaching and apply to almost all game mechanics».
 Всего на странице 31 запись уровня Basic в шести категориях; часть записей повторяется
@@ -105,7 +105,8 @@ spaced») отмечены тем же статусом, что и исходн�
 
 ## Ручная проверка диктором (Narrator / TalkBack)
 
-**Статус: полностью не выполнено; на Android проверено частично** (`D-159`).
+**Статус: полностью не выполнено; на Android проверено частично** (`D-159`, коммит `150734e`;
+клавиатурная часть доски — `D-157`, коммит `10ab7fb`).
 
 - **Android (фаза E, телефон владельца, Android 12, API 31, 1080×2388, 480 dpi):** Google
   TalkBack на телефоне не установлен. Штатный ScreenReader Huawei включался временно:
