@@ -5682,9 +5682,9 @@ check.ps1 — «всё зелёное».
 
 **Проверки:** код не менялся; документы согласованы, `git diff --check` — чисто.
 
-## D-161. Флаки CI фазы E: пауза во время раздумий и гонка `HeadlessUnitTestSession.StartNew`
+## D-161. Флаки CI фазы E и перепроверки: пауза во время раздумий и две гонки `HeadlessUnitTestSession`
 
-**Дата:** 2026-12-17. **Статус:** сделано (T-086, фаза E); поведение продукта не менялось.
+**Дата:** 2026-12-15. **Статус:** сделано (T-086, фаза E и перепроверка шага 1); поведение продукта не менялось.
 
 **Контекст.** Linux-job CI на коммите 23c909b (только документы; предыдущий прогон на ef1f191
 зелёный) упал на двух тестах, оба — гонки, а не регресс поведения:
@@ -5698,10 +5698,18 @@ check.ps1 — «всё зелёное».
   `StartNew` делает `Task? task = null; task = Task.Run(() => { ... new HeadlessUnitTestSession(..., task!, ...); ... });`
   — лямбда может прочитать `task` до присваивания, тогда `_dispatchTask` остаётся `null`, и
   `Dispose()` падает на `_dispatchTask.Wait()`.
+- Перепроверка шага 1 (замечание тестера-аудита: `check.ps1` упал 1 раз из 2):
+  `GoEngine.App.Headless.Tests.BoardKeyboardHeadlessTests.Стрелки_Двигают_Курсор_И_Не_Выходят_За_Границы`:
+  `HeadlessUnitTestSession.Dispose()` → `_dispatchTask.Wait()` →
+  `AggregateException(InvalidOperationException: «The collection argument is empty and has been
+  marked as complete with regards to additions.»)` из `BlockingCollection.Take`. В той же
+  версии 11.3.23 `Dispose()` делает `Cancel(); CompleteAdding(); _dispatchTask.Wait();`, а цикл
+  диспетчера после проверки `!IsCancellationRequested` может вызвать `Take` уже на закрытой
+  пустой очереди — `InvalidOperationException` не ловится `catch (OperationCanceledException)`.
 
 **Решение.**
 - Правило `backend.md` §8 («упавший тест не переписывается под зелёный») соблюдено: разобраны
-  обе гонки, утверждения тестов не убраны и не ослаблены, поведение приложения не тронуто.
+  все три гонки, утверждения тестов не убраны и не ослаблены, поведение приложения не тронуто.
 - Тесты паузы (`Пауза_Во_Время_Раздумий_Не_Даёт_Сопернику_Сходить` и
   `Продолжение_После_Паузы_Даёт_Сопернику_Ответить`) играют `DifficultyLevel.Kyu10`
   (MCTS по `TimeBudget` 1 с без сети) вместо `Kyu30`: поиск не может завершиться до `await`,
@@ -5709,16 +5717,22 @@ check.ps1 — «всё зелёное».
   `level` (по умолчанию `Kyu30`, как раньше).
 - В `HeadlessSession.Start()` после `StartNew` приватное поле `_dispatchTask` проверяется
   отражением; при `null` сломанная сессия гасится без слепого `Dispose()` (`Cancel()` у
-  `_cancellationTokenSource`, `CompleteAdding()` у `_queue`) и `StartNew` повторяется, не более
-  трёх попыток. Поведение `Dispose()` успешной сессии не менялось: `_session.Dispose()`,
-  `Dispatcher.ResetForUnitTests`, `SkiaPlatform.Initialize`. Ссылка на исходник —
-  https://github.com/AvaloniaUI/Avalonia/blob/11.3.23/src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs.
+  `_cancellationTokenSource`, без `CompleteAdding()`, чтобы закрытая очередь не гонялась с
+  `Take`), и `StartNew` повторяется, не более трёх попыток.
+- В `HeadlessSession.Dispose()` успешной сессии перед `_session.Dispose()` цикл диспетчера
+  останавливается штатно: через отражение отменяется токен (`_cancellationTokenSource`) и
+  дожидается завершения задача диспетчера (`_dispatchTask`) через `WaitAsync` с таймаутом 10 с.
+  Цикл выходит по `OperationCanceledException` до `CompleteAdding()`, поэтому вторая гонка
+  закрыта. Ошибка уже упавшей задачи диспетчера не проглатывается (уходит наружу), таймаут
+  даёт русскую `InvalidOperationException` вместо зависания. Затем — прежние
+  `_session.Dispose()`, `Dispatcher.ResetForUnitTests`, `SkiaPlatform.Initialize`. Ссылка на
+  исходник — https://github.com/AvaloniaUI/Avalonia/blob/11.3.23/src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs.
 - Версия Avalonia не менялась; при обновлении пакета имена приватных полей нужно сверить заново.
 - Плата — длительность тестов паузы: около 2 с и 3 с процесса против ~1 с у пустого теста.
 
 **Проверки:** `dotnet build src/GoEngine.sln` — 0 предупреждений / 0 ошибок;
-`GoEngine.Tests` — найдено 1407 (1396 пройдено, 0 провалено, 11 пропущено, 202 с);
-`GoEngine.App.Tests` — 1199/1199 (40,1 с), ещё два полных прогона — 1199/1199 (39,3 с и 39 с);
-`GoEngine.App.Headless.Tests` — 43/43 (8,3 с), ещё два полных прогона — 43/43 (7,5 с и 7,6 с);
-точечно по фильтру: два теста паузы прошли по 3 повтора, headless-тест зазоров — 5 повторов;
+`GoEngine.Tests` — найдено 1410 (1399 пройдено, 0 провалено, 11 пропущено, 207,6 с);
+`GoEngine.App.Tests` — 1207/1207 (40,4 с), ещё два полных прогона — 1207/1207 (40,0 с и 39,8 с);
+`GoEngine.App.Headless.Tests` — 44/44 (8,3 с), ещё семь полных прогонов — 44/44 (7,8–8,8 с, 0 провалов);
+`check.ps1` — 3 прогона подряд «всё зелёное» (код 0);
 `git diff --check` — чисто.

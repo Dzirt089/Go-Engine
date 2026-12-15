@@ -124,6 +124,10 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             // открывается на сохранённом ходе без чипов и подсветки до первого «Далее»/«Назад»
             // (находка живой проверки D-116).
             RefreshShapes();
+
+            // Цена хода на восстановленной позиции нужна сразу, как после «Далее»: иначе
+            // панель пуста до первого перехода и требование C1 нарушено (аудит перепроверки).
+            StartCostAnalysis();
         }
     }
 
@@ -537,7 +541,11 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         {
             ResetMove();
             SaveProgress();
-            ResetCost();
+
+            // Возврат на ход назад тоже смена позиции: цена нового последнего хода должна
+            // считаться так же, как после «Далее» (C1). На 0-м ходе StartCostAnalysis только
+            // сбрасывает старую цену.
+            StartCostAnalysis();
         }
 
         RefreshShapes();
@@ -550,7 +558,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _session.Restart();
         ResetMove();
         SaveProgress();
-        ResetCost();
+        StartCostAnalysis();
         RefreshShapes();
         NotifyAll();
     }
@@ -583,7 +591,10 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _selectedIndex = index;
         _session = new ReviewSession(_games[index], _evaluator);
         ResetMove();
-        ResetCost();
+
+        // Новая партия открывается с 0-го хода: StartCostAnalysis сбрасывает цену прежней
+        // партии и ничего не запускает, пока ход не сыгран.
+        StartCostAnalysis();
         AppLogMessages.ReviewStarted(_log, _session.Game.Id);
 
         SaveProgress();
@@ -700,24 +711,56 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _lastCapturedColor = StoneColor.Empty;
     }
 
-    /// <summary>Запускает фоновую оценку последнего хода в новой позиции.</summary>
+    /// <summary>Запускает оценку последнего хода в новой позиции.</summary>
     /// <remarks>
-    /// Предыдущий расчёт отменяется: игрок ушёл с позиции, и её цена больше не нужна. Без
-    /// оценщика ничего не запускается — разбор работает как раньше, с честным «недоступно».
+    /// <para>
+    /// Предыдущий расчёт отменяется: игрок ушёл с позиции, и её цена больше не нужна.
+    /// Вызывается после каждого перехода на позицию — «Далее», ход вопроса, «Назад», «Заново»,
+    /// выбор партии и восстановление сохранённого хода, — чтобы на каждом ходу была цена (C1).
+    /// На 0-м ходе оценивать нечего: остаётся только сброс.
+    /// </para>
+    /// <para>
+    /// Без оценщика цену отдаём синхронно: вычислять нечего, а фоновая задача сделала бы
+    /// «оценка недоступна» недетерминированной для теста и экрана (C2). С оценщиком тяжёлый
+    /// вызов сети уходит в фон, как и раньше.
+    /// </para>
     /// </remarks>
     private void StartCostAnalysis()
     {
         ResetCost();
 
-        if (_evaluator is null || _session.MoveNumber == 0)
+        if (_session.MoveNumber == 0)
         {
+            return;
+        }
+
+        var moveNumber = _session.MoveNumber - 1;
+
+        if (_evaluator is null)
+        {
+            // Сессия без оценщика возвращает недоступную цену и запоминает её; на всякий случай
+            // при отказе подставляем ту же недоступную цену, чтобы экран не остался пустым.
+            var result = _session.EvaluateCost(moveNumber);
+            _cost = result.IsSuccess ? result.Value : UnavailableCost(_session, moveNumber);
+
             return;
         }
 
         // Задача не ожидается видом, но и не теряется: AnalyzeAsync сам ловит отказы
         // и кладёт их в Result, поэтому необработанных исключений не остаётся.
-        _ = AnalyzeAsync(_session.MoveNumber - 1, CancellationToken.None);
+        _ = AnalyzeAsync(moveNumber, CancellationToken.None);
     }
+
+    /// <summary>Собирает цену «оценка недоступна» по сыгранному ходу партии.</summary>
+    /// <param name="session">Сессия разбора, в которой сыгран ход.</param>
+    /// <param name="moveNumber">Номер сыгранного хода с нуля.</param>
+    /// <returns>Цена хода без чисел и без лучшего хода.</returns>
+    /// <remarks>
+    /// Нужна при отсутствии оценщика, отказе ONNX и исключении: экран обязан показать честный
+    /// текст «Оценка недоступна», а не скрыть строку из-за <c>null</c> (C2).
+    /// </remarks>
+    private static ReviewCost UnavailableCost(ReviewSession session, int moveNumber) =>
+        new(moveNumber, session.Game.Moves[moveNumber], null, null, null);
 
     /// <summary>Сбрасывает цену хода: позиция сменилась, старая цена к ней не относится.</summary>
     /// <remarks>
@@ -805,7 +848,10 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
                 _isEvaluating = false;
                 _evaluationProgress = result.IsSuccess ? 100 : _evaluationProgress;
-                _cost = result.IsSuccess ? result.Value : null;
+
+                // При отказе сети оставляем недоступную цену, а не null: иначе ShowsCost
+                // становится false и строка «Оценка недоступна» исчезает с экрана (C2).
+                _cost = result.IsSuccess ? result.Value : UnavailableCost(session, moveNumber);
                 NotifyCost();
             });
 
@@ -823,7 +869,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
                 }
 
                 _isEvaluating = false;
-                _cost = null;
+
+                // Исключение оценщика — тоже честное «оценка недоступна», а не пустая строка (C2).
+                _cost = UnavailableCost(session, moveNumber);
                 NotifyCost();
             });
 

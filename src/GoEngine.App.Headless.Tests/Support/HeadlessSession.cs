@@ -32,14 +32,31 @@ namespace GoEngine.App.Headless.Tests;
 /// <c>_dispatchTask</c> в сессии окажется <c>null</c>, и <c>Dispose()</c> упадёт
 /// <c>NullReferenceException</c> на <c>_dispatchTask.Wait()</c>. Версия пакета зафиксирована,
 /// поэтому после <c>StartNew</c> поле проверяется отражением; сломанная сессия гасится без
-/// слепого <c>Dispose()</c> (отмена токена и закрытие очереди), и <c>StartNew</c> повторяется.
+/// слепого <c>Dispose()</c> (отменой токена), и <c>StartNew</c> повторяется.
 /// Исходник: <c>https://github.com/AvaloniaUI/Avalonia/blob/11.3.23/src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs</c>.
+/// </para>
+/// <para>
+/// Вторая гонка той же версии — в <c>Dispose()</c>: он делает <c>Cancel(); CompleteAdding();
+/// _dispatchTask.Wait();</c>, а цикл диспетчера после проверки <c>!IsCancellationRequested</c>
+/// может вызвать <c>Take</c> уже на закрытой пустой очереди и упасть
+/// <c>InvalidOperationException</c> («The collection argument is empty…»), которую
+/// <c>Wait()</c> пробрасывает. Поэтому перед <c>_session.Dispose()</c> токен отменяется, и
+/// задача диспетчера дожидается завершения: цикл выходит штатно по
+/// <c>OperationCanceledException</c>, а <c>CompleteAdding</c> уже не гоняется с <c>Take</c>.
 /// </para>
 /// </remarks>
 internal sealed class HeadlessSession : IDisposable
 {
     /// <summary>Сколько раз пробовать поднять сессию, если гонка <c>StartNew</c> оставила её без диспетчера.</summary>
     private const int MaxStartAttempts = 3;
+
+    /// <summary>Сколько ждать выхода цикла диспетчера после отмены токена.</summary>
+    /// <remarks>
+    /// Обычно цикл выходит за доли миллисекунды: в очереди нет действий, а отмена будит
+    /// <c>Take</c>. Таймаут страхует от зависшего действия в диспетчере: лучше понятная
+    /// ошибка теста, чем вечное ожидание в <c>Dispose</c>.
+    /// </remarks>
+    private static readonly TimeSpan DispatchShutdownTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>Приватное поле <c>_dispatchTask</c> сессии: по его <c>null</c> видно сломанную гонкой сессию.</summary>
     private static readonly FieldInfo DispatchTaskField = typeof(HeadlessUnitTestSession)
@@ -48,10 +65,6 @@ internal sealed class HeadlessSession : IDisposable
     /// <summary>Приватное поле <c>_cancellationTokenSource</c>: им останавливается цикл диспетчера.</summary>
     private static readonly FieldInfo CancellationField = typeof(HeadlessUnitTestSession)
         .GetField("_cancellationTokenSource", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-    /// <summary>Приватное поле <c>_queue</c>: закрытие очереди будит цикл диспетчера на <c>Take</c>.</summary>
-    private static readonly FieldInfo QueueField = typeof(HeadlessUnitTestSession)
-        .GetField("_queue", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     private readonly HeadlessUnitTestSession _session;
 
@@ -73,7 +86,7 @@ internal sealed class HeadlessSession : IDisposable
 
             // Сессия с null вместо _dispatchTask бесполезна: её Dispatch повис бы без цикла
             // диспетчера, а Dispose падает до освобождения ресурсов. Не вызываем Dispose:
-            // отменяем токен и закрываем очередь, чтобы фоновый цикл StartNew завершился сам.
+            // отменяем токен, чтобы фоновый цикл StartNew завершился сам.
             AbortBroken(session);
 
             if (attempt >= MaxStartAttempts)
@@ -87,18 +100,18 @@ internal sealed class HeadlessSession : IDisposable
 
     /// <summary>Гасит сессию, у которой гонка <c>StartNew</c> забрала <c>_dispatchTask</c>.</summary>
     /// <param name="session">Сломанная сессия.</param>
+    /// <remarks>
+    /// Достаточно отменить токен: цикл в <c>StartNew</c> либо увидит отмену на проверке условия,
+    /// либо получит <c>OperationCanceledException</c> из <c>Take</c> и выйдет. <c>CompleteAdding</c>
+    /// здесь не нужен и опасен: он может обогнать <c>Take</c> на пустой очереди и уронить цикл
+    /// <c>InvalidOperationException</c> — та же гонка, что закрывается в <see cref="Dispose"/>.
+    /// </remarks>
     private static void AbortBroken(HeadlessUnitTestSession session)
     {
         if (CancellationField.GetValue(session) is CancellationTokenSource cancellation)
         {
             cancellation.Cancel();
         }
-
-        var queue = QueueField.GetValue(session);
-
-        queue?.GetType()
-            .GetMethod("CompleteAdding", BindingFlags.Instance | BindingFlags.Public)!
-            .Invoke(queue, null);
     }
 
     /// <summary>Выполняет тело проверки в потоке интерфейса headless-платформы.</summary>
@@ -131,8 +144,14 @@ internal sealed class HeadlessSession : IDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Сначала цикл диспетчера останавливается штатно (<see cref="StopDispatcher"/>), и только
+    /// потом вызывается <c>_session.Dispose()</c>: иначе его <c>CompleteAdding()</c> гонится
+    /// с <c>Take</c> на пустой очереди (гонка Avalonia.Headless 11.3.23).
+    /// </remarks>
     public void Dispose()
     {
+        StopDispatcher();
         _session.Dispose();
 
         // Диспетчер остался бы привязан к остановленному потоку сессии — и любая следующая
@@ -144,5 +163,46 @@ internal sealed class HeadlessSession : IDisposable
         // Рендер и шрифты снимаются вместе с платформой: Skia поднимается заново, тем же
         // вызовом, что и в [ModuleInitializer] сборки.
         SkiaPlatform.Initialize();
+    }
+
+    /// <summary>Отменяет токен сессии и дожидается завершения цикла диспетчера.</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>HeadlessUnitTestSession.Dispose()</c> сам отменяет токен, но сразу закрывает очередь
+    /// и ждёт задачу диспетчера. Если цикл уже проверил <c>IsCancellationRequested</c>, а
+    /// <c>Take</c> вызвал после <c>CompleteAdding()</c> на пустой очереди, <c>Take</c> бросает
+    /// <c>InvalidOperationException</c> мимо <c>catch (OperationCanceledException)</c>: задача
+    /// падает, и <c>Wait()</c> в <c>Dispose()</c> пробрасывает <c>AggregateException</c>.
+    /// Поэтому токен отменяется до закрытия очереди, а цикл дожидается выхода штатно.
+    /// </para>
+    /// <para>
+    /// Ошибку уже упавшей задачи диспетчера не глотаем: <c>GetAwaiter().GetResult()</c>
+    /// пробрасывает её наружу. При таймауте бросаем понятную ошибку, не вызывая
+    /// <c>_session.Dispose()</c>, который мог бы повиснуть на <c>_dispatchTask.Wait()</c>.
+    /// </para>
+    /// </remarks>
+    private void StopDispatcher()
+    {
+        if (CancellationField.GetValue(_session) is CancellationTokenSource cancellation)
+        {
+            cancellation.Cancel();
+        }
+
+        if (DispatchTaskField.GetValue(_session) is not Task dispatchTask)
+        {
+            return;
+        }
+
+        try
+        {
+            dispatchTask.WaitAsync(DispatchShutdownTimeout).GetAwaiter().GetResult();
+        }
+        catch (TimeoutException exception)
+        {
+            throw new InvalidOperationException(
+                $"Цикл диспетчера headless-сессии не завершился за {DispatchShutdownTimeout.TotalSeconds:0} с после отмены токена: " +
+                "закрытие сессии ожиданием задачи зависло бы.",
+                exception);
+        }
     }
 }

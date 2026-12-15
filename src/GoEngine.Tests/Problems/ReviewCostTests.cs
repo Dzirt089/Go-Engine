@@ -246,6 +246,99 @@ public sealed class ReviewCostTests
         Assert.Equal("Лучший ход: —; потеря: 1.5 очка", cost.Comment);
     }
 
+    /// <summary>Запасная оценка по вероятности победы пишется процентами, без очков.</summary>
+    [Fact]
+    public void Комментарий_к_ходу_по_вероятности_победы()
+    {
+        var cost = new ReviewCost(
+            0,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White),
+            null,
+            0.125);
+
+        Assert.Equal("Лучший ход: E5; потеря: 12.5% вероятности победы", cost.Comment);
+        Assert.DoesNotContain("очк", cost.Comment ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// На 13×13 без ScoreLead цена считается по вероятности победы: LossPoints пуст, в
+    /// комментарии нет очков (C4).
+    /// </summary>
+    [Fact]
+    public void Цена_по_вероятности_победы_без_очков()
+    {
+        var game = GameOn(BoardSize.Size13, Move.Play(new Point(3, 3), StoneColor.Black));
+        var session = new ReviewSession(game, new WinProbabilityEvaluator());
+
+        var result = session.EvaluateCost(0);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Null(result.Value.LossPoints);
+        Assert.NotNull(result.Value.LossWinProbability);
+        Assert.Equal(0.4, result.Value.LossWinProbability!.Value, 6);
+        Assert.True(result.Value.IsAvailable);
+        Assert.Contains("40.0% вероятности победы", result.Value.Comment ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("очк", result.Value.Comment ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Заранее размеченная партия (C4): потери по ходам и список дорогих ходов совпадают
+    /// с ожидаемыми значениями подставного оценщика.
+    /// </summary>
+    [Fact]
+    public void Заранее_размеченная_партия_даёт_ожидаемые_потери_и_дорогие_ходы()
+    {
+        var game = GameOn(
+            BoardSize.Size13,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White),
+            Move.Play(new Point(5, 5), StoneColor.Black),
+            Move.Play(new Point(6, 6), StoneColor.White));
+        var start = game.StartPosition();
+        var point = new Point(0, 0);
+        var played0 = start.ApplyMove(game.Moves[0]);
+        var played1 = played0.ApplyMove(game.Moves[1]);
+        var played2 = played1.ApplyMove(game.Moves[2]);
+        var played3 = played2.ApplyMove(game.Moves[3]);
+        var leads = new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            [ScriptedEvaluator.Key(start, StoneColor.Black)] = 0.0,
+            [ScriptedEvaluator.Key(start.ApplyMove(Move.Play(point, StoneColor.Black)), StoneColor.White)] = -1.0,
+            [ScriptedEvaluator.Key(played0, StoneColor.White)] = 9.0,
+            [ScriptedEvaluator.Key(played0.ApplyMove(Move.Play(point, StoneColor.White)), StoneColor.Black)] = -3.0,
+            [ScriptedEvaluator.Key(played1, StoneColor.Black)] = 4.0,
+            [ScriptedEvaluator.Key(played1.ApplyMove(Move.Play(point, StoneColor.Black)), StoneColor.White)] = -1.5,
+            [ScriptedEvaluator.Key(played2, StoneColor.White)] = 1.0,
+            [ScriptedEvaluator.Key(played2.ApplyMove(Move.Play(point, StoneColor.White)), StoneColor.Black)] = -2.0,
+            [ScriptedEvaluator.Key(played3, StoneColor.Black)] = 4.0
+        };
+        var session = new ReviewSession(game, new ScriptedEvaluator(leads));
+        double[] expectedLosses = [10.0, 7.0, 2.5, 6.0];
+
+        for (var moveNumber = 0; moveNumber < expectedLosses.Length; moveNumber++)
+        {
+            var result = session.EvaluateCost(moveNumber);
+
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.Equal(moveNumber, result.Value.MoveNumber);
+            Assert.Equal(game.Moves[moveNumber], result.Value.PlayedMove);
+            Assert.Equal(point, result.Value.BestMove!.Value.Point);
+            Assert.Equal(expectedLosses[moveNumber], result.Value.LossPoints);
+            Assert.Null(result.Value.LossWinProbability);
+        }
+
+        var costs = session.Costs;
+
+        Assert.Equal([0, 1, 2, 3], costs.Select(cost => cost.MoveNumber));
+        Assert.Equal(expectedLosses, costs.Select(cost => cost.LossPoints!.Value).ToArray());
+
+        var expensive = session.ExpensiveCosts(5.0);
+
+        Assert.Equal([0, 1, 3], expensive.Select(cost => cost.MoveNumber));
+        Assert.Equal([10.0, 7.0, 6.0], expensive.Select(cost => cost.LossPoints!.Value).ToArray());
+    }
+
     /// <summary>Собирает цену хода с заданным лучшим ходом для проверки комментария.</summary>
     /// <param name="bestMove">Лучший ход политики или <c>null</c>.</param>
     /// <returns>Цена хода с потерей 1.5 очка.</returns>
@@ -292,6 +385,90 @@ public sealed class ReviewCostTests
             policy[0] = 1.0;
 
             return new PositionEvaluation(policy, 0.5, area, 0.0);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Подставной оценщик с заданными ScoreLead для конкретных позиций.</summary>
+    /// <remarks>
+    /// Политика всегда ставит лучшим ход (0,0): он свободен во всех позициях тестовой партии.
+    /// Ключ — вся доска и цвет ходящего: тест ловит любую неожиданную позицию, а не только
+    /// совпадение занятых тестовых точек.
+    /// </remarks>
+    private sealed class ScriptedEvaluator : IPositionEvaluator
+    {
+        private readonly Dictionary<string, double> _leads;
+
+        /// <summary>Создаёт оценщик с таблицей перевесов по позициям.</summary>
+        /// <param name="leads">Перевес в очках по ключу <see cref="Key"/>.</param>
+        public ScriptedEvaluator(Dictionary<string, double> leads) => _leads = leads;
+
+        /// <summary>Собирает ключ позиции для таблицы перевесов.</summary>
+        /// <param name="board">Позиция.</param>
+        /// <param name="toMove">Цвет, который ходит.</param>
+        /// <returns>Строка с цветом и всеми точками доски.</returns>
+        public static string Key(Board board, StoneColor toMove)
+        {
+            var builder = new System.Text.StringBuilder();
+            var size = board.Size.Value;
+
+            _ = builder.Append(toMove == StoneColor.Black ? 'B' : 'W');
+
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var stone = board.At(new Point((byte)x, (byte)y));
+                    _ = builder.Append(stone == StoneColor.Black ? 'b' : stone == StoneColor.White ? 'w' : '.');
+                }
+            }
+
+            return builder.ToString();
+        }
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[0] = 1.0;
+
+            if (!_leads.TryGetValue(Key(board, toMove), out var lead))
+            {
+                throw new InvalidOperationException($"Позиция не размечена в тесте: {Key(board, toMove)}");
+            }
+
+            return new PositionEvaluation(policy, 0.5, area, lead);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Подставной оценщик без ScoreLead: задаёт вероятность победы по позиции.</summary>
+    private sealed class WinProbabilityEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            var win = 0.5;
+
+            if (board.At(new Point(12, 12)) == StoneColor.Black)
+            {
+                win = 0.2;
+            }
+            else if (board.At(new Point(3, 3)) == StoneColor.Black)
+            {
+                win = 0.6;
+            }
+
+            return new PositionEvaluation(policy, win, area, null);
         }
 
         /// <inheritdoc />

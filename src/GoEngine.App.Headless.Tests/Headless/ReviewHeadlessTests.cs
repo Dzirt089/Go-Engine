@@ -128,6 +128,41 @@ public sealed class ReviewHeadlessTests
         });
     }
 
+    /// <summary>Без модели экран показывает видимую строку «Оценка недоступна» после «Далее».</summary>
+    [Fact]
+    public void Экран_Разбора_Без_Модели_Показывает_Недоступность()
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var model = new ReviewViewModel([TestGame()], null, null);
+            var view = new ReviewView(model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var costText = view.FindControl<TextBlock>("CostTextBlock");
+                var next = view.FindControl<Button>("NextButton");
+
+                Assert.NotNull(costText);
+                Assert.NotNull(next);
+                Assert.False(costText!.IsVisible, "строка цены видна до хода");
+
+                HeadlessScreen.Click(window, next!);
+                window.UpdateLayout();
+                HeadlessScreen.Pump();
+
+                Assert.True(costText.IsVisible, "строка цены не видна без модели после «Далее»");
+                Assert.Equal(ReviewViewModel.CostUnavailableText, costText.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Партия 13×13 без заметок: цена хода считается числом (C1).</summary>
     /// <returns>Тестовая партия на два хода.</returns>
     private static ReviewGame TestGame() => new(

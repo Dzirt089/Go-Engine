@@ -206,6 +206,200 @@ public sealed class ReviewViewModelTests
         Assert.False(model.HasCost);
     }
 
+    /// <summary>Без оценщика после «Далее» строка цены видна с честным «Оценка недоступна».</summary>
+    [Fact]
+    public void После_Далее_без_оценщика_показывается_недоступность()
+    {
+        var model = new ReviewViewModel([TestGame()], null, null);
+
+        model.Next();
+
+        Assert.True(model.ShowsCost);
+        Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+        Assert.False(model.HasCost);
+        Assert.Equal(0, model.Cost?.MoveNumber);
+    }
+
+    /// <summary>Исключение оценщика не роняет разбор: строка цены показывает «Оценка недоступна».</summary>
+    [Fact]
+    public async Task Сбой_оценщика_показывает_оценку_недоступной()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new ThrowingEvaluator());
+
+            model.Next();
+
+            await WaitAsync(
+                () => model.Cost is not null && !model.IsEvaluating,
+                "отказ оценщика не завершился");
+
+            Assert.True(model.ShowsCost);
+            Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+            Assert.False(model.HasCost);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>На 13×13 без ScoreLead цена показывается процентами вероятности победы.</summary>
+    [Fact]
+    public async Task После_Далее_цена_по_вероятности_победы_без_очков()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new WinProbabilityEvaluator());
+
+            model.Next();
+
+            await WaitAsync(() => model.Cost is not null, "цена по вероятности победы не посчиталась");
+
+            Assert.True(model.HasCost, model.CostText);
+            Assert.Equal("Цена хода: 40.0% вероятности победы", model.CostText);
+            Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>После «Назад» цена нового последнего хода считается так же, как после «Далее».</summary>
+    [Fact]
+    public async Task После_Назад_цена_нового_хода_считается()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost?.MoveNumber == 0, "цена первого хода не посчиталась");
+
+            model.Next();
+            await WaitAsync(() => model.Cost?.MoveNumber == 1, "цена второго хода не посчиталась");
+
+            model.Back();
+            await WaitAsync(
+                () => model.Cost?.MoveNumber == 0 && !model.IsEvaluating,
+                "цена хода после «Назад» не посчиталась");
+
+            Assert.Equal(1, model.MoveNumber);
+            Assert.True(model.ShowsCost);
+            Assert.True(model.HasCost, model.CostText);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>После «Заново» партия на 0-м ходе: старой цены нет и строка цены скрыта.</summary>
+    [Fact]
+    public async Task После_Заново_цена_сброшена()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            model.Restart();
+
+            Assert.Equal(0, model.MoveNumber);
+            Assert.Null(model.Cost);
+            Assert.False(model.ShowsCost);
+            Assert.False(model.IsEvaluating);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Выбор другой партии сбрасывает цену прежней: новая открывается с 0-го хода.</summary>
+    [Fact]
+    public async Task Выбор_партии_сбрасывает_цену()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame(), TestGame9()], null, new LeadEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            model.SelectGame(1);
+
+            Assert.Equal(1, model.SelectedIndex);
+            Assert.Equal(0, model.MoveNumber);
+            Assert.Null(model.Cost);
+            Assert.False(model.ShowsCost);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Восстановленный сохранённый ход без оценщика сразу показывает «Оценка недоступна».</summary>
+    [Fact]
+    public void Восстановленный_ход_показывает_недоступность_без_оценщика()
+    {
+        var progress = new StudyProgress();
+        progress.SaveGame("test", 1, false);
+
+        var model = new ReviewViewModel([TestGame()], progress, null);
+
+        Assert.Equal(1, model.MoveNumber);
+        Assert.True(model.ShowsCost);
+        Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+        Assert.Equal(0, model.Cost?.MoveNumber);
+        Assert.False(model.HasCost);
+    }
+
+    /// <summary>Восстановленный сохранённый ход с оценщиком сразу запускает расчёт цены.</summary>
+    [Fact]
+    public async Task Восстановленный_ход_считает_цену_с_оценщиком()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var progress = new StudyProgress();
+            progress.SaveGame("test", 1, false);
+            var model = new ReviewViewModel([TestGame()], progress, new LeadEvaluator());
+
+            await WaitAsync(
+                () => model.Cost?.MoveNumber == 0 && !model.IsEvaluating,
+                "цена восстановленного хода не посчиталась");
+
+            Assert.Equal(1, model.MoveNumber);
+            Assert.True(model.HasCost, model.CostText);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
     /// <summary>После «Далее» с оценщиком цена хода показывается числом.</summary>
     [Fact]
     public async Task После_Далее_цена_хода_содержит_число()
@@ -609,6 +803,45 @@ public sealed class ReviewViewModelTests
             policy[area] = 1.0;
 
             return new PositionEvaluation(policy, evaluation.WinProbability, area, evaluation.ScoreLead);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик, бросающий исключение: проверка честной недоступности цены (C2).</summary>
+    private sealed class ThrowingEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves) =>
+            throw new AiException("Сеть не оценила позицию: тестовый сбой.");
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик без ScoreLead: вероятность победы зависит от занятой точки.</summary>
+    private sealed class WinProbabilityEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            var win = 0.5;
+
+            if (board.At(new Point(12, 12)) == StoneColor.Black)
+            {
+                win = 0.2;
+            }
+            else if (board.At(new Point(3, 3)) == StoneColor.Black)
+            {
+                win = 0.6;
+            }
+
+            return new PositionEvaluation(policy, win, area, null);
         }
 
         /// <inheritdoc />
