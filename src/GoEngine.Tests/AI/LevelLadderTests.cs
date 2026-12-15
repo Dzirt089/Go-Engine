@@ -17,7 +17,7 @@ public sealed class LevelLadderTests
     /// <summary>Каталог моделей: файлов в нём нет, наличие модели решает подставная оценка.</summary>
     private const string ModelsDirectory = "models";
 
-    /// <summary>Лестница кю от слабого уровня к сильному.</summary>
+    /// <summary>Лестница кю без обязательной сети: 30–8 кю.</summary>
     private static readonly DifficultyLevel[] KyuLadder =
     [
         DifficultyLevel.Kyu30,
@@ -25,15 +25,15 @@ public sealed class LevelLadderTests
         DifficultyLevel.Kyu20,
         DifficultyLevel.Kyu15,
         DifficultyLevel.Kyu10,
-        DifficultyLevel.Kyu8,
-        DifficultyLevel.Kyu5
+        DifficultyLevel.Kyu8
     ];
 
-    /// <summary>Ступени, которым сеть нужна всегда: 1 кю, 1 дан, 5 дан.</summary>
+    /// <summary>Ступени, которым сеть нужна всегда: 5 кю, 1 кю, 5 дан.</summary>
+    /// <remarks>Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0), T-086.</remarks>
     private static readonly DifficultyLevel[] NeuralLadder =
     [
+        DifficultyLevel.Kyu5,
         DifficultyLevel.Kyu1,
-        DifficultyLevel.Dan1,
         DifficultyLevel.Dan5
     ];
 
@@ -79,7 +79,7 @@ public sealed class LevelLadderTests
     [Fact]
     public void На_Большой_Доске_Итераций_Не_Больше_Чем_На_Малой()
     {
-        foreach (var level in KyuLadder.Concat(NeuralLadder))
+        foreach (var level in KyuLadder.Concat(NeuralLadder).Append(DifficultyLevel.Dan1))
         {
             var budget = level.NeuralBudget!.Value;
 
@@ -95,6 +95,32 @@ public sealed class LevelLadderTests
 
         Assert.Equal(randomness.OrderByDescending(value => value).ToList(), randomness);
         Assert.True(randomness[0] > randomness[^1]);
+    }
+
+    [Fact]
+    public void Нейроступени_Задают_Итерации_А_Не_Время()
+    {
+        Assert.All(NeuralLadder, level =>
+        {
+            Assert.Equal(SelectorKind.Neural, level.Kind);
+            Assert.Null(level.TimeBudget);
+            Assert.NotNull(level.NeuralBudget);
+        });
+    }
+
+    [Fact]
+    public void Dan1_Без_Сети_Играет_Перебором_По_Времени()
+    {
+        // Dan1 — MCTS, а не нейроуровень: без модели он не входит в нейролестницу и не ломает
+        // её монотонность; силу задаёт время на ход (T-086).
+        Assert.Equal(SelectorKind.Mcts, DifficultyLevel.Dan1.Kind);
+        Assert.False(DifficultyLevel.Dan1.NeedsNetwork);
+        Assert.Equal(TimeSpan.FromMilliseconds(3000), DifficultyLevel.Dan1.TimeBudget);
+        Assert.Equal(0, DifficultyLevel.Dan1.PlayoutBudget);
+
+        var selector = DifficultyLevel.Dan1.CreateSelector(new Random(Seed), BoardSize.Size9);
+
+        Assert.IsType<MctsMoveSelector>(selector);
     }
 
     [Fact]

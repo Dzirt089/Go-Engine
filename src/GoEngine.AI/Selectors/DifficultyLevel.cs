@@ -2,13 +2,15 @@ namespace GoEngine.AI;
 
 using GoEngine.Core;
 
-/// <summary>Уровень сложности AI: от 30 кю до 5 кю и уровни Дан с нейросетью.</summary>
+/// <summary>Уровень сложности AI: от 30 кю до 1 кю и ступени Дан; сильнейшие ступени играют с сетью.</summary>
 /// <remarks>
 /// Уровень задаёт вид селектора и его настройки: долю случайности, бюджет playout'ов без сети
 /// и бюджет итераций с сетью. <c>Id</c> уровня равен его рангу в кю, поэтому
 /// <c>Enumeration.FromId&lt;DifficultyLevel&gt;(15)</c> даёт 15 кю. Чем больше кю, тем слабее игра.
 /// Все уровни кю играют поиском (MCTS): эвристики и случайные ходы уступали поиску настолько,
 /// что слабые ступени выглядели «тупыми» рядом с соседними (жалоба пользователя после живой игры).
+/// Ступени 1 и 5 кю требуют модель всегда; остальные кю играют сетью, когда она есть для размера
+/// доски, и перебором, когда её нет. 1 дан без модели думает три секунды, 5 дан играет только сетью.
 /// </remarks>
 public sealed class DifficultyLevel : Enumeration
 {
@@ -43,8 +45,10 @@ public sealed class DifficultyLevel : Enumeration
 
     /// <summary>Нужна ли уровню оценка нейросети.</summary>
     /// <remarks>
-    /// Уровни Дан играют только с сетью и только на досках 19×19 и 13×13: на 9×9 её оценка
-    /// неправдоподобна, поэтому запрос такого уровня для 9×9 — отказ (<c>DECISIONS.md</c>, D-038).
+    /// Сеть обязательна для 1 и 5 кю и 5 дана: без модели такой уровень не создать. Для 13×13
+    /// и 19×19 годится основная модель, для 9×9 — специализированная; нет модели под размер —
+    /// отказ (<c>DECISIONS.md</c>, D-038, D-039). Остальные кю и 1 дан играют сетью, только
+    /// когда модель для размера нашлась.
     /// </remarks>
     public bool NeedsNetwork => Kind == SelectorKind.Neural;
 
@@ -109,26 +113,37 @@ public sealed class DifficultyLevel : Enumeration
         8, nameof(Kyu8), 8, SelectorKind.Mcts, 0, TimeSpan.FromMilliseconds(2000), MctsConfig.DefaultUcb1C, 3,
         PlayoutConfig.Default, new NeuralBudget(14, 11, 8));
 
-    /// <summary>5 кю: сильнейший уровень кю — три секунды на ход без сети, без случайности.</summary>
-    public static DifficultyLevel Kyu5 { get; } = new(
-        5, nameof(Kyu5), 5, SelectorKind.Mcts, 0, TimeSpan.FromMilliseconds(3000), MctsConfig.DefaultUcb1C, 0,
-        PlayoutConfig.Default, new NeuralBudget(20, 16, 12));
-
-    /// <summary>Ступени с сетью: уровень играет только с моделью под размер доски.</summary>
+    /// <summary>5 кю: младшая ступень с сетью — бюджет 26/20 итераций и 20 % случайности.</summary>
     /// <remarks>
-    /// Ранги номинальные: силу этих уровней внешним соперником не мерили, поэтому в интерфейсе
-    /// рядом с рангом стоит движок — понятным словом, без числа итераций (жалоба 2026-09-30).
-    /// Ступени различаются числом итераций поиска: сеть одна, а число просмотренных вариантов
-    /// растёт с бюджетом. Играют только там, где есть модель под размер доски (D-038, D-039).
+    /// Ранг 5 кю слабее 1 кю, поэтому и конфигурация слабее: меньше итераций поиска и больше
+    /// намеренных ошибок. Сеть обязательна (D-038). Прежняя конфигурация 34/27/20 принадлежит
+    /// 1 кю — ранги и измеренная сила должны совпадать (T-086).
     /// </remarks>
-    public static DifficultyLevel Kyu1 { get; } = new(
-        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 0, PlayoutConfig.Default,
+    public static DifficultyLevel Kyu5 { get; } = new(
+        5, nameof(Kyu5), 5, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 20, PlayoutConfig.Default,
         new NeuralBudget(26, 21, 15));
 
-    /// <summary>1 дан: средняя ступень лестницы с нейросетью.</summary>
-    public static DifficultyLevel Dan1 { get; } = new(
-        -1, nameof(Dan1), -1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 0, PlayoutConfig.Default,
+    /// <summary>1 кю: старшая ступень с сетью — бюджет прежнего 1 дана (34/27/20).</summary>
+    /// <remarks>
+    /// Ступени с обязательной сетью — 1 кю, 5 кю и 5 дан — играют только с моделью под размер
+    /// доски. Ранги номинальные: силу этих уровней внешним соперником не мерили, поэтому
+    /// в интерфейсе рядом с рангом стоит движок — понятным словом, без числа итераций
+    /// (жалоба 2026-09-30). Ступени различаются числом итераций поиска и долей случайных ходов:
+    /// сеть одна, а число просмотренных вариантов растёт с бюджетом, слабые ступени чаще
+    /// ошибаются намеренно. Играют только там, где есть модель под размер доски (D-038, D-039).
+    /// </remarks>
+    public static DifficultyLevel Kyu1 { get; } = new(
+        1, nameof(Kyu1), 1, SelectorKind.Neural, 0, null, MctsConfig.DefaultUcb1C, 10, PlayoutConfig.Default,
         new NeuralBudget(34, 27, 20));
+
+    /// <summary>1 дан: три секунды без сети.</summary>
+    /// <remarks>
+    /// Сеть не обязательна: с моделью уровень играет по бюджету итераций, без неё — перебор
+    /// три секунды на ход. Конфигурация прежнего 5 кю; ранг и имя не менялись (T-086).
+    /// </remarks>
+    public static DifficultyLevel Dan1 { get; } = new(
+        -1, nameof(Dan1), -1, SelectorKind.Mcts, 0, TimeSpan.FromMilliseconds(3000), MctsConfig.DefaultUcb1C, 0,
+        PlayoutConfig.Default, new NeuralBudget(20, 16, 12));
 
     /// <summary>5 дан: сильнейшая ступень — самый большой бюджет итераций с сетью.</summary>
     public static DifficultyLevel Dan5 { get; } = new(

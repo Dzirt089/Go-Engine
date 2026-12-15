@@ -30,6 +30,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Логгер партии: по нему после сбоя видно, что происходило перед ним.</summary>
     private readonly ILogger _log = AppLog.For<MainViewModel>();
+    /// <summary>Первый символ координатной буквы SGF.</summary>
+    private const char FirstCoordinateLetter = 'a';
+
     /// <summary>Пометка предварительного счёта: партия идёт, позиция недоиграна.</summary>
     private const string ProvisionalInGame =
         "Счёт пока примерный: партия идёт, числа изменятся.";
@@ -49,6 +52,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private GameState _game;
     private AppSettings _settings;
+
+    /// <summary>Свойства корня загруженного дерева SGF или <c>null</c>, если партия начата заново.</summary>
+    /// <remarks>
+    /// Нужны сохранению: <see cref="SgfGame"/> не хранит фору, очередь и служебные свойства,
+    /// поэтому загруженная из дерева партия пишется обратно деревом (регрессия ревью T-086).
+    /// Ходы корня <c>B</c>/<c>W</c> не запоминаются: они уже есть в <see cref="GameState.Moves"/>.
+    /// </remarks>
+    private IReadOnlyList<SgfProperty>? _loadedRootProperties;
 
     /// <summary>Разметка территории показана: по умолчанию нет — доска чистая.</summary>
     /// <remarks>
@@ -97,7 +108,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Создаёт модель представления по настройкам.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="random">Источник случайности для AI; в тестах — с фиксированным seed.</param>
-    /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; <c>null</c> — игра без сети.</param>
+    /// <param name="evaluator">Оценка позиции нейросетью; <c>null</c> — игра без сети.</param>
     /// <param name="modelSizes">Стороны доски, для которых есть модель; <c>null</c> — моделей нет.</param>
     /// <param name="time">Источник времени для часов партии; <c>null</c> — часы приложения.</param>
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
@@ -730,7 +741,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Подсказка, почему уровней Дан нет, или <c>null</c>, если они доступны.</summary>
+    /// <summary>Подсказка, почему ступени с обязательной сетью недоступны, или <c>null</c>, если они доступны.</summary>
     public string? LevelHint
     {
         get
@@ -743,8 +754,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             return _evaluator is null
-                ? "Модель нейросети не найдена: играют уровни кю"
-                : $"Для доски {BoardSizes.Label(size)} нет модели: играют уровни кю";
+                ? "Модель нейросети не найдена: доступны уровни кю 30–8 и 1 дан"
+                : $"Для доски {BoardSizes.Label(size)} нет модели: доступны уровни кю 30–8 и 1 дан";
         }
     }
 
@@ -1326,7 +1337,87 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Возвращает партию для сохранения в SGF.</summary>
     /// <returns>Данные партии: размер доски, коми и ходы.</returns>
+    /// <remarks>
+    /// Линейная модель не хранит фору и служебные свойства. Для партии, загруженной из дерева,
+    /// сохранение идёт через <see cref="ToSgfTree"/>: иначе <c>AB</c>/<c>AW</c>/<c>HA</c>/<c>PL</c>
+    /// потерялись бы молча (регрессия ревью T-086).
+    /// </remarks>
     public SgfGame ToSgfGame() => new(_game.Board.Size, _game.Komi, _game.Moves, null);
+
+    /// <summary>Партия загружена из SGF-дерева и сохраняется обратно деревом.</summary>
+    public bool HasLoadedSgfTree => _loadedRootProperties is not null;
+
+    /// <summary>Собирает дерево SGF из текущей партии: свойства корня и ходы главной линии.</summary>
+    /// <returns>Дерево или причина отказа, если партия не загружалась из SGF.</returns>
+    /// <remarks>
+    /// Свойства корня сохраняются в исходном порядке, включая неизвестные: <c>SZ</c>, <c>KM</c>,
+    /// <c>C</c>, <c>RE</c>, <c>HA</c>, <c>PL</c>, <c>AB</c>, <c>AW</c>, <c>AE</c>, <c>TB</c>,
+    /// <c>TW</c> и всё, чего модель не знает. Ходы главной линии дописываются узлами; сдача ходом
+    /// не пишется, потому что в SGF её место — <c>RE</c>. Варианты не восстанавливаются: партия
+    /// играется по главной линии.
+    /// </remarks>
+    public Result<SgfTree> ToSgfTree()
+    {
+        if (_loadedRootProperties is null)
+        {
+            return Result<SgfTree>.Fail("Партия не загружена из SGF-дерева: сохраняйте её как линейную партию.");
+        }
+
+        var root = new SgfNode();
+
+        foreach (var property in _loadedRootProperties)
+        {
+            root.AddProperty(new SgfProperty(property.Name, property.Values));
+        }
+
+        var node = root;
+
+        foreach (var move in _game.Moves)
+        {
+            if (move.Type == MoveType.Resign)
+            {
+                // Сдача — не ход SGF: её место в RE, а B[]/W[] означали бы пас.
+                continue;
+            }
+
+            var child = node.AddChild();
+            child.AddProperty(
+                move.Color == StoneColor.Black ? SgfPropertyNames.BlackMove : SgfPropertyNames.WhiteMove,
+                MoveValue(move));
+            node = child;
+        }
+
+        return Result<SgfTree>.Ok(new SgfTree(root));
+    }
+
+    /// <summary>Запоминает свойства корня дерева без ходов: они переживут сохранение.</summary>
+    /// <param name="root">Корень загруженного дерева.</param>
+    /// <returns>Свойства в порядке узла, кроме <c>B</c>/<c>W</c>.</returns>
+    private static IReadOnlyList<SgfProperty> CopyRootProperties(SgfNode root)
+    {
+        List<SgfProperty> properties = [];
+
+        foreach (var property in root.Properties)
+        {
+            if (string.Equals(property.Name, SgfPropertyNames.BlackMove, StringComparison.Ordinal)
+                || string.Equals(property.Name, SgfPropertyNames.WhiteMove, StringComparison.Ordinal))
+            {
+                // Ход корня уже есть в GameState.Moves: второй раз его писать нельзя.
+                continue;
+            }
+
+            properties.Add(new SgfProperty(property.Name, property.Values));
+        }
+
+        return properties.AsReadOnly();
+    }
+
+    /// <summary>Записывает ход в координатах SGF; пас — пустым значением.</summary>
+    /// <param name="move">Ход партии.</param>
+    /// <returns>Значение свойства <c>B</c>/<c>W</c>.</returns>
+    private static string MoveValue(Move move) => move.Type == MoveType.Play
+        ? $"{(char)(FirstCoordinateLetter + move.Point.X)}{(char)(FirstCoordinateLetter + move.Point.Y)}"
+        : string.Empty;
 
     /// <summary>Загружает партию из SGF и продолжает её по текущим настройкам.</summary>
     /// <param name="game">Прочитанная партия.</param>
@@ -1338,17 +1429,32 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return Result.Fail("Нельзя загрузить файл во время сетевой партии: выйдите из сети.");
         }
 
-        var prepared = PrepareLoaded(game);
+        var restored = game.ToGameState();
 
-        if (!prepared.IsSuccess)
+        return restored.IsSuccess ? FinishLoading(restored.Value!, null) : Result.Fail(restored.Error!);
+    }
+
+    /// <summary>Загружает партию из дерева SGF: с форой, вариантами и служебными свойствами.</summary>
+    /// <param name="tree">Прочитанное дерево.</param>
+    /// <returns>Успех или причина отказа, если расстановка или ходы не проходят по правилам.</returns>
+    /// <remarks>
+    /// Дерево — единственный путь для партии с <c>AB</c>/<c>AW</c>/<c>HA</c>/<c>PL</c>:
+    /// <see cref="SgfGame"/> такие данные не хранит. Ошибка применения возвращается игроку,
+    /// а не теряется.
+    /// </remarks>
+    public Result LoadGame(SgfTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        if (IsNetworkGame)
         {
-            return prepared;
+            return Result.Fail("Нельзя загрузить файл во время сетевой партии: выйдите из сети.");
         }
 
-        // После загрузки партия может стоять на ходе AI — он обязан ответить.
-        ShowAiMoveIfNeeded();
+        var restored = tree.ToGameState();
+        var rootProperties = CopyRootProperties(tree.Root);
 
-        return Result.Ok();
+        return restored.IsSuccess ? FinishLoading(restored.Value!, rootProperties) : Result.Fail(restored.Error!);
     }
 
     /// <summary>Загружает партию и считает ответ соперника в фоне.</summary>
@@ -1361,7 +1467,65 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return Result.Fail("Нельзя загрузить файл во время сетевой партии: выйдите из сети.");
         }
 
-        var prepared = PrepareLoaded(game);
+        var restored = game.ToGameState();
+
+        if (!restored.IsSuccess)
+        {
+            return Result.Fail(restored.Error!);
+        }
+
+        return await FinishLoadingAsync(restored.Value!, null).ConfigureAwait(true);
+    }
+
+    /// <summary>Загружает дерево SGF и считает ответ соперника в фоне.</summary>
+    /// <param name="tree">Прочитанное дерево.</param>
+    /// <returns>Успех или причина отказа, если расстановка или ходы не проходят по правилам.</returns>
+    public async Task<Result> LoadGameAsync(SgfTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        if (IsNetworkGame)
+        {
+            return Result.Fail("Нельзя загрузить файл во время сетевой партии: выйдите из сети.");
+        }
+
+        var restored = tree.ToGameState();
+        var rootProperties = CopyRootProperties(tree.Root);
+
+        if (!restored.IsSuccess)
+        {
+            return Result.Fail(restored.Error!);
+        }
+
+        return await FinishLoadingAsync(restored.Value!, rootProperties).ConfigureAwait(true);
+    }
+
+    /// <summary>Показывает позицию загрузки и, если нужно, отвечает ходом соперника.</summary>
+    /// <param name="state">Восстановленная партия.</param>
+    /// <param name="rootProperties">Свойства корня дерева SGF или <c>null</c> для линейной партии.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    private Result FinishLoading(GameState state, IReadOnlyList<SgfProperty>? rootProperties)
+    {
+        var prepared = PrepareLoaded(state, rootProperties);
+
+        if (!prepared.IsSuccess)
+        {
+            return prepared;
+        }
+
+        // После загрузки партия может стоять на ходе AI — он обязан ответить.
+        ShowAiMoveIfNeeded();
+
+        return Result.Ok();
+    }
+
+    /// <summary>Показывает позицию загрузки и считает ответ соперника в фоне.</summary>
+    /// <param name="state">Восстановленная партия.</param>
+    /// <param name="rootProperties">Свойства корня дерева SGF или <c>null</c> для линейной партии.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    private async Task<Result> FinishLoadingAsync(GameState state, IReadOnlyList<SgfProperty>? rootProperties)
+    {
+        var prepared = PrepareLoaded(state, rootProperties);
 
         if (!prepared.IsSuccess)
         {
@@ -1375,24 +1539,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Готовит загруженную партию — общая часть синхронного и фонового путей.</summary>
-    /// <param name="game">Прочитанная партия.</param>
-    /// <returns>Успех или причина отказа, если ходы не проходят по правилам.</returns>
-    private Result PrepareLoaded(SgfGame game)
+    /// <param name="state">Восстановленная партия с расстановкой и очередью хода.</param>
+    /// <param name="rootProperties">Свойства корня дерева SGF или <c>null</c> для линейной партии.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    /// <remarks>
+    /// Размер доски и коми берутся у самой партии: для форовой записи они уже применены
+    /// в <see cref="SgfTree.ToGameState"/>, и повторный разбор SGF здесь не нужен.
+    /// Свойства корня запоминаются для сохранения: <see cref="SgfGame"/> их не хранит.
+    /// </remarks>
+    private Result PrepareLoaded(GameState state, IReadOnlyList<SgfProperty>? rootProperties)
     {
-        var restored = game.ToGameState();
-
-        if (!restored.IsSuccess)
-        {
-            return Result.Fail(restored.Error!);
-        }
-
         CancelThinking();
-        _game = restored.Value!;
+        _game = state;
+        _loadedRootProperties = rootProperties;
         _settings = AppSettings.From(
-            game.Size,
+            state.Board.Size,
             _settings.ToDifficultyLevel(),
             _settings.ToPlayerColor(),
-            game.Komi,
+            state.Komi,
             _settings.ToScoringRule(),
             _settings.SoundEnabled);
 
@@ -1529,6 +1693,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _showTerritory = false;
 
         _game = CreateGame(settings);
+
+        // Новая партия не связана с загруженным файлом: сохранять её прежним деревом нельзя.
+        _loadedRootProperties = null;
+
         _scoring.Sync(_game.Board, _game.Status);
         LogNewGame();
     }
@@ -1797,9 +1965,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Уровень партии с оглядкой на доступность сети.</summary>
     /// <returns>Уровень, которым играет соперник.</returns>
     /// <remarks>
-    /// Уровни Дан играют только с сетью и только на больших досках (D-038). Если модель
-    /// не загружена, уровень заменяется на 10 кю: партия не должна срываться из-за настроек,
-    /// которые интерфейс и так не предлагает.
+    /// Ступени с обязательной сетью (1 и 5 кю, 5 дан) играют только с моделью (D-038).
+    /// Если модель не загружена, уровень заменяется на 10 кю: партия не должна срываться
+    /// из-за настроек, которые интерфейс и так не предлагает. 1 дан сети не требует: без неё
+    /// он играет перебором по времени и остаётся выбранным.
     /// </remarks>
     private DifficultyLevel EffectiveLevel()
     {

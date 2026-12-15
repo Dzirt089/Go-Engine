@@ -6,7 +6,16 @@ using GoEngine.Core;
 /// <param name="Policy">Вероятности ходов: точки доски по порядку, затем пас.</param>
 /// <param name="WinProbability">Вероятность победы ходящего от 0 до 1.</param>
 /// <param name="BoardArea">Число точек доски: индекс паса равен этому числу.</param>
-public readonly record struct PositionEvaluation(IReadOnlyList<double> Policy, double WinProbability, int BoardArea)
+/// <param name="ScoreLead">
+/// Перевес ходящего в очках с учётом коми: положительное значение — ходящий впереди.
+/// <c>null</c> — сеть счёт не считает: у модели нет головы <c>ownership</c> (9×9), и подставлять
+/// ноль вместо неизвестного перевеса нельзя — разбор назвал бы цену ошибки, которой нет.
+/// </param>
+public readonly record struct PositionEvaluation(
+    IReadOnlyList<double> Policy,
+    double WinProbability,
+    int BoardArea,
+    double? ScoreLead = null)
 {
     /// <summary>Индекс паса в векторе вероятностей.</summary>
     public int PassIndex => BoardArea;
@@ -31,7 +40,9 @@ public interface IPositionEvaluator
     /// <param name="toMove">Цвет, который ходит.</param>
     /// <param name="komi">Коми партии.</param>
     /// <param name="moves">Ходы партии — для плоскостей истории.</param>
-    /// <returns>Вероятности ходов и шансы ходящего.</returns>
+    /// <returns>
+    /// Вероятности ходов и шансы ходящего; перевес в очках <c>null</c>, если сеть его не считает.
+    /// </returns>
     public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves);
 
     /// <summary>Загружает модель, подходящую для указанного размера доски.</summary>

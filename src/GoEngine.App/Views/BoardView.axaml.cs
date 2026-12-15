@@ -100,6 +100,9 @@ public sealed partial class BoardView : UserControl
     /// <summary>Пояснение к паузе: почему щелчок по доске не играет ход.</summary>
     private const string PausedDetail = "Ходы не принимаются";
 
+    /// <summary>Подсказка диктору о клавиатуре доски: ставится один раз при создании вида.</summary>
+    internal const string BoardHelpText = "Стрелки двигают курсор, Enter или пробел ставят камень.";
+
     /// <summary>Слова о паузе рядом со временем: время стоит, и это должно быть видно.</summary>
     /// <remarks>
     /// Состояние «партия не начата» в строке времени больше не пишется: подпись переносилась
@@ -393,6 +396,8 @@ public sealed partial class BoardView : UserControl
         {
             _boardControl.MoveRequested += OnMoveRequested;
             _boardControl.SizeChanged += OnBoardSizeChanged;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+            AutomationProperties.SetHelpText(_boardControl, BoardHelpText);
         }
 
         if (_settingsView is not null)
@@ -847,11 +852,36 @@ public sealed partial class BoardView : UserControl
         try
         {
             await using var stream = await file.OpenWriteAsync();
-            var saved = SgfStore.Save(ViewModel.ToSgfGame(), stream);
+
+            Result saved;
+            int moveCount;
+
+            if (ViewModel.HasLoadedSgfTree)
+            {
+                // Загруженная из SGF партия сохраняется деревом: линейная SgfGame потеряла бы
+                // фору, очередь и служебные свойства (регрессия ревью T-086).
+                var tree = ViewModel.ToSgfTree();
+
+                if (!tree.IsSuccess)
+                {
+                    AppLogMessages.SgfFailed(_log, "Сохранение партии", tree.Error ?? "причина неизвестна");
+                    ShowHint(tree.Error ?? "Не удалось собрать дерево партии.");
+                    return;
+                }
+
+                saved = SgfStore.SaveTree(tree.Value!, stream);
+                moveCount = MainLineMoveCount(tree.Value!);
+            }
+            else
+            {
+                var game = ViewModel.ToSgfGame();
+                saved = SgfStore.Save(game, stream);
+                moveCount = game.Moves.Count;
+            }
 
             if (saved.IsSuccess)
             {
-                AppLogMessages.SgfSaved(_log, file.Name, ViewModel.ToSgfGame().Moves.Count);
+                AppLogMessages.SgfSaved(_log, file.Name, moveCount);
             }
             else
             {
@@ -883,7 +913,7 @@ public sealed partial class BoardView : UserControl
         try
         {
             await using var stream = await file.OpenReadAsync();
-            var loaded = SgfStore.Load(stream);
+            var loaded = SgfStore.LoadTree(stream);
 
             if (!loaded.IsSuccess)
             {
@@ -892,8 +922,18 @@ public sealed partial class BoardView : UserControl
                 return;
             }
 
-            _ = ViewModel.LoadGameAsync(loaded.Value);
-            AppLogMessages.SgfLoaded(_log, file.Name, loaded.Value.Moves.Count);
+            // Ошибку применения (расстановка, очередь хода, правила) показываем игроку:
+            // раньше Result терялся, и партия молча не загружалась.
+            var applied = await ViewModel.LoadGameAsync(loaded.Value!).ConfigureAwait(true);
+
+            if (!applied.IsSuccess)
+            {
+                AppLogMessages.SgfFailed(_log, "Загрузка партии", applied.Error ?? "причина неизвестна");
+                ShowHint(applied.Error ?? "Не удалось применить партию из файла.");
+                return;
+            }
+
+            AppLogMessages.SgfLoaded(_log, file.Name, MainLineMoveCount(loaded.Value!));
             ShowHint($"Партия загружена: {file.Name}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
@@ -901,6 +941,22 @@ public sealed partial class BoardView : UserControl
             AppLogMessages.SgfFailed(_log, "Загрузка партии", exception.Message);
             ShowHint($"Не удалось прочитать партию: {exception.Message}");
         }
+    }
+
+    /// <summary>Считает ходы главной линии дерева для журнала загрузки.</summary>
+    /// <param name="tree">Прочитанное дерево.</param>
+    /// <returns>Число свойств <c>B</c>/<c>W</c> в узлах главной линии.</returns>
+    private static int MainLineMoveCount(SgfTree tree)
+    {
+        var count = 0;
+
+        foreach (var node in tree.MainLine)
+        {
+            count += node.GetValues(SgfPropertyNames.BlackMove).Count;
+            count += node.GetValues(SgfPropertyNames.WhiteMove).Count;
+        }
+
+        return count;
     }
 
     /// <summary>Выбирает файл для сохранения партии.</summary>
@@ -1534,16 +1590,10 @@ public sealed partial class BoardView : UserControl
             _mobileTurnWhite.IsVisible = stone && !finished && !IsBlackTurn();
         }
 
-        // Экранный диктор камней не видит: имя доски — единственное, что он о ней скажет.
-        // Меняется оно там же, где строка состояния: оба отвечают на вопрос «что сейчас
-        // на доске». Своего свойства у доски нет — новое StyledProperty попало бы в список
-        // свойств отрисовки (BoardControlRenderRegistrationTests).
-        if (_boardControl is not null)
-        {
-            AutomationProperties.SetName(
-                _boardControl,
-                GameStatusLines.BoardName(ViewModel.Board.Size.Value, verdict, paused, ViewModel.ToMove));
-        }
+        // Экранный диктор камней не видит: имя и состояние доски — единственное, что он о ней
+        // скажет. Меняются они там же, где строка состояния: оба отвечают на вопрос «что сейчас
+        // на доске». Курсор клавиатуры приходит в состояние через OnBoardPropertyChanged.
+        RefreshBoardAutomation();
 
         SetText(_desktopStatus, status);
 
@@ -1913,6 +1963,60 @@ public sealed partial class BoardView : UserControl
         if (IsPanelProperty(e.PropertyName, PanelProperties))
         {
             RefreshSummary();
+        }
+    }
+
+    /// <summary>Обновляет состояние доски, когда меняется её курсор клавиатуры.</summary>
+    /// <param name="sender">Элемент доски.</param>
+    /// <param name="e">Изменившееся свойство элемента.</param>
+    /// <remarks>
+    /// Курсор двигается стрелками в самом элементе, без участия модели; диктору координату
+    /// и состояние точки называет вид через <c>AutomationProperties.ItemStatus</c>.
+    /// </remarks>
+    private void OnBoardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoardControl.CursorPointProperty)
+        {
+            RefreshBoardAutomation();
+        }
+    }
+
+    /// <summary>Обновляет имя и состояние доски для экранного диктора.</summary>
+    /// <remarks>
+    /// Камни диктор не читает, поэтому имя называет размер и очередь хода, а состояние —
+    /// координату курсора клавиатуры и то, что стоит в этой точке: пусто, чёрный или белый камень.
+    /// Тексты на русском и обновляются при каждом сдвиге курсора, ходе и смене состояния партии.
+    /// </remarks>
+    private void RefreshBoardAutomation()
+    {
+        if (_boardControl is null)
+        {
+            return;
+        }
+
+        var board = ViewModel.Board;
+
+        AutomationProperties.SetName(
+            _boardControl,
+            GameStatusLines.BoardName(board.Size.Value, ViewModel.HasOutcome, ViewModel.IsGamePaused, ViewModel.ToMove));
+
+        // Курсор сбрасывается и при смене размера доски; проверка границ здесь — защита
+        // от рассинхрона на секунду, пока привязка не донесла новую позицию до элемента.
+        if (_boardControl.CursorPoint is { } point && point.X < board.Size.Value && point.Y < board.Size.Value)
+        {
+            var label = BoardCoordinates.Label(point, board.Size);
+            var stone = board.At(point);
+            var state = stone == StoneColor.Black
+                ? "чёрный камень"
+                : stone == StoneColor.White
+                    ? "белый камень"
+                    : "пустая точка";
+
+            AutomationProperties.SetItemStatus(_boardControl, $"Курсор: {label}, {state}");
+        }
+        else
+        {
+            AutomationProperties.SetItemStatus(_boardControl, "Курсор не выбран");
         }
     }
 

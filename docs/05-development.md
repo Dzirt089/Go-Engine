@@ -6,7 +6,7 @@
 |---|---|---|
 | .NET SDK | 8.0.x (см. `global.json`) | сборка и тесты |
 | PowerShell 7 (`pwsh`) | любая | `check.ps1`, вспомогательные скрипты (Windows) |
-| Android SDK + workload `android` | для APK | **APK локально не собирается** в этой среде (SDK 10 vs `net8.0-android`); APK берётся из CI |
+| Android SDK + workload `android` | для APK | **APK локально собирается только Debug под `net10.0-android36.0`** (SDK 10 vs `net8.0-android`; подтверждено артефактами T-086); релизная сборка под `net8.0-android` — в CI |
 | Эмулятор Android | AVD `Android_Emulator_35` | живые проверки |
 
 Остальное — пакеты NuGet, версии централизованы в `Directory.Packages.props`.
@@ -41,7 +41,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 ## Что делает `check.ps1`
 
 1. Собирает решение без предупреждений (warnings-as-errors).
-2. Гоняет **оба** набора тестов (домен ~1281 + 2 пропущенных, приложение ~1094).
+2. Гоняет **оба** набора тестов: домен (`GoEngine.Tests`) и приложение (`GoEngine.App.Tests`).
 3. Прогоняет проверочные режимы приложения без окна: список — в `check.ps1`, описание — ниже.
 4. Опционально `--stress` — много партий подряд.
 
@@ -49,7 +49,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 
 ## Проверочные режимы без окна
 
-Реализация — `src/GoEngine.App.Desktop/Diagnostics` (`ModeArguments`, `CheckModes`).
+Реализация — `src/GoEngine.App.Desktop/Diagnostics` (`ModeArguments`, `ModeRunner`, `CheckModes`).
 Запуск: `dotnet run --project src/GoEngine.App.Desktop --no-build -- --mode`.
 
 | Режим | Что проверяет |
@@ -58,7 +58,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 | `--check` | попадание щелчка в точку доски |
 | `--state` | данные панели статуса |
 | `--settings` | запись/чтение настроек |
-| `--sgf` | запись/чтение партии в SGF |
+| `--sgf` | запись/чтение партии по линейному пути SGF (`SgfStore.Save`/`Load`) |
 | `--animation` | анимация камней |
 | `--e2e` | полный сценарий партии |
 | `--stress` | нагрузка: много партий подряд |
@@ -68,9 +68,20 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 | `--territory` | подсчёт: территория, пленные, мёртвые |
 | `--clock` | часы партии: старт, пауза, возобновление, отмена |
 | `--update` | обновление на подставном ответе сервера |
+| `--calibrate` | ручная калибровка силы уровней: матрица «уровень против уровня» (в `check` не входит: часы) |
 | `--crash-test` | проверка лога падений (в `check` не входит: падает намеренно) |
 
-Новый режим: константа в `ModeArguments`, ветка в `CheckModes`, запуск в `check.ps1` и в `ci.yml`.
+Новый проверочный режим: константа в `ModeArguments`, ветка в `ModeRunner`, запуск в `check.ps1` и в `ci.yml`.
+Ручные режимы (`--calibrate`, `--crash-test`) в `check` не входят.
+
+Калибровка: `dotnet run --project src/GoEngine.App.Desktop --no-build -- --calibrate --size 9 --games 10 --pairs all --seed 20261213 --out artifacts/calibration-9x9.csv`.
+Аргументы `--size 9|13|19`, `--games N`, `--pairs all|adjacent`, `--seed N`, `--out <путь>`;
+необязательный `--levels Kyu30,Kyu25` сужает лестницу (короткий смоук, точечный замер).
+Неизвестный аргумент — ошибка и код 1. Таблица печатается в консоль, CSV пишется в `--out`.
+
+SGF: старый линейный путь (`SgfStore.Save`/`Load`) проверяет режим `--sgf`; дерево вариантов
+(`SgfStore.SaveTree`/`LoadTree`, `SgfReader.ReadTree`) в проверочный режим не входит — его держат
+тесты `SgfTreeTests`, а живой обмен с чужими программами (Sabaki) не проверялся — см. `docs/tasks/T-086-report.md`, §8.
 
 ## Как писать код: краткая выжимка Style Bible
 

@@ -11,7 +11,8 @@ namespace GoEngine.App.Diagnostics;
 /// <para>
 /// Разбор аргументов намеренно мягкий, как и был: режим ищется среди аргументов, а не обязан быть
 /// первым. Файловые режимы (рендеры) требуют, чтобы ключ стоял первым, а за ним шёл путь: путь
-/// с ведущими дефисами иначе не отличить от ключа.
+/// с ведущими дефисами иначе не отличить от ключа. Исключение — калибровка: у неё своих
+/// аргументов много, и неизвестный аргумент обязан стать ошибкой, а не молчаливым запуском окна.
 /// </para>
 /// </remarks>
 internal static class ModeRunner
@@ -60,6 +61,15 @@ internal static class ModeRunner
     public static bool TryRun(string[] args, out int exitCode)
     {
         ArgumentNullException.ThrowIfNull(args);
+
+        // Калибровка — ручной режим со своими аргументами: разбирается строго, чтобы опечатка
+        // не стоила часов прогона и не открывала окно вместо таблицы.
+        if (args.Contains(ModeArguments.Calibrate))
+        {
+            exitCode = CalibrationMode.Run(args);
+
+            return true;
+        }
 
         foreach (var mode in PlainModes)
         {

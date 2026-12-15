@@ -4,7 +4,7 @@
 
 | Workflow | Когда | Что делает |
 |---|---|---|
-| `ci.yml` | push в `main`, pull request | Linux: сборка, `dotnet test`, все проверочные режимы; Windows: `./check.ps1 -SkipStress` |
+| `ci.yml` | push в `main`, pull request | Linux: сборка, `dotnet test`, проверочные режимы из `check.sh`; Windows: `./check.ps1 -SkipStress` |
 | `latest.yml` | push в `main` | версия `0.2.<run_number>`, сборка настольных платформ и APK, публикация плавающего релиза `latest` и `update.json` |
 | `build.yml` | вызывается из `latest.yml`/`release.yml` | общая сборка: Windows/Linux/macOS + Android APK (подпись через секреты) |
 | `release.yml` | push тега `vX.Y.N` или вручную из Actions | версия `X.Y.N` и `versionCode` `N` из тега; сборка через `build.yml` с суффиксом `-vX.Y.N`; публикация или обновление релиза тега |
@@ -171,7 +171,7 @@
 
 1. **Тесты** — домен и приложение (см. `05-development.md`).
 2. **Проверочные режимы без окна** — общий список в `05-development.md`; `check.ps1` и CI прогоняют
-   режимы из скрипта, `--render*` и `--crash-test` запускаются вручную.
+   режимы из скрипта, `--render*`, `--calibrate` и `--crash-test` запускаются вручную.
 3. **Живые прогоны QA-агентами** — два типа:
    - «новичок»: можно ли научиться играть по приложению, где застревает;
    - «дан-5»: все этапы (задачи, уроки, партии, счёт) на соответствие правилам.

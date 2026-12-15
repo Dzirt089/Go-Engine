@@ -42,6 +42,20 @@ public sealed class BoardControlRenderRegistrationTests
         Assert.Equal(before + 3, control.RenderRequests);
     }
 
+    [Fact]
+    public void Смена_Курсора_Клавиатуры_Запрашивает_Перерисовку()
+    {
+        // Курсор клавиатуры рисуется поверх позиции, поэтому его смена обязана просить кадр:
+        // иначе стрелки двигали бы невидимый курсор (D1, T-086).
+        var control = new BoardControl();
+        var before = control.RenderRequests;
+
+        control.CursorPoint = new GoPoint(4, 4);
+        control.CursorPoint = new GoPoint(5, 4);
+
+        Assert.Equal(before + 2, control.RenderRequests);
+    }
+
     /// <summary>Все свойства, объявленные в <see cref="BoardControl"/>.</summary>
     /// <returns>Свойства элемента в порядке объявления.</returns>
     private static IEnumerable<AvaloniaProperty> Properties() =>

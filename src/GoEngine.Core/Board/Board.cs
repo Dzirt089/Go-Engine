@@ -126,6 +126,71 @@ public sealed class Board
         return new Board(Size, (StoneColor[])_stones.Clone(), history);
     }
 
+    /// <summary>Возвращает копию доски с дополнительным камнем: начальная расстановка партии.</summary>
+    /// <param name="point">Точка постановки; должна быть на доске и пуста.</param>
+    /// <param name="color">Цвет камня: <see cref="StoneColor.Black"/> или <see cref="StoneColor.White"/>.</param>
+    /// <returns>Новая доска с камнем; исходная доска не меняется.</returns>
+    /// <exception cref="DomainException">Точка вне доски, точка занята, цвет пустой или у доски
+    /// уже есть история позиций.</exception>
+    /// <remarks>
+    /// Нужна загрузке SGF с форой: камни <c>AB</c>/<c>AW</c> стоят до первого хода. Ходом это
+    /// не является, правила постановки (самоубийство, ко) не применяются, история позиций
+    /// не пополняется — её начальную позицию фиксирует <see cref="GameState.FromPosition"/>.
+    /// На доске с историей вызов запрещён: расстановка после начала партии не попала бы в суперко
+    /// и разошлась бы с ним — регрессия ревью T-086.
+    /// </remarks>
+    public Board WithStone(Point point, StoneColor color)
+    {
+        ArgumentNullException.ThrowIfNull(color);
+
+        if (History is not null)
+        {
+            throw new DomainException("Расстановка возможна только до начала партии: доска уже ведёт историю позиций.");
+        }
+
+        if (color == StoneColor.Empty)
+        {
+            throw new DomainException("Начальный камень должен быть чёрным или белым: пустой цвет не ставится.");
+        }
+
+        EnsureOnBoard(point);
+
+        if (_stones[IndexOf(point)] != StoneColor.Empty)
+        {
+            throw new DomainException($"Точка {point} уже занята.");
+        }
+
+        var next = new Board(Size, (StoneColor[])_stones.Clone(), History);
+        next._stones[next.IndexOf(point)] = color;
+
+        return next;
+    }
+
+    /// <summary>Возвращает копию доски без камня в точке: снятие начальной расстановки.</summary>
+    /// <param name="point">Точка снятия; должна быть на доске.</param>
+    /// <returns>Новая доска без камня; исходная доска не меняется.</returns>
+    /// <exception cref="DomainException">Точка вне доски или у доски уже есть история позиций.</exception>
+    /// <remarks>
+    /// Нужна загрузке SGF с <c>AE</c>: свойство снимает камень, поставленный <c>AB</c>/<c>AW</c>.
+    /// Снятие пустой точки — no-op по FF[4], поэтому занятость не проверяется. Как и
+    /// <see cref="WithStone"/>, метод служит только начальной расстановке: на доске с историей
+    /// вызов запрещён, иначе позиция разошлась бы с суперко.
+    /// </remarks>
+    public Board WithoutStone(Point point)
+    {
+        if (History is not null)
+        {
+            throw new DomainException("Расстановка возможна только до начала партии: доска уже ведёт историю позиций.");
+        }
+
+        EnsureOnBoard(point);
+
+        var next = new Board(Size, (StoneColor[])_stones.Clone(), History);
+        next._stones[next.IndexOf(point)] = StoneColor.Empty;
+
+        return next;
+    }
+
     /// <summary>Ставит камень прямо в этой доске: мутация на месте для MCTS.</summary>
     /// <param name="move">Ход типа <see cref="MoveType.Play"/> на пустую точку.</param>
     /// <exception cref="DomainException">Ход не задан, не является <c>Play</c>, точка вне доски,

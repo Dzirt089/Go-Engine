@@ -212,7 +212,7 @@ public sealed class MainViewModelTests
         var model = Create(modelSizes: new HashSet<int> { 9 });
 
         Assert.Contains(DifficultyLevel.Kyu1, model.LevelOptions);
-        Assert.Contains(DifficultyLevel.Dan1, model.LevelOptions);
+        Assert.Contains(DifficultyLevel.Kyu5, model.LevelOptions);
         Assert.Contains(DifficultyLevel.Dan5, model.LevelOptions);
     }
 
@@ -222,8 +222,17 @@ public sealed class MainViewModelTests
         var model = Create();
 
         Assert.DoesNotContain(DifficultyLevel.Kyu1, model.LevelOptions);
-        Assert.DoesNotContain(DifficultyLevel.Dan1, model.LevelOptions);
+        Assert.DoesNotContain(DifficultyLevel.Kyu5, model.LevelOptions);
         Assert.DoesNotContain(DifficultyLevel.Dan5, model.LevelOptions);
+    }
+
+    [Fact]
+    public void Без_Модели_Dan1_Остаётся_В_Списке()
+    {
+        // 1 дан — MCTS: без модели он играет перебором по времени (T-086).
+        var model = Create();
+
+        Assert.Contains(DifficultyLevel.Dan1, model.LevelOptions);
     }
 
     [Fact]

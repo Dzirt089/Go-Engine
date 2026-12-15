@@ -175,4 +175,83 @@ public sealed class BoardTests
 
         Assert.False(board.IsEmpty(new Point(3, 3)));
     }
+
+    [Fact]
+    public void Board_WithStone_Ставит_Камень_В_Копию()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        var placed = board.WithStone(new Point(2, 2), StoneColor.Black);
+
+        Assert.Equal(StoneColor.Empty, board.At(new Point(2, 2)));
+        Assert.Equal(StoneColor.Black, placed.At(new Point(2, 2)));
+    }
+
+    [Fact]
+    public void Board_WithStone_Отказ_На_Занятой_Точке()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        Assert.Throws<DomainException>(() => board.WithStone(new Point(2, 2), StoneColor.White));
+    }
+
+    [Fact]
+    public void Board_WithStone_Отказ_На_Пустом_Цвете()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        Assert.Throws<DomainException>(() => board.WithStone(new Point(2, 2), StoneColor.Empty));
+    }
+
+    [Fact]
+    public void Board_WithStone_Вне_Доски_Бросает()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        Assert.Throws<DomainException>(() => board.WithStone(new Point(9, 0), StoneColor.Black));
+    }
+
+    [Fact]
+    public void Board_WithStone_После_Начала_Партии_Бросает()
+    {
+        var board = new Board(BoardSize.Size9);
+        var history = new PositionHistory();
+        history.Add(board);
+        var started = board.WithHistory(history);
+
+        var exception = Assert.Throws<DomainException>(
+            () => started.WithStone(new Point(2, 2), StoneColor.Black));
+
+        Assert.Contains("до начала партии", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(StoneColor.Empty, started.At(new Point(2, 2)));
+    }
+
+    [Fact]
+    public void Board_WithoutStone_Снимает_Камень_В_Копию()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        var cleared = board.WithoutStone(new Point(2, 2));
+
+        Assert.Equal(StoneColor.Black, board.At(new Point(2, 2)));
+        Assert.Equal(StoneColor.Empty, cleared.At(new Point(2, 2)));
+    }
+
+    [Fact]
+    public void Board_WithoutStone_Пустая_Точка_Не_Меняет_Позицию()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        var cleared = board.WithoutStone(new Point(2, 2));
+
+        Assert.Equal(StoneColor.Empty, cleared.At(new Point(2, 2)));
+    }
+
+    [Fact]
+    public void Board_WithoutStone_Вне_Доски_Бросает()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        Assert.Throws<DomainException>(() => board.WithoutStone(new Point(9, 0)));
+    }
 }

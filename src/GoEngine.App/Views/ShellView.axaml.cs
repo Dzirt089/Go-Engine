@@ -1107,6 +1107,7 @@ public sealed partial class ShellView : UserControl
         // Пока идёт сетевая партия, режим «Партия с другом» остаётся выбранным, даже когда
         // лобби уже закрылось: иначе строка режимов врёт, что идёт партия с ИИ.
         var networkOpen = _networkOverlay?.IsVisible == true || Shell.Game.IsNetworkGame;
+        Shell.SetNetworkSection(networkOpen);
 
         if (_gameButton is not null)
         {
@@ -1121,16 +1122,6 @@ public sealed partial class ShellView : UserControl
         if (_networkModeButton is not null)
         {
             _networkModeButton.IsChecked = networkOpen;
-        }
-
-        if (this.FindControl<Button>("NavNetworkButton") is { } navNetwork)
-        {
-            navNetwork.Classes.Set("active", networkOpen);
-        }
-
-        if (this.FindControl<Button>("NavGameButton") is { } navGame)
-        {
-            navGame.Classes.Set("active", !networkOpen && Shell.IsGameSection);
         }
 
         var lobbyOpen = _networkOverlay?.IsVisible == true;

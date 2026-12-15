@@ -47,8 +47,8 @@
 
           <ComboBox x:Name="ProblemBox"
                     Grid.Column="1"
-                    MinHeight="44"
-                    Margin="6,0,6,0"
+                    MinHeight="48"
+                    Margin="8,0"
                     HorizontalAlignment="Stretch" />
 
           <Button x:Name="NextButton"
@@ -154,7 +154,7 @@
                        VerticalAlignment="Center" />
           </Border>
 
-          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="*,6,*,6,*">
+          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="*,8,*,8,*">
 
             <Button x:Name="HintButton"
                     Classes="app-icon"

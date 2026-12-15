@@ -10,6 +10,15 @@ using GoEngine.Core;
 /// </remarks>
 public sealed class NeuralEvaluation : IMctsEvaluation
 {
+    /// <summary>Сколько неразобранных ходов узел держит для прогрессивного расширения по политике.</summary>
+    /// <remarks>
+    /// Бюджеты нейроуровней (26/34/44 итерации) меньше числа легальных ходов (81 на 9×9,
+    /// 169 на 13×13). Пока узел держит все ходы, итерация тратится на новый корневой ход,
+    /// поиск не углубляется, и уровень играет чистую политику (T-086). Предел K даёт
+    /// поиску углубиться за те же итерации.
+    /// </remarks>
+    public const int NeuralUntriedLimit = 8;
+
     private readonly IPositionEvaluator _evaluator;
 
     /// <summary>Создаёт оценку сетью.</summary>
@@ -32,6 +41,10 @@ public sealed class NeuralEvaluation : IMctsEvaluation
         ArgumentNullException.ThrowIfNull(node);
 
         var evaluation = _evaluator.Evaluate(node.Board, node.ToMove, komi, PathMoves(node, history));
+
+        // Сначала сужаем список до топ-K по политике, затем разбираем лучший ход: иначе
+        // бюджет уходит на перебор корневых ходов, а не на углубление (T-086).
+        node.RetainUntried(move => PriorOf(evaluation, move, node.Board.Size), NeuralUntriedLimit);
 
         if (!node.IsFullyExpanded)
         {

@@ -74,6 +74,7 @@ public sealed class ModelSessionTests
         Assert.Equal(PassIndex19, raw.Value.BoardArea);
         Assert.True(raw.Value.PolicyLogits.Length >= PassIndex19 + 1, $"логитов политики: {raw.Value.PolicyLogits.Length}");
         Assert.Equal(3, raw.Value.ValueLogits.Length);
+        Assert.True(raw.Value.Ownership is { Length: >= PassIndex19 }, "у модели 19×19 нет карты владения");
     }
 
     [ModelFact]
@@ -87,7 +88,7 @@ public sealed class ModelSessionTests
         using var evaluator = LoadEvaluator();
 
         var raw = session.Run(board, Komi.For19x19, StoneColor.Black, []);
-        var fromSession = EvaluationReader.Read(raw.Value);
+        var fromSession = EvaluationReader.Read(raw.Value, Komi.For19x19, StoneColor.Black);
         var fromEvaluator = evaluator.Evaluate(board, Komi.For19x19, StoneColor.Black, []);
 
         Assert.True(raw.IsSuccess, raw.Error);
@@ -114,6 +115,8 @@ public sealed class ModelSessionTests
         Assert.Equal(81, raw.Value.BoardArea);
         Assert.True(raw.Value.PolicyLogits.Length >= 82, $"логитов политики: {raw.Value.PolicyLogits.Length}");
         Assert.Equal(3, raw.Value.ValueLogits.Length);
+        Assert.Null(raw.Value.Ownership);
+        Assert.Null(raw.Value.Scoring);
     }
 
     /// <summary>Создаёт сессию или сообщает, почему не вышло.</summary>

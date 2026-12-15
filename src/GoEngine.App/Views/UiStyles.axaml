@@ -37,11 +37,15 @@
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
   </Style>
 
+  <!-- Пункт меню окна — такая же цель 48 точек, как остальные элементы (D-158).
+       Margin 4 со всех сторон даёт зазор 8 DIP между соседними пунктами и в выпадающем
+       списке (4+4 по вертикали), и в верхней строке меню (4+4 по горизонтали). -->
   <Style Selector="MenuItem">
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
     <Setter Property="Padding" Value="10,6" />
-    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
+    <Setter Property="Margin" Value="4" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
   </Style>
 
@@ -247,11 +251,11 @@
   <!-- 3. ЗНАЧКИ И НАВИГАЦИЯ                                                                 -->
   <!-- ==================================================================================== -->
 
-  <!-- Иконочная кнопка: значок в цели 44×44 точки. Значок рисуется вектором (Path), а его цвет
-       задаётся здесь: сама кнопка цвета содержимого не задаёт. -->
+  <!-- Иконочная кнопка: значок в цели 48×48 точек (D-158). Значок рисуется вектором (Path),
+       а его цвет задаётся здесь: сама кнопка цвета содержимого не задаёт. -->
   <Style Selector="Button.app-icon">
-    <Setter Property="Width" Value="44" />
-    <Setter Property="Height" Value="44" />
+    <Setter Property="Width" Value="{DynamicResource AppIconTarget}" />
+    <Setter Property="Height" Value="{DynamicResource AppIconTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
@@ -283,8 +287,8 @@
 
   <!-- Значок с подписью: у кнопок урока (лампа, «назад», «заново») подпись объясняет
        действие — без неё новичок видит три непонятных значка (N6 отчёта QA 2026-10-17).
-       Ширина и высота снимаются с Button.app-icon (там 44×44): подпись в них не помещается.
-       Цель нажатия при этом только растёт: 64×52 вместо 44×44. -->
+       Ширина и высота снимаются с Button.app-icon (там 48×48): подпись в них не помещается.
+       Цель нажатия при этом только растёт: 64×52 вместо 48×48. -->
   <Style Selector="Button.app-icon-caption">
     <Setter Property="Width" Value="NaN" />
     <Setter Property="Height" Value="NaN" />
@@ -393,6 +397,7 @@
   <Style Selector="Button.app-menu-row">
     <Setter Property="MinHeight" Value="56" />
     <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Margin" Value="0,4" />
     <Setter Property="Padding" Value="14,0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -533,7 +538,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="CaretBrush" Value="{DynamicResource AppAccentBrush}" />
@@ -549,10 +554,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
   </Style>
 
-  <!-- Выпадающий список: фон поля и крупная цель 44 точки. Раскрытый список — поверхность
-       карточки с тем же радиусом, а строка списка подсвечивается мягким акцентом. -->
+  <!-- Выпадающий список: фон поля и крупная цель 48 точек (D-158). Раскрытый список —
+       поверхность карточки с тем же радиусом, а строка списка подсвечивается мягким акцентом. -->
   <Style Selector="ComboBox">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="Background" Value="{DynamicResource AppFieldBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
@@ -573,7 +578,7 @@
   </Style>
 
   <Style Selector="ComboBoxItem">
-    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="Padding" Value="12,8" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
@@ -583,7 +588,7 @@
   <!-- Числовое поле (коми): тот же вид, что у поля ввода. Внутренний TextBox шаблона
        прозрачен по своей разметке, поэтому рамку рисует само поле. -->
   <Style Selector="NumericUpDown">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="Background" Value="{DynamicResource AppFieldBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -592,20 +597,23 @@
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
   </Style>
 
-  <!-- Флажок: цель 44 точки, спокойная подпись.
+  <!-- Флажок: цель 48 точек (D-158), спокойная подпись.
        Цвет отмеченной рамки и галочки приходит из темы (CheckBoxCheck* в UiTheme.axaml). -->
   <Style Selector="CheckBox">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 
-  <!-- Вкладки: подпись спокойная, выбранная — акцентом. Высоту и отступы задаёт
-       TabControl.app-settings-tabs (ниже) и мобильный файл: 64 точки на телефоне. -->
+  <!-- Вкладки: подпись спокойная, выбранная — акцентом. Цель не ниже 48 точек (D-158);
+       правый отступ 8 даёт зазор между соседними вкладками. Высоту и отступы подразделов
+       настроек уточняет TabControl.app-settings-tabs и мобильный файл: 64 точки на телефоне
+       против расхождения касаний с картинкой (D-107). -->
   <Style Selector="TabItem">
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="Padding" Value="14,10" />
+    <Setter Property="Margin" Value="0,0,8,0" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
@@ -630,6 +638,7 @@
   <Style Selector="TabControl.app-settings-tabs TabItem">
     <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
     <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Margin" Value="0,0,8,0" />
     <Setter Property="MinHeight" Value="64" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />

@@ -22,6 +22,9 @@ public sealed class AiStrengthTests
     /// <summary>Сколько побед достаточно, чтобы матч не считался проигранным.</summary>
     private const int WinsNotToLose = Games / 2;
 
+    /// <summary>Каталог моделей для тестов: файлов в нём нет, наличие модели решает подстановка.</summary>
+    private const string ModelsDirectory = "models";
+
     /// <summary>Почему матчи уровней MCTS пропущены.</summary>
     /// <remarks>
     /// Требование T-019 «сильный уровень выигрывает не менее 7 партий из 10» на движке
@@ -52,7 +55,8 @@ public sealed class AiStrengthTests
     [Fact(Skip = StrengthSkipReason)]
     public void Сила_Kyu5_Выше_Чем_У_Kyu10()
     {
-        var wins = PlayMatch(DifficultyLevel.Kyu5, DifficultyLevel.Kyu10);
+        // 5 кю — нейроуровень: матч идёт с подставной моделью, иначе селектор не создать (T-086).
+        var wins = PlayMatch(DifficultyLevel.Kyu5, DifficultyLevel.Kyu10, withNetwork: true);
 
         Assert.True(wins >= WinsNotToLose, $"Kyu5 победил в {wins} партиях из {Games}.");
     }
@@ -60,8 +64,9 @@ public sealed class AiStrengthTests
     /// <summary>Играет матч между уровнями, меняя цвета через партию.</summary>
     /// <param name="strong">Уровень, который должен победить.</param>
     /// <param name="weak">Уровень, который должен проиграть.</param>
+    /// <param name="withNetwork">Передавать ли селекторам подставную модель.</param>
     /// <returns>Число партий, выигранных сильным уровнем.</returns>
-    private static int PlayMatch(DifficultyLevel strong, DifficultyLevel weak)
+    private static int PlayMatch(DifficultyLevel strong, DifficultyLevel weak, bool withNetwork = false)
     {
         var wins = 0;
 
@@ -69,8 +74,8 @@ public sealed class AiStrengthTests
         {
             var seed = Seed + number;
             var strongColor = number % 2 == 0 ? StoneColor.Black : StoneColor.White;
-            var strongSelector = strong.CreateSelector(new Random(seed));
-            var weakSelector = weak.CreateSelector(new Random(seed));
+            var strongSelector = Create(strong, seed, withNetwork);
+            var weakSelector = Create(weak, seed, withNetwork);
 
             var game = new SelfPlayHarness().PlayGame(
                 strongColor == StoneColor.Black ? strongSelector : weakSelector,
@@ -86,5 +91,32 @@ public sealed class AiStrengthTests
         }
 
         return wins;
+    }
+
+    /// <summary>Создаёт селектор уровня: с подставной моделью или без неё.</summary>
+    /// <param name="level">Уровень сложности.</param>
+    /// <param name="seed">Зерно случайности.</param>
+    /// <param name="withNetwork">Передавать ли подставную модель.</param>
+    /// <returns>Селектор уровня.</returns>
+    private static IMoveSelector Create(DifficultyLevel level, int seed, bool withNetwork) =>
+        withNetwork
+            ? level.CreateSelector(new Random(seed), BoardSize.Size9, new FakeEvaluator(), ModelsDirectory)
+            : level.CreateSelector(new Random(seed));
+
+    /// <summary>Подставная оценка позиции: тестам не нужна модель.</summary>
+    private sealed class FakeEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[0] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
     }
 }

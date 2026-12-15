@@ -141,6 +141,39 @@ public sealed class GameState
         return new GameState(board.WithHistory(history), StoneColor.Black, komi, limit, history);
     }
 
+    /// <summary>Начинает партию с готовой расстановки и выбранным цветом хода.</summary>
+    /// <param name="board">Позиция с начальными камнями (например, фора из SGF).</param>
+    /// <param name="toMove">Цвет, который ходит первым.</param>
+    /// <param name="komi">Коми партии.</param>
+    /// <param name="moveLimit">Лимит ходов; 0 — взять <see cref="BoardSize.DefaultMoveLimit"/>.</param>
+    /// <returns>Партия без сделанных ходов, история которой начинается с расстановки.</returns>
+    /// <exception cref="DomainException">Цвет хода пустой.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Лимит ходов отрицательный.</exception>
+    /// <remarks>
+    /// Нужна загрузке SGF с форой: <c>AB</c>/<c>AW</c> стоят до первого хода, а очередь задают
+    /// <c>HA</c>/<c>PL</c>. Начальная позиция попадает в историю, поэтому позиционное суперко
+    /// видит и расстановку — иначе партия могла бы повторить её безнаказанно.
+    /// </remarks>
+    public static GameState FromPosition(Board board, StoneColor toMove, Komi komi, int moveLimit = 0)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(toMove);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveLimit);
+
+        if (toMove == StoneColor.Empty)
+        {
+            throw new DomainException("Ход должен быть за чёрных или белых: пустой цвет ходить не может.");
+        }
+
+        var limit = moveLimit == 0 ? board.Size.DefaultMoveLimit : moveLimit;
+        var history = new PositionHistory();
+
+        // Расстановка — первая позиция партии: с неё начинается история суперко.
+        history.Add(board);
+
+        return new GameState(board.WithHistory(history), toMove, komi, limit, history);
+    }
+
     /// <summary>Делает ход.</summary>
     /// <param name="move">Ход того цвета, который ходит; пас и сдача разрешены всегда.</param>
     /// <returns>Итог хода или причина отказа.</returns>
@@ -353,7 +386,9 @@ public sealed class GameState
             return Result.Fail("Отменять нечего: ходов не было.");
         }
 
-        _redo.Push(TakeSnapshot());
+        // Снимок текущего состояния кладёт ход, который Redo должен вернуть в _moves:
+        // после отката самого хода в списке уже нет.
+        _redo.Push(TakeSnapshot(_moves[^1]));
         Restore(_undo.Pop());
 
         return Result.Ok();
@@ -375,8 +410,9 @@ public sealed class GameState
     }
 
     /// <summary>Снимает текущее состояние партии.</summary>
+    /// <param name="redoMove">Ход, который нужно вернуть при восстановлении снимка; обычно отсутствует.</param>
     /// <returns>Снимок для отката.</returns>
-    private Snapshot TakeSnapshot() => new(
+    private Snapshot TakeSnapshot(Move? redoMove = null) => new(
         Board.WithHistory(History.CreateCopy()),
         ToMove,
         MoveNumber,
@@ -385,7 +421,8 @@ public sealed class GameState
         _result,
         _moves.Count,
         BlackPrisoners,
-        WhitePrisoners);
+        WhitePrisoners,
+        redoMove);
 
     /// <summary>Восстанавливает партию из снимка.</summary>
     /// <param name="snapshot">Снимок состояния.</param>
@@ -405,6 +442,19 @@ public sealed class GameState
         {
             _moves.RemoveRange(snapshot.MoveCount, _moves.Count - snapshot.MoveCount);
         }
+
+        // Возврат отменённого хода: снимок после хода хранит сам ход, потому что в списке
+        // его уже нет. Не хватает ровно одного хода — восстанавливаем; иначе список
+        // разошёлся со снимком, и молча продолжать партию нельзя.
+        if (_moves.Count < snapshot.MoveCount)
+        {
+            if (snapshot.RedoMove is not { } redoMove || _moves.Count + 1 != snapshot.MoveCount)
+            {
+                throw new DomainException("Снимок партии не совпал со списком ходов: восстанавливать нечем.");
+            }
+
+            _moves.Add(redoMove);
+        }
     }
 
     /// <summary>Состояние партии в момент снимка.</summary>
@@ -417,6 +467,7 @@ public sealed class GameState
     /// <param name="MoveCount">Сколько ходов было в списке.</param>
     /// <param name="BlackPrisoners">Сколько камней сняли чёрные к моменту снимка.</param>
     /// <param name="WhitePrisoners">Сколько камней сняли белые к моменту снимка.</param>
+    /// <param name="RedoMove">Ход, который возвращает восстановление этого снимка; у снимков хода нет.</param>
     private readonly record struct Snapshot(
         Board Board,
         StoneColor ToMove,
@@ -426,7 +477,8 @@ public sealed class GameState
         GameResult? Result,
         int MoveCount,
         int BlackPrisoners,
-        int WhitePrisoners);
+        int WhitePrisoners,
+        Move? RedoMove);
 
     /// <summary>Обновляет партию после успешного хода.</summary>
     /// <param name="move">Сделанный ход.</param>

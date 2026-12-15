@@ -5,11 +5,21 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace GoEngine.AI.Onnx;
 
-/// <summary>Сырые выходы сети: логиты ходов, логиты исхода и площадь доски.</summary>
+/// <summary>Сырые выходы сети: логиты ходов и исхода, карты владения и площадь доски.</summary>
 /// <param name="PolicyLogits">Логиты политики: сначала ходы первого канала, затем вспомогательные головы.</param>
 /// <param name="ValueLogits">Логиты исхода: победа, поражение, ничья с точки зрения ходящего.</param>
 /// <param name="BoardArea">Число точек доски: индекс паса равен этому числу.</param>
-internal readonly record struct RawEvaluation(float[] PolicyLogits, float[] ValueLogits, int BoardArea);
+/// <param name="Ownership">
+/// Сырая карта владения головы <c>ownership</c> без <c>tanh</c>; <c>null</c> — головы в модели
+/// нет (так у специализированной модели 9×9).
+/// </param>
+/// <param name="Scoring">Сырая карта владения головы <c>scoring</c>; <c>null</c> — головы нет.</param>
+internal readonly record struct RawEvaluation(
+    float[] PolicyLogits,
+    float[] ValueLogits,
+    int BoardArea,
+    float[]? Ownership = null,
+    float[]? Scoring = null);
 
 /// <summary>Сессия вывода ONNX: владеет моделью, считает позицию и отдаёт сырые выходы.</summary>
 /// <remarks>
@@ -32,6 +42,12 @@ internal sealed class ModelSession : IDisposable
 
     /// <summary>Имя выхода с исходом партии.</summary>
     private const string ValueOutput = "value";
+
+    /// <summary>Имя выхода с картой владения точками: по ней считается перевес в очках.</summary>
+    private const string OwnershipOutput = "ownership";
+
+    /// <summary>Имя выхода с картой владения для подсчёта счёта — вторая оценка того же перевеса.</summary>
+    private const string ScoringOutput = "scoring";
 
     private readonly InferenceSession _session;
 
@@ -75,11 +91,16 @@ internal sealed class ModelSession : IDisposable
     /// <param name="komi">Коми партии.</param>
     /// <param name="toMove">Цвет, который ходит.</param>
     /// <param name="moves">Сделанные ходы партии — для плоскостей истории.</param>
-    /// <returns>Логиты политики и исхода или причина отказа.</returns>
+    /// <returns>Логиты политики и исхода, карты владения или причина отказа.</returns>
     /// <remarks>
     /// Входы модели — <c>bin_input</c> (22 плоскости) и <c>global_input</c> (19 признаков),
     /// выходы — <c>policy</c> (логиты ходов) и <c>value</c> (победа, поражение, ничья).
     /// Признаки готовит <see cref="KataGoFeatures"/>.
+    /// <para>
+    /// <c>policy</c> и <c>value</c> обязательны: без них оценивать нечего, и их отсутствие —
+    /// нарушение контракта модели. Головы <c>ownership</c> и <c>scoring</c> необязательны:
+    /// у модели 9×9 их нет, поэтому отсутствие выхода даёт <c>null</c>, а не падение.
+    /// </para>
     /// </remarks>
     public Result<RawEvaluation> Run(Board board, Komi komi, StoneColor toMove, IReadOnlyList<Move> moves)
     {
@@ -104,8 +125,10 @@ internal sealed class ModelSession : IDisposable
 
             var logits = Output(results, PolicyOutput).AsTensor<float>().ToArray();
             var value = Output(results, ValueOutput).AsTensor<float>().ToArray();
+            var ownership = OptionalOutput(results, OwnershipOutput);
+            var scoring = OptionalOutput(results, ScoringOutput);
 
-            return Result<RawEvaluation>.Ok(new RawEvaluation(logits, value, area));
+            return Result<RawEvaluation>.Ok(new RawEvaluation(logits, value, area, ownership, scoring));
         }
         catch (OnnxRuntimeException exception)
         {
@@ -124,6 +147,28 @@ internal sealed class ModelSession : IDisposable
     private static DisposableNamedOnnxValue Output(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results, string name) =>
         results.FirstOrDefault(result => result.Name == name)
             ?? throw new DomainException($"В модели нет выхода {name}.");
+
+    /// <summary>Берёт необязательный выход модели: головы владения есть не у всех моделей.</summary>
+    /// <param name="results">Результаты вывода.</param>
+    /// <param name="name">Имя выхода.</param>
+    /// <returns>Значения выхода или <c>null</c>, если выхода в модели нет.</returns>
+    /// <remarks>
+    /// Отсутствие головы — не отказ: у специализированной модели 9×9 нет ни <c>ownership</c>,
+    /// ни <c>scoring</c>, и оценивать позицию она от этого не перестаёт. Поэтому здесь
+    /// не исключение, а <c>null</c>: счёт просто неизвестен (D-033).
+    /// </remarks>
+    private static float[]? OptionalOutput(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results, string name)
+    {
+        foreach (var result in results)
+        {
+            if (result.Name == name)
+            {
+                return result.AsTensor<float>().ToArray();
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Собирает описание модели.</summary>
     /// <param name="path">Путь к файлу модели.</param>

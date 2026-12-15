@@ -6,8 +6,8 @@ namespace GoEngine.Tests;
 /// <summary>Матрица силы уровней: каждая пара играет полные партии на 9×9.</summary>
 /// <remarks>
 /// Бюджет урезан до <see cref="PlayoutsPerMove"/> playout'ов на ход, а партий в паре —
-/// <see cref="GamesPerPair"/>: штатные бюджеты уровней 10/8/5 кю равны 1–3 секундам на ход,
-/// и полная матрица заняла бы часы. Поэтому тест проверяет не «сильный выигрывает ≥ 7 из 10»
+/// <see cref="GamesPerPair"/>: штатные бюджеты уровней 10/8 кю равны 1–2 секундам на ход,
+/// а 1 дан думает три секунды, и полная матрица заняла бы часы. Поэтому тест проверяет не «сильный выигрывает ≥ 7 из 10»
 /// (это требование на движке не подтверждается, см. <c>DECISIONS.md</c> D-014, D-021),
 /// а то, что матрица играется целиком, без нарушений правил и с работающим замером.
 /// Измеренные результаты пар — в <c>DECISIONS.md</c> D-021.
@@ -27,7 +27,7 @@ public sealed class StrengthMatrixTests
         (DifficultyLevel.Kyu20, DifficultyLevel.Kyu25),
         (DifficultyLevel.Kyu15, DifficultyLevel.Kyu20),
         (DifficultyLevel.Kyu10, DifficultyLevel.Kyu15),
-        (DifficultyLevel.Kyu5, DifficultyLevel.Kyu10)
+        (DifficultyLevel.Dan1, DifficultyLevel.Kyu10)
     ];
 
     [Fact]

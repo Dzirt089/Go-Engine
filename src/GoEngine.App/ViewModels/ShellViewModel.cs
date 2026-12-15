@@ -53,13 +53,37 @@ public enum StudyPart
 /// </remarks>
 public sealed class ShellViewModel : INotifyPropertyChanged
 {
+    /// <summary>Слово состояния для экранного диктора: элемент выбран.</summary>
+    private const string SelectedStatus = "выбрано";
+
+    /// <summary>Слово состояния для экранного диктора: элемент не выбран.</summary>
+    private const string NotSelectedStatus = "не выбрано";
+
     private static readonly string[] PropertyNames =
     [
         nameof(IsHomeMode), nameof(IsGameMode), nameof(IsLessonMode), nameof(ModeHint),
         nameof(Reviews), nameof(SelectedStudy), nameof(IsLessonsStudy), nameof(IsReviewsStudy),
         nameof(IsProblemsStudy), nameof(Progress),
         nameof(IsHomeSection), nameof(IsGameSection), nameof(IsLessonSection), nameof(IsMenuSection),
-        nameof(Theme), nameof(IsSystemTheme), nameof(IsLightTheme), nameof(IsDarkTheme)
+        nameof(IsGameSectionActive), nameof(IsLessonSectionActive), nameof(IsMenuSectionActive),
+        nameof(Theme), nameof(IsSystemTheme), nameof(IsLightTheme), nameof(IsDarkTheme),
+        nameof(HomeModeStatus), nameof(GameModeStatus), nameof(LessonModeStatus),
+        nameof(GameSectionStatus), nameof(LessonSectionStatus), nameof(MenuSectionStatus),
+        nameof(IsNetworkSection), nameof(NetworkSectionStatus),
+        nameof(SystemThemeStatus), nameof(LightThemeStatus), nameof(DarkThemeStatus)
+    ];
+
+    /// <summary>Свойства, зависящие от открытого сетевого слоя и требующие точечного уведомления.</summary>
+    /// <remarks>
+    /// Полный <c>NotifyAll</c> при открытии лобби заставил бы вид перечитать раскладку и сбросить
+    /// слой, поэтому перечислены только зависящие от <see cref="IsNetworkSection"/> свойства (D-159).
+    /// </remarks>
+    private static readonly string[] NetworkSelectionNames =
+    [
+        nameof(IsNetworkSection), nameof(NetworkSectionStatus),
+        nameof(IsGameSectionActive), nameof(IsLessonSectionActive), nameof(IsMenuSectionActive),
+        nameof(HomeModeStatus), nameof(GameModeStatus), nameof(LessonModeStatus),
+        nameof(GameSectionStatus), nameof(LessonSectionStatus), nameof(MenuSectionStatus)
     ];
 
     /// <summary>Выбранный режим: то, что вернётся на экран после закрытия общего меню.</summary>
@@ -70,6 +94,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     /// <summary>Открыт раздел общего меню: режим при этом не меняется, содержимое уступает ему место.</summary>
     private bool _menuSection;
+
+    /// <summary>Открыт полноэкранный слой «Партия с другом»: выбранный раздел навигации — сетевой.</summary>
+    /// <remarks>
+    /// Сетевая игра — не режим оболочки, а слой поверх содержимого (D-075), поэтому состояние
+    /// живёт отдельно от <see cref="_mode"/>: оболочка сообщает его сюда, когда лобби открыто
+    /// или закрыто, чтобы экранный диктор слышал выбранный раздел «Партия с другом» (D-159).
+    /// </remarks>
+    private bool _networkSection;
 
     /// <summary>Выбранное оформление: светлое, тёмное или системное.</summary>
     private ThemeChoice _theme;
@@ -226,6 +258,18 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <summary>Открыт раздел общего меню: режим, «О программе» и выход.</summary>
     public bool IsMenuSection => _menuSection;
 
+    /// <summary>Открыт раздел «Партия с другом»: полноэкранный слой сетевого лобби.</summary>
+    public bool IsNetworkSection => _networkSection;
+
+    /// <summary>Раздел «Партия с ИИ» подсвечен в нижней навигации: сетевой слой забирает выбор себе.</summary>
+    public bool IsGameSectionActive => IsGameSection && !IsNetworkSection;
+
+    /// <summary>Раздел «Обучение» подсвечен в нижней навигации: сетевой слой забирает выбор себе.</summary>
+    public bool IsLessonSectionActive => IsLessonSection && !IsNetworkSection;
+
+    /// <summary>Раздел «Меню» подсвечен в нижней навигации: сетевой слой забирает выбор себе.</summary>
+    public bool IsMenuSectionActive => IsMenuSection && !IsNetworkSection;
+
     /// <summary>Выбранное оформление.</summary>
     public ThemeChoice Theme => _theme;
 
@@ -237,6 +281,40 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     /// <summary>Выбрана тёмная тема.</summary>
     public bool IsDarkTheme => _theme == ThemeChoice.Dark;
+
+    /// <summary>Состояние строки «Главная» для экранного диктора: «выбрано» или «не выбрано».</summary>
+    /// <remarks>
+    /// Галочка на выбранной строке меню диктору не видна: состояние обязано быть словом
+    /// (<c>AutomationProperties.ItemStatus</c>, D-159).
+    /// </remarks>
+    public string HomeModeStatus => StatusOf(IsHomeMode && !IsNetworkSection);
+
+    /// <summary>Состояние строки «Партия с ИИ» для экранного диктора.</summary>
+    public string GameModeStatus => StatusOf(IsGameMode && !IsNetworkSection);
+
+    /// <summary>Состояние строки «Обучение» для экранного диктора.</summary>
+    public string LessonModeStatus => StatusOf(IsLessonMode && !IsNetworkSection);
+
+    /// <summary>Состояние раздела «Партия с ИИ» в нижней навигации для экранного диктора.</summary>
+    public string GameSectionStatus => StatusOf(IsGameSectionActive);
+
+    /// <summary>Состояние раздела «Обучение» в нижней навигации для экранного диктора.</summary>
+    public string LessonSectionStatus => StatusOf(IsLessonSectionActive);
+
+    /// <summary>Состояние раздела «Меню» в нижней навигации для экранного диктора.</summary>
+    public string MenuSectionStatus => StatusOf(IsMenuSectionActive);
+
+    /// <summary>Состояние раздела «Партия с другом» в нижней навигации для экранного диктора.</summary>
+    public string NetworkSectionStatus => StatusOf(IsNetworkSection);
+
+    /// <summary>Состояние строки «Как в системе» для экранного диктора.</summary>
+    public string SystemThemeStatus => StatusOf(IsSystemTheme);
+
+    /// <summary>Состояние строки «Светлая» для экранного диктора.</summary>
+    public string LightThemeStatus => StatusOf(IsLightTheme);
+
+    /// <summary>Состояние строки «Тёмная» для экранного диктора.</summary>
+    public string DarkThemeStatus => StatusOf(IsDarkTheme);
 
     /// <summary>Подсказка о текущем экране — чтобы игрок понимал, где он находится.</summary>
     /// <remarks>
@@ -284,7 +362,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
             updates ?? global::GoEngine.App.App.Updates,
             lessons is null ? new LessonViewModel(LessonLibrary.All, progress) : new LessonViewModel(lessons, progress),
-            reviews is null ? new ReviewViewModel(ReviewLibrary.All, progress) : new ReviewViewModel(reviews, progress),
+            reviews is null
+                ? new ReviewViewModel(ReviewLibrary.All, progress, evaluator)
+                : new ReviewViewModel(reviews, progress, evaluator),
             theme,
             progress);
 
@@ -372,6 +452,34 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         NotifyAll();
     }
 
+    /// <summary>Сообщает, открыт ли полноэкранный слой «Партия с другом».</summary>
+    /// <param name="open"><c>true</c> — лобби открыто, раздел выбран; <c>false</c> — закрыто.</param>
+    /// <remarks>
+    /// Зовёт вид оболочки при показе и скрытии сетевого лобби. Состояние нужно только для
+    /// озвучки выбранного раздела навигации (D-159): на правила и переключение режимов оно
+    /// не влияет — режим по-прежнему хранит <see cref="Mode"/>.
+    /// </remarks>
+    public void SetNetworkSection(bool open)
+    {
+        if (_networkSection == open)
+        {
+            return;
+        }
+
+        _networkSection = open;
+
+        // Уведомляем точечно: свойства внесены в PropertyNames и приходят в общем NotifyAll,
+        // но полный NotifyAll здесь заставил бы оболочку перечитать раскладку и заново
+        // вычислить сетевое состояние из ещё не обновлённого вида — обратная связь сбросила бы
+        // только что открытый слой (проверено headless-тестом). Статусы и подсветка остальных
+        // разделов и режимов тоже зависят от сетевого слоя: при открытии они «не выбрано»,
+        // при закрытии возвращаются активному разделу.
+        foreach (var name in NetworkSelectionNames)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+    }
+
     /// <summary>Открывает общее меню: режим, «О программе» и выход из игры.</summary>
     /// <remarks>
     /// Режим меню не меняет: закрыв его, игрок возвращается туда же, где был. Так «Меню» остаётся
@@ -434,6 +542,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
         NotifyAll();
     }
+
+    /// <summary>Слово состояния выбора для экранного диктора.</summary>
+    /// <param name="selected">Выбран ли элемент.</param>
+    /// <returns>«выбрано» для выбранного, «не выбрано» для остальных.</returns>
+    private static string StatusOf(bool selected) => selected ? SelectedStatus : NotSelectedStatus;
 
     /// <summary>Называет подраздел обучения для журнала.</summary>
     /// <param name="part">Подраздел обучения.</param>

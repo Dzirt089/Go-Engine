@@ -26,11 +26,14 @@ public static class SgfStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
+        // Сначала строка, потом файл: неудачная сериализация не должна усечь существующий файл.
+        var text = SgfWriter.Write(game);
+
         try
         {
             using var stream = File.Create(path);
 
-            return Save(game, stream);
+            return WriteText(text, stream);
         }
         catch (IOException exception)
         {
@@ -39,6 +42,14 @@ public static class SgfStore
         catch (UnauthorizedAccessException exception)
         {
             return Result.Fail($"Нет доступа к файлу партии: {exception.Message}");
+        }
+        catch (ArgumentException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
         }
     }
 
@@ -51,12 +62,40 @@ public static class SgfStore
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(stream);
 
+        // Поток не трогаем, пока текст не готов: при отказе сериализации он остаётся как был.
+        var text = SgfWriter.Write(game);
+
+        return WriteText(text, stream);
+    }
+
+    /// <summary>Записывает готовый текст SGF в поток.</summary>
+    /// <param name="text">Текст SGF.</param>
+    /// <param name="stream">Поток для записи; остаётся открытым.</param>
+    /// <returns>Успех или причина отказа словами.</returns>
+    /// <remarks>
+    /// Нужен экспорту разбора: текст уже собран сессией (<c>ReviewSession.ExportSgf</c>),
+    /// превращать его обратно в <see cref="SgfGame"/> ради записи незачем.
+    /// </remarks>
+    public static Result SaveText(string text, Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        return WriteText(text, stream);
+    }
+
+    /// <summary>Пишет готовый текст партии в поток; поток остаётся открытым.</summary>
+    /// <param name="text">Текст SGF.</param>
+    /// <param name="stream">Поток для записи.</param>
+    /// <returns>Успех или причина отказа словами.</returns>
+    private static Result WriteText(string text, Stream stream)
+    {
         try
         {
             // Поток не закрываем: им распоряжается вызывающий (файл из диалога выбора файла).
             using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true);
 
-            writer.Write(SgfWriter.Write(game));
+            writer.Write(text);
             writer.Flush();
 
             return Result.Ok();
@@ -133,6 +172,113 @@ public static class SgfStore
         {
             // Пустой поток: формат требует хотя бы один узел.
             return Result<SgfGame>.Fail($"Файл партии пуст: {exception.Message}");
+        }
+    }
+
+    /// <summary>Записывает дерево SGF в файл.</summary>
+    /// <param name="tree">Дерево партии.</param>
+    /// <param name="path">Путь к файлу.</param>
+    /// <returns>Успех или причина отказа словами.</returns>
+    public static Result SaveTree(SgfTree tree, string path)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        // Сначала строка, потом файл: неудачная сериализация не должна усечь существующий файл.
+        var text = SgfWriter.WriteTree(tree);
+
+        try
+        {
+            using var stream = File.Create(path);
+
+            return WriteText(text, stream);
+        }
+        catch (IOException exception)
+        {
+            return Result.Fail($"Не удалось записать партию: {exception.Message}");
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return Result.Fail($"Нет доступа к файлу партии: {exception.Message}");
+        }
+        catch (ArgumentException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+        }
+    }
+
+    /// <summary>Записывает дерево SGF в поток.</summary>
+    /// <param name="tree">Дерево партии.</param>
+    /// <param name="stream">Поток для записи; остаётся открытым.</param>
+    /// <returns>Успех или причина отказа словами.</returns>
+    public static Result SaveTree(SgfTree tree, Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        // Поток не трогаем, пока текст не готов: при отказе сериализации он остаётся как был.
+        var text = SgfWriter.WriteTree(tree);
+
+        return WriteText(text, stream);
+    }
+
+    /// <summary>Читает дерево SGF из файла.</summary>
+    /// <param name="path">Путь к файлу.</param>
+    /// <returns>Дерево партии или причина отказа.</returns>
+    public static Result<SgfTree> LoadTree(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        if (!File.Exists(path))
+        {
+            return Result<SgfTree>.Fail($"Файл партии не найден: {path}");
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+
+            return LoadTree(stream);
+        }
+        catch (IOException exception)
+        {
+            return Result<SgfTree>.Fail($"Не удалось прочитать партию: {exception.Message}");
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return Result<SgfTree>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+        }
+    }
+
+    /// <summary>Читает дерево SGF из потока.</summary>
+    /// <param name="stream">Поток с содержимым файла; остаётся открытым.</param>
+    /// <returns>Дерево партии или причина отказа.</returns>
+    public static Result<SgfTree> LoadTree(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+
+        try
+        {
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+
+            return SgfReader.ReadTree(reader.ReadToEnd());
+        }
+        catch (IOException exception)
+        {
+            return Result<SgfTree>.Fail($"Не удалось прочитать партию: {exception.Message}");
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return Result<SgfTree>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+        }
+        catch (ArgumentException exception)
+        {
+            // Пустой поток: формат требует хотя бы один узел.
+            return Result<SgfTree>.Fail($"Файл партии пуст: {exception.Message}");
         }
     }
 }

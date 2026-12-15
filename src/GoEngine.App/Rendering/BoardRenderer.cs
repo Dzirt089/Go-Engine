@@ -150,6 +150,35 @@ public static class BoardRenderer
     /// <summary>Насколько отступает рамка подсветки от края доски, в пикселях.</summary>
     private const float OutcomeInset = 1.5f;
 
+    /// <summary>Цвет линий маркера курсора клавиатуры: светлый, заметен на дереве и камнях.</summary>
+    private static readonly SKColor KeyboardCursorColor = new(0xFF, 0xF0, 0x66);
+
+    /// <summary>Цвет контрастной обводки маркера курсора клавиатуры.</summary>
+    /// <remarks>
+    /// Тёмная подложка вокруг светлой линии держит маркер читаемым и на светлом дереве,
+    /// и на белом камне: одного цвета не хватило бы (D1, T-086).
+    /// </remarks>
+    private static readonly SKColor KeyboardCursorOutlineColor = new(0x1A, 0x1A, 0x1A);
+
+    /// <summary>Толщина линии маркера курсора клавиатуры в пикселях.</summary>
+    private const float KeyboardCursorStrokeWidth = 2.2f;
+
+    /// <summary>Толщина контрастной обводки маркера курсора клавиатуры в пикселях.</summary>
+    private const float KeyboardCursorOutlineWidth = 4.4f;
+
+    /// <summary>Половина стороны рамки курсора в долях клетки.</summary>
+    private const float KeyboardCursorRadiusRatio = 0.38f;
+
+    /// <summary>Длина плеча угловой скобки курсора в долях половины стороны рамки.</summary>
+    private const float KeyboardCursorArmRatio = 0.55f;
+
+    /// <summary>Направления четырёх углов маркера курсора: по одному на угол рамки.</summary>
+    /// <remarks>
+    /// Массив статический: маркер рисуется на каждом кадре, и выделять его заново в отрисовке
+    /// незачем (замечание ревью D1).
+    /// </remarks>
+    private static readonly (int X, int Y)[] KeyboardCursorCorners = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
+
     /// <summary>Буквы столбцов: латинские без «I», как принято в Го.</summary>
     private const string ColumnLetters = "ABCDEFGHJKLMNOPQRST";
 
@@ -179,6 +208,7 @@ public static class BoardRenderer
     /// </param>
     /// <param name="showCoordinates">Рисовать ли подписи координат.</param>
     /// <param name="outcome">Итог партии для подсветки края доски; <see cref="BoardOutcome.None"/> — без подсветки.</param>
+    /// <param name="cursor">Точка курсора клавиатуры или <c>null</c>, если курсор не показывается.</param>
     /// <remarks>
     /// Координаты можно выключить: на телефоне доска 19×19 занимает те же точки, что и 9×9,
     /// и подписи в поле вокруг сетки становятся нечитаемыми. Решение принимает раскладка
@@ -200,7 +230,8 @@ public static class BoardRenderer
         bool shapeIsGood = true,
         IReadOnlyList<ShapeBadge>? badges = null,
         bool showCoordinates = true,
-        BoardOutcome outcome = BoardOutcome.None)
+        BoardOutcome outcome = BoardOutcome.None,
+        Point? cursor = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(board);
@@ -262,6 +293,59 @@ public static class BoardRenderer
         if (showCoordinates)
         {
             DrawCoordinates(canvas, board.Size, geometry);
+        }
+
+        // Маркер курсора клавиатуры рисуется последним и отдельно от наведения: его форма —
+        // угловые скобки с контрастной обводкой, а не заливка, поэтому он виден и на пустом
+        // дереве, и на камне, и не путается с полупрозрачной подсветкой мыши (D1, T-086).
+        if (cursor is { } cursorPoint)
+        {
+            DrawKeyboardCursor(canvas, geometry, cursorPoint);
+        }
+    }
+
+    /// <summary>Рисует маркер курсора клавиатуры: четыре угловые скобки вокруг точки.</summary>
+    /// <param name="canvas">Холст Skia.</param>
+    /// <param name="geometry">Геометрия доски.</param>
+    /// <param name="point">Точка курсора клавиатуры.</param>
+    /// <remarks>
+    /// Скобки, а не круг и не заливка: форму маркера видно и при слабом различении цвета,
+    /// а контрастная тёмная обводка под светлой линией читается на дереве, чёрном и белом камне.
+    /// </remarks>
+    private static void DrawKeyboardCursor(SKCanvas canvas, BoardGeometry geometry, Point point)
+    {
+        var center = geometry.Pixel(point);
+        var half = geometry.Cell * KeyboardCursorRadiusRatio;
+        var arm = half * KeyboardCursorArmRatio;
+
+        using var outline = new SKPaint
+        {
+            Color = KeyboardCursorOutlineColor,
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = KeyboardCursorOutlineWidth,
+            StrokeCap = SKStrokeCap.Square
+        };
+        using var bright = new SKPaint
+        {
+            Color = KeyboardCursorColor,
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = KeyboardCursorStrokeWidth,
+            StrokeCap = SKStrokeCap.Square
+        };
+
+        foreach (var (sx, sy) in KeyboardCursorCorners)
+        {
+            var cornerX = center.X + (sx * half);
+            var cornerY = center.Y + (sy * half);
+            var innerX = cornerX - (sx * arm);
+            var innerY = cornerY - (sy * arm);
+
+            canvas.DrawLine(cornerX, cornerY, innerX, cornerY, outline);
+            canvas.DrawLine(cornerX, cornerY, cornerX, innerY, outline);
+            canvas.DrawLine(cornerX, cornerY, innerX, cornerY, bright);
+            canvas.DrawLine(cornerX, cornerY, cornerX, innerY, bright);
         }
     }
 

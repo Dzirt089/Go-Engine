@@ -484,4 +484,61 @@ public sealed class GameStateTests
 
         Assert.False(capture.IsSuccess);
     }
+
+    [Fact]
+    public void FromPosition_Ставит_Заданную_Очередь()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        var game = GameState.FromPosition(board, StoneColor.White, Komi.For9x9);
+
+        Assert.Equal(StoneColor.White, game.ToMove);
+    }
+
+    [Fact]
+    public void FromPosition_Начинает_Без_Ходов()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        var game = GameState.FromPosition(board, StoneColor.White, Komi.For9x9);
+
+        Assert.Equal(0, game.MoveNumber);
+    }
+
+    [Fact]
+    public void FromPosition_Ставит_Камень_На_Доску()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        var game = GameState.FromPosition(board, StoneColor.White, Komi.For9x9);
+
+        Assert.Equal(StoneColor.Black, game.Board.At(new Point(2, 2)));
+    }
+
+    [Fact]
+    public void FromPosition_История_Начинается_С_Расстановки()
+    {
+        var board = new Board(BoardSize.Size9).WithStone(new Point(2, 2), StoneColor.Black);
+
+        var game = GameState.FromPosition(board, StoneColor.White, Komi.For9x9);
+
+        Assert.True(game.History.Contains(board));
+    }
+
+    [Fact]
+    public void FromPosition_Отказ_На_Пустом_Цвете()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        Assert.Throws<DomainException>(() => GameState.FromPosition(board, StoneColor.Empty, Komi.For9x9));
+    }
+
+    [Fact]
+    public void FromPosition_Отрицательный_Лимит_Бросает()
+    {
+        var board = new Board(BoardSize.Size9);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => GameState.FromPosition(board, StoneColor.Black, Komi.For9x9, moveLimit: -1));
+    }
 }

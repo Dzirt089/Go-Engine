@@ -25,12 +25,12 @@
         <StackPanel Margin="16" Spacing="10">
 
           <TextBlock Text="Размер доски" FontWeight="SemiBold" />
-          <ComboBox x:Name="SizeBox" HorizontalAlignment="Stretch" MinHeight="44" />
+          <ComboBox x:Name="SizeBox" HorizontalAlignment="Stretch" MinHeight="48" />
 
           <TextBlock Text="Уровень AI" FontWeight="SemiBold" />
           <ComboBox x:Name="LevelBox"
                     HorizontalAlignment="Stretch"
-                    MinHeight="44"
+                    MinHeight="48"
                     ToolTip.Tip="Кю и дан — сила соперника: меньше кю — сильнее, 30 кю — самый слабый; дан сильнее любого кю." />
           <!-- Ранги кю и дан новичку ничего не говорят, а выбор силы соперника — первый
                осмысленный выбор в партии (находка QA L8). Пояснение короткое и стоит у поля. -->
@@ -40,7 +40,7 @@
                      Text="Кю и дан — сила соперника: 30 кю — самый слабый, 1 кю сильнее 10 кю, дан сильнее любого кю. «Нейросеть» — соперник оценивает позицию обученной сетью, «перебор» — считает варианты ходы за ходом." />
 
           <TextBlock Text="Мой цвет" FontWeight="SemiBold" />
-          <ComboBox x:Name="ColorBox" HorizontalAlignment="Stretch" MinHeight="44" />
+          <ComboBox x:Name="ColorBox" HorizontalAlignment="Stretch" MinHeight="48" />
           <TextBlock x:Name="ColorHintText"
                      Classes="app-label"
                      TextWrapping="Wrap"
@@ -52,7 +52,7 @@
                          Maximum="20"
                          Increment="0.5"
                          FormatString="0.0"
-                         MinHeight="44"
+                         MinHeight="48"
                          HorizontalAlignment="Stretch"
                          ToolTip.Tip="Коми — компенсация белым за то, что чёрные ходят первыми" />
           <!-- Первая цифра, которую видит новичок в партии, — коми 5.5, и она необъяснима
@@ -66,7 +66,7 @@
                в турнирном зале, в транспорте или просто потому, что не нужен. -->
           <CheckBox x:Name="SoundBox"
                     Content="Звук ходов"
-                    MinHeight="44"
+                    MinHeight="48"
                     IsChecked="True" />
 
           <!-- Подсказка о том, что делает «Сохранить»: без неё игрок не понимает, почему доска
@@ -91,7 +91,7 @@
         <StackPanel Margin="16" Spacing="10">
 
           <TextBlock Text="Система подсчёта" FontWeight="SemiBold" />
-          <ComboBox x:Name="ScoringBox" MinHeight="44" HorizontalAlignment="Stretch">
+          <ComboBox x:Name="ScoringBox" MinHeight="48" HorizontalAlignment="Stretch">
             <ComboBox.ItemTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="320" />

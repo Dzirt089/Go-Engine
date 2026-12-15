@@ -32,8 +32,8 @@ App.Tests → App
 | `GoEngine.App` | виды, модели, сервисы, рендер, лобби | Core, AI, Problems, Multiplayer | Avalonia, SkiaSharp |
 | `GoEngine.App.Desktop` | точка входа настольных ОС | App, AI.Onnx | Avalonia.Desktop |
 | `GoEngine.App.Android` | точка входа Android | App, AI.Onnx | Avalonia.Android |
-| `GoEngine.Tests` | доменные тесты (~1281) | Core, AI, AI.Onnx, Problems, Multiplayer | xUnit |
-| `GoEngine.App.Tests` | тесты вида и модели (~1094) | App | xUnit, SkiaSharp |
+| `GoEngine.Tests` | доменные тесты | Core, AI, AI.Onnx, Problems, Multiplayer | xUnit |
+| `GoEngine.App.Tests` | тесты вида и модели | App | xUnit, SkiaSharp |
 | `GoEngine.Tools.TestRunner` | запасной прогон тестов без vstest | — | — |
 
 Правило: **слой не ссылается на слой выше себя**. Нарушение — критический дефект архитектуры.
@@ -49,7 +49,8 @@ App.Tests → App
   `AreaBreakdown`.
 - `Game/` — `GameState`, `GameStatus`, `GameResult`.
 - `Common/` — `Enumeration`, `Result`/`Result<T>`, `MoveResult`, `DomainException`.
-- `Sgf/` — `SgfReader`, `SgfWriter`, `SgfGame`.
+- `Sgf/` — линейная партия `SgfGame` с `SgfReader.Read`/`SgfWriter.Write`; дерево вариантов —
+  `SgfNode`, `SgfTree`, `SgfReader.ReadTree`/`SgfWriter.WriteTree`; имена свойств — `SgfPropertyNames`.
 
 ### AI
 
@@ -84,7 +85,8 @@ App.Tests → App
   `NetworkLobbyViewModel`, `ProblemViewModel`, `LessonViewModel`, `ReviewViewModel`,
   `GlossaryViewModel`, `UpdateViewModel`.
 - `Services/` — настройки и их файл, прогресс обучения, `ScoringState`, `GameClock`, размеры моделей,
-  установка моделей, пути данных, метрики платформы, `BoardLayoutRules`.
+  установка моделей, пути данных, метрики платформы, `BoardLayoutRules`, хранение SGF (`SgfStore`:
+  линейная партия и дерево вариантов).
 - `Rendering/` — `BoardRenderer` (Skia), геометрия, анимация камней, звук, значки форм.
 - `Controls/` — собственные элементы управления.
 

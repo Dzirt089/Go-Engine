@@ -177,7 +177,9 @@ public sealed class ReviewPanelContentTests
         string[] required =
         [
             "MoveCounterText", "NoteTitleText", "NoteTextText", "MoveInfoText",
-            "GameTitleText", "MessageText", "ShapeChips", "PanelActions", "Board"
+            "GameTitleText", "MessageText", "ShapeChips", "PanelActions", "Board",
+            "CostTextBlock", "BestMoveText", "ExpensiveMovesPanel", "ExpensiveMovesList",
+            "CostProgress", "RetryButton", "ExportSgfButton"
         ];
 
         List<string> missing = [];

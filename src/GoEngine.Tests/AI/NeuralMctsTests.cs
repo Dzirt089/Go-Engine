@@ -116,6 +116,38 @@ public sealed class NeuralMctsTests
         Assert.Equal(0.8, likely.Prior, 0.0001);
     }
 
+    [Fact]
+    public void Сеть_Сужает_Корень_До_Топ_K_Неразобранных()
+    {
+        // Приоритет растёт с индексом точки: в топ-K — последние ходы порядка доски.
+        var evaluator = new FakeEvaluator(prior: (_, index) => index);
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+        var original = tree.Root.UntriedMoves.ToList();
+
+        new NeuralEvaluation(evaluator).Evaluate(tree, tree.Root, [], Komi.For9x9);
+
+        // Сужение до K идёт перед расширением, а расширение сразу забирает лучший ход:
+        // после первой оценки остаются K − 1 ходов, и все они входят в топ-K.
+        var expected = original
+            .Skip(original.Count - NeuralEvaluation.NeuralUntriedLimit)
+            .Take(NeuralEvaluation.NeuralUntriedLimit - 1)
+            .ToList();
+
+        Assert.Equal(expected, tree.Root.UntriedMoves);
+    }
+
+    [Fact]
+    public void Сеть_После_K_Итераций_Углубляет_Дерево()
+    {
+        var evaluator = new FakeEvaluator();
+        var selector = WithNet(evaluator, NeuralEvaluation.NeuralUntriedLimit + 1);
+
+        var root = selector.Search(new Board(BoardSize.Size9), StoneColor.Black, Komi.For9x9);
+
+        Assert.Equal(NeuralEvaluation.NeuralUntriedLimit, root.Children.Count);
+        Assert.True(root.Children.Exists(child => child.Children.Count > 0), "поиск не ушёл на второй уровень дерева");
+    }
+
     [ModelFact]
     public void Сеть_На_Пустой_Доске_Играет_В_Углу()
     {

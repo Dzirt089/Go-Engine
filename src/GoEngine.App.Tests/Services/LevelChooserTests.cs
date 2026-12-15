@@ -6,9 +6,10 @@ namespace GoEngine.App.Tests;
 
 /// <summary>Тесты выбора уровней AI для доски — T-034, T-035 (D-038, D-039).</summary>
 /// <remarks>
-/// Уровни Дан предлагаются тогда и только тогда, когда для выбранной доски есть модель:
-/// основная сеть годится для 13×13 и 19×19, для 9×9 нужна специализированная. Проверяется
-/// именно это правило, а не конкретный размер доски.
+/// Ступени с обязательной сетью (1 и 5 кю, 5 дан) предлагаются тогда и только тогда, когда
+/// для выбранной доски есть модель: основная сеть годится для 13×13 и 19×19, для 9×9 нужна
+/// специализированная. 1 дан сети не требует и доступен без модели. Проверяется именно это
+/// правило, а не конкретный размер доски.
 /// </remarks>
 public sealed class LevelChooserTests
 {
@@ -31,42 +32,58 @@ public sealed class LevelChooserTests
         var options = LevelChooser.Available(BoardSize.Size13, true);
 
         Assert.Contains(DifficultyLevel.Kyu1, options);
-        Assert.Contains(DifficultyLevel.Dan1, options);
+        Assert.Contains(DifficultyLevel.Kyu5, options);
         Assert.Contains(DifficultyLevel.Dan5, options);
     }
 
     [Fact]
     public void Ступени_Лестницы_Различаются_Бюджетом_Итераций()
     {
-        // Сила ступени с сетью задаётся числом итераций поиска: чем больше бюджет, тем сильнее
-        // ступень (D-054).
+        // Сила нейроступени задаётся числом итераций поиска: по силе Kyu5 (26) < Kyu1 (34)
+        // < Dan5 (44). Dan1 — MCTS по времени и в это сравнение не входит (D-054, T-086).
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
             Assert.True(
                 DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Dan1.NeuralBudget!.Value.For(size));
-            Assert.True(
-                DifficultyLevel.Dan1.NeuralBudget!.Value.For(size)
                 > DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size));
+            Assert.True(
+                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
+                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
         }
     }
 
     [Fact]
-    public void Без_Модели_Для_Размера_Уровень_Дан_Скрыт()
+    public void Без_Модели_Для_Размера_Ступени_С_Сетью_Скрыты()
     {
-        Assert.DoesNotContain(DifficultyLevel.Dan5, LevelChooser.Available(BoardSize.Size9, false));
+        var options = LevelChooser.Available(BoardSize.Size9, false);
+
+        Assert.DoesNotContain(DifficultyLevel.Dan5, options);
+        Assert.DoesNotContain(DifficultyLevel.Kyu5, options);
     }
 
     [Fact]
-    public void Уровни_Кю_Доступны_На_Любой_Доске_И_Без_Модели()
+    public void Dan1_Доступен_Без_Модели()
     {
-        Assert.Contains(DifficultyLevel.Kyu5, LevelChooser.Available(BoardSize.Size9, false));
+        Assert.Contains(DifficultyLevel.Dan1, LevelChooser.Available(BoardSize.Size9, false));
+    }
+
+    [Fact]
+    public void Уровни_Кю_Без_Обязательной_Сети_Доступны_На_Любой_Доске()
+    {
+        Assert.Contains(DifficultyLevel.Kyu8, LevelChooser.Available(BoardSize.Size9, false));
     }
 
     [Fact]
     public void Недоступный_Уровень_Сбрасывается_На_10_Кю()
     {
         Assert.Equal(DifficultyLevel.Kyu10, LevelChooser.Resolve(DifficultyLevel.Dan5, BoardSize.Size9, false));
+        Assert.Equal(DifficultyLevel.Kyu10, LevelChooser.Resolve(DifficultyLevel.Kyu5, BoardSize.Size9, false));
+    }
+
+    [Fact]
+    public void Dan1_Остаётся_Выбранным_Без_Модели()
+    {
+        Assert.Equal(DifficultyLevel.Dan1, LevelChooser.Resolve(DifficultyLevel.Dan1, BoardSize.Size9, false));
     }
 
     [Fact]
@@ -121,5 +138,19 @@ public sealed class LevelChooserTests
         var label = LevelChooser.Describe(DifficultyLevel.Kyu25, BoardSize.Size13, true);
 
         Assert.Equal("25 кю · нейросеть 13×13", label);
+    }
+
+    [Fact]
+    public void Подпись_Kyu5_Называет_Только_Сеть()
+    {
+        // 5 кю требует модель всегда: второго движка у ступени нет (T-086).
+        Assert.Equal("5 кю · нейросеть", LevelChooser.Label(DifficultyLevel.Kyu5));
+    }
+
+    [Fact]
+    public void Точная_Подпись_Dan1_Без_Модели_Называет_Перебор()
+    {
+        // 1 дан — MCTS: без модели он думает перебором три секунды (T-086).
+        Assert.Equal("1 дан · перебор", LevelChooser.Describe(DifficultyLevel.Dan1, BoardSize.Size9, false));
     }
 }

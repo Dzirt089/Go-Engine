@@ -16,15 +16,29 @@ public readonly record struct OnnxTensorInfo(string Name, IReadOnlyList<int> Dim
 /// <param name="Outputs">Выходы модели с размерностями.</param>
 public readonly record struct OnnxModelInfo(string Path, IReadOnlyList<OnnxTensorInfo> Inputs, IReadOnlyList<OnnxTensorInfo> Outputs);
 
-/// <summary>Оценка позиции нейросетью: вероятности ходов и исход партии.</summary>
+/// <summary>Оценка позиции нейросетью: вероятности ходов, исход партии и перевес в очках.</summary>
 /// <param name="Policy">Вероятности ходов: точки доски по порядку, затем пас.</param>
 /// <param name="Value">Три логита исхода: победа, поражение, ничья — с точки зрения ходящего.</param>
 /// <param name="BoardArea">Число точек доски: индекс паса равен этому числу.</param>
+/// <param name="ScoreLead">
+/// Перевес ходящего в очках с учётом коми; <c>null</c> — карты владения нет (у модели 9×9
+/// нет головы <c>ownership</c>), и счёт неизвестен.
+/// </param>
+/// <param name="ScoringLead">
+/// Вторая сумма по голове <c>scoring</c> без коми — перекрёстная проверка перевеса; <c>null</c> —
+/// головы нет или она отдаёт не карту по точкам доски. Наружу как счёт не выводится:
+/// основная оценка — <c>ScoreLead</c>.
+/// </param>
 /// <remarks>
 /// Выход <c>value</c> модели — не вероятности, а логиты: их сумма не равна единице.
 /// Вероятность победы считается мягким максимумом по трём логитам.
 /// </remarks>
-public readonly record struct OnnxEvaluation(IReadOnlyList<float> Policy, IReadOnlyList<float> Value, int BoardArea)
+public readonly record struct OnnxEvaluation(
+    IReadOnlyList<float> Policy,
+    IReadOnlyList<float> Value,
+    int BoardArea,
+    double? ScoreLead = null,
+    double? ScoringLead = null)
 {
     /// <summary>Индекс паса в векторе вероятностей.</summary>
     public int PassIndex => BoardArea;
