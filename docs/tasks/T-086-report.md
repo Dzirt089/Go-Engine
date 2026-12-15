@@ -328,5 +328,6 @@ GitGuardian — pass. Прогон № 49413560918 на `23c909b` (только 
 `HeadlessUnitTestSession.StartNew` в `HeadlessSession`), повторы обоих наборов зелёные.
 Зелёные прогоны PR #2: № 49420187900 на `15225c5` (Windows 6m33s, Linux 7m12s, GitGuardian pass)
 и № 49421524290 на `781658d` (GitHub Actions: Linux 4m58s, Windows 7m44s, GitGuardian pass);
-финальный прогон № 49604972333 на `ebb1bd3` (только документы поверх кода `4cbb9c3`) — Linux 7m8s,
-Windows 8m45s, GitGuardian pass. `main` не тронут: слияние — только после явного «да» владельца.
+после шага 1 перепроверки зелёные прогоны: № 49600041531 на `4cbb9c3` (код), № 49604972333 на
+`ebb1bd3` (только документы, Linux 7m8s, Windows 8m45s) и № 49607230308 на `854962d` (только
+документы), GitGuardian pass. `main` не тронут: слияние — только после явного «да» владельца.
