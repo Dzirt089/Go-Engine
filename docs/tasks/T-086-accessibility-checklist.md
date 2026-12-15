@@ -48,7 +48,7 @@ spaced») отмечены тем же статусом, что и исходн�
 | M2 | Include toggle/slider for any haptics | **сделано (не применимо)** | В приложении нет виброотклика (`haptic`/`vibrat` в `src/GoEngine.App` и `GoEngine.App.Android` не встречаются), отключать нечего. Если гаптика появится — нужен переключатель. |
 | M3 | Ensure interactive elements / virtual controls are large and well spaced, particularly on small or touch screens | **сделано** | D3, `150734e`, `D-158`: минимум 48 DIP для интерактивных элементов, зазор 8 DIP между соседними целями (`UiStyles.Controls.axaml`, `UiStyles.axaml`, `UiStyles.Mobile.axaml`, `UiTheme.axaml`, виды `SettingsView`/`ProblemView`/`LessonView`/`ReviewView`/`NetworkLobbyView`/`ShellView`/`AppMenuView`/`BoardView`). Тесты: `TargetSizeMarkupTests`, `TargetsAndFocusHeadlessTests`. Осознанные исключения (`D-158`): пересечения доски (смягчены допуском тапа `D-157`), подложка `Button.app-backdrop`, ручка шторки меню. |
 | M4 | Include an option to adjust the sensitivity of controls | **отложено** | Настройки чувствительности нет; допуск попадания фиксирован 1/3 клетки (`BoardGeometry.TapToleranceRatio`, `D-157`, `10ab7fb`). Настройка порога чувствительности в объём T-086 не входила. |
-| M5 | Ensure that all areas of the user interface can be accessed using the same input method as the gameplay | **сделано** | D1, `10ab7fb`: `BoardControl` — `Focusable`/`IsTabStop`, `CursorPoint`, стрелки двигают курсор в границах доски, Enter/Space ставят камень; пас и отмена — обычные кнопки, доступные по Tab + Enter/Space (`BoardControl.cs`, `BoardView.axaml`, `BoardView.axaml.cs`). Headless-тесты: `BoardKeyboardHeadlessTests`. Ручная проверка Narrator/TalkBack не проводилась (см. раздел ниже, `D-159`). |
+| M5 | Ensure that all areas of the user interface can be accessed using the same input method as the gameplay | **сделано** | D1, `10ab7fb`: `BoardControl` — `Focusable`/`IsTabStop`, `CursorPoint`, стрелки двигают курсор в границах доски, Enter/Space ставят камень; пас и отмена — обычные кнопки, доступные по Tab + Enter/Space (`BoardControl.cs`, `BoardView.axaml`, `BoardView.axaml.cs`). Headless-тесты: `BoardKeyboardHeadlessTests`. Ручная проверка диктором не проводилась: TalkBack на телефоне не установлен, Narrator на Windows доступен, ручная озвучка не выполнялась (см. раздел ниже, `D-159`). |
 | M6 | Ensure controls are as simple as possible, or provide a simpler alternative | **сделано** | Один тап ставит камень; прощающий тап `D-157` прощает неточность; клавиатурная альтернатива `D1`; обязательных «клик + перетаскивание» нет (`D-159`). |
 | M7 | Allow controls to be remapped / reconfigured | **отложено** | Перенастройка управления явно вынесена из T-086 (`docs/tasks/T-086-game-quality-and-interop.md`, §4.3). Клавиши и тап фиксированы. |
 
@@ -105,17 +105,20 @@ spaced») отмечены тем же статусом, что и исходн�
 
 ## Ручная проверка диктором (Narrator / TalkBack)
 
-**Статус: полностью не выполнено; на Android проверено частично** (`D-159`, коммит `150734e`;
-клавиатурная часть доски — `D-157`, коммит `10ab7fb`).
+**Статус: ручная проверка диктором не выполнялась; на Android проверена только разметка
+доступности** (`D-159`, коммит `150734e`; клавиатурная часть доски — `D-157`, коммит `10ab7fb`).
 
-- **Android (фаза E, телефон владельца, Android 12, API 31, 1080×2388, 480 dpi):** Google
-  TalkBack на телефоне не установлен. Штатный ScreenReader Huawei включался временно:
-  в дампе `uiautomator` у доски видны `Name` («Доска 9×9, ход чёрных») и `HelpText`
-  («Стрелки двигают курсор, Enter или пробел ставят камень.»); `AutomationProperties.ItemStatus`
-  отдельной строкой в дампе не отражается. Настройки доступности возвращены как были.
-  Слуховая проверка диктором (речь) не проводилась.
-- **Windows Narrator:** не проверялся — живая проверка только с разрешения владельца и не на
-  рабочей машине.
+- **Android (ADB-перепроверка 2026-12-15, телефон владельца HUAWEI CTR-LX1, Android 12, API 31,
+  1080×2388, 480 dpi):** Google TalkBack на телефоне не установлен (`pm list packages` по
+  talkback/accessibility/marvin — 0). Настройки доступности не менялись:
+  `enabled_accessibility_services=null`, `accessibility_enabled=0`, `touch_exploration_enabled=0`.
+  Найдена штатная служба Huawei `com.bjbyhd.screenreader_huawei/.ScreenReaderService` (12.0.0.342),
+  отключена — это не TalkBack. Разметка доступности доски 9×9 подтверждена в дампе:
+  `text="Доска 9×9, ход чёрных"`, `content-desc="Стрелки двигают курсор, Enter или пробел ставят
+  камень."`. Реальная озвучка TalkBack не проверялась (службы нет).
+- **Windows Narrator:** `C:\Windows\System32\Narrator.exe` (10.0.26100.10248) доступен;
+  ручная проверка озвучивания десктоп-интерфейса человеком не выполнялась.
+- Артефакты: `artifacts/android-reverify/talkback-*.txt`, `artifacts/android-reverify/narrator-windows.txt`.
 - Headless-тесты (`BoardKeyboardHeadlessTests`, `TargetsAndFocusHeadlessTests`) проверяют фокус,
   `AutomationProperties.Name`/`HelpText`/`ItemStatus`, видимость фокуса и отсутствие обязательного
   перетаскивания, но не заменяют слуховую проверку диктором. Подробности — `T-086-report.md`, §10.

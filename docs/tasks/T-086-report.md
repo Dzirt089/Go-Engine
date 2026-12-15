@@ -1,10 +1,9 @@
 # T-086. Отчёт о выполнении
 
-**Дата:** 2026-12-15. **Ветка:** `task/T-086-game-quality-and-interop`.
+**Дата:** 2026-12-15. **Ветка:** `task/T-086-review-followups` (PR #3); ветка `task/T-086-game-quality-and-interop` (PR #2) слита в `main` 2026-12-15, merge-коммит `624d067`.
 **База:** `main` = `5837511`, тег `v0.2.139`; HEAD ветки при старте — `f1ea418` (файл задачи).
-**Итоговый HEAD:** `4cbb9c3` (шаг 1 перепроверки — «Оценка недоступна» без модели, C4-тесты, вторая гонка `HeadlessSession.Dispose`).
-**Статус:** фазы A–E завершены, приёмка и перепроверка завершены (подробности — §8–§10);
-`main` не тронут — слияние только после явного «да» владельца.
+**Итоговый HEAD кода:** `6f9cc23` (PR #3 — рекомендации ревью; шаг 1 перепроверки — `4cbb9c3`); правки доков по ADB-перепроверке — следующие коммиты ветки PR #3.
+**Статус:** фазы A–E завершены, приёмка и перепроверка завершены (подробности — §8–§10); PR #2 слит в `main` (`624d067`), PR #3 открыт (рекомендации + эти доки), CI-прогон `49623551816` на `6f9cc23` зелёный. Внешние пункты перепроверены (ADB-перепроверка телефона, калибровка, среда): Android-цифры обновлены (§10), 13×13/19×19 sanity сняты (§4), TalkBack не установлен, Sabaki не установлен (§8).
 Чек-лист GAG: `docs/tasks/T-086-accessibility-checklist.md`.
 
 ## 1. Коммиты
@@ -117,7 +116,8 @@ fallback'ом без модели; он был сильнее прежнего K
 1 кю, 5 кю, 5 дан (`LevelChooser`). Измеренный порядок после раскладки:
 Kyu30 < Kyu25 < Kyu20 < Kyu15 ≈ Kyu10 ≈ Kyu8 < Kyu5 < Kyu1 < Dan1 ≈ Dan5.
 Оговорка: равенство Dan1 ≈ Dan5 измерено на 9×9 (10 партий на пару) и допустимо как
-«не хуже соседа»; на 13×13 и 19×19 после раскладки повторного замера не было. Первая
+«не хуже соседа». Короткие прогоны 2026-12-15 на 13×13 и 19×19 после раскладки инверсии
+не показали (см. ниже). Первая
 попытка перестановки Kyu5↔Dan1 оставляла Kyu5 (34/27/20) сильнее Kyu1 (26/21/15) —
 инверсия рангов; исправлено, тесты усилены под новую раскладку (не ослаблены).
 
@@ -133,8 +133,21 @@ fallback без модели. Отдельный замер `Dan1` без мод
 Kyu5–Kyu10) остаются `[Fact(Skip)]` (причина в коде отсылает к D-014, переописание — D-160),
 воспроизводимый замер — режим `--calibrate`.
 
-- 13×13 sanity после раскладки: не снят (нужен короткий прогон Kyu1–Kyu5, Kyu5–Dan1).
-- 19×19 sanity: не снят; бюджеты Desktop/Android — не измерены (см. раздел 8).
+**Короткие прогоны 2026-12-15 после раскладки** (режим `--calibrate`, seed `20261213`, модель
+`kata1-b28c512nbt-adam-s11165M-d5387M.uint8.onnx`, 75 176 902 Б, подходит профилю
+`ModelProfiles.Main19x19` (13–19) и загружалась в прогоне; в сохранённых CSV/сводке отдельных
+строк о модели нет; артефакты `artifacts/calibration/13x13-sanity.{csv,log}`,
+`19x19-sanity.{csv,log}`):
+- 13×13 (`--levels Kyu5,Kyu1,Dan1 --pairs adjacent --games 4`, 64 мин 33 с): Kyu5–Kyu1 — 4 партии,
+  сильнейший Kyu1, винрейт 0.750, запас +31.75; Kyu1–Dan1 — 4 партии, сильнейший Dan1, винрейт
+  1.000, запас +39.0; абортов 0.
+- 19×19 (два запуска: Kyu5,Kyu1 — 33 мин 50 с; Kyu1,Dan1 — 33 мин 43 с; по 2 партии на пару):
+  Kyu5–Kyu1 — Kyu1 1.000, +120.0; Kyu1–Dan1 — Dan1 1.000, +105.5; абортов 0, падений нет.
+- Вывод: инверсии нет; порядок Kyu5 < Kyu1 < Dan1 на 13×13 и 19×19 не противоречит ожиданию.
+  13×13 — 4 партии на пару (sanity), 19×19 — 2 партии на пару (только sanity, статистически
+  ничего не доказывает).
+
+Бюджеты Desktop — не измерены (см. раздел 8); Android-замеры обновлены по ADB-перепроверке (§10).
 
 ## 5. Фаза C — разбор партии
 
@@ -253,27 +266,46 @@ Kyu5–Kyu10) остаются `[Fact(Skip)]` (причина в коде отс
   с TLS было 1405+2 при 1407 — для 1410 с TLS-хранилищем напрямую не перемерялось).
 - `GoEngine.App.Tests` — 1207/0/0; `GoEngine.App.Headless.Tests` — 44/0/0.
 
+**PR #3 / рекомендации ревью (ветка `task/T-086-review-followups`, HEAD `6f9cc23`):**
+- Внешняя отмена `_isEvaluating` (`ResetExternalCancellation`), лог причины отказа
+  `AppLogMessages.ReviewCostFailed` (EventId 1045; штатная отмена не логируется), 9×9 VM-тест
+  (`Девять_на_девять_с_оценщиком_показывает_недоступность_и_лучший_ход`), уборка платформы в
+  `HeadlessSession.Dispose` при faulted-задаче/таймауте (`ResetPlatform()` в `finally`, исходное
+  исключение через `ExceptionDispatchInfo`, при таймауте `_session.Dispose()` не вызывается,
+  ссылка на D-161), `ScriptedEvaluator` → `AiException`, синхронный прогресс 100/0.
+- `dotnet build` — 0 предупреждений / 0 ошибок.
+- `GoEngine.Tests` — 1410 (1399 пройдено, 0 провалено, 11 пропущено).
+- `GoEngine.App.Tests` — 1209/0/0 (три прогона); `GoEngine.App.Headless.Tests` — 44/0/0 (три прогона).
+- `check.ps1` — зелёный (~310 с).
+- CI PR #3, прогон `49623551816` на `6f9cc23`: успех (Linux, Windows, GitGuardian).
+
 ## 8. Что не проверено
 
 | Что | Причина |
 |---|---|
-| Sabaki (A5/C3) | в среде не найден (`sabaki` в PATH и стандартных каталогах отсутствует); партия с вариантом и экспорт разбора в Sabaki не открывались |
+| Sabaki (A5/C3) | не установлен: нет в PATH, Program Files, LocalAppData\Programs, меню «Пуск», реестре Uninstall, `winget list`; ничего не устанавливалось (`artifacts/android-reverify/sabaki-presence.txt`); партия с вариантом и экспорт разбора в Sabaki не открывались, живой SGF-обмен не проверялся |
 | Живой экран Desktop | не запускался: живые проверки — только с разрешения владельца и не на рабочей машине; проверены headless-тесты и проверочные режимы без окна |
 | Android: Release-сборка и локальная сборка под net8.0-android34.0 | В среде нет .NET SDK 8.0.100 (есть 10.0.404 и workload android 36.1.118 → net10-android) и нет секретов подписи Release (`ANDROID_KEYSTORE_BASE64` и др. — только в CI); APK собран Debug под net10.0-android36.0 (§10). Release на телефон не ставился |
-| Google TalkBack / Narrator (Windows) | Google TalkBack на телефоне не установлен; штатный ScreenReader Huawei включался временно — в uiautomator-дампе у доски видны `Name` и `HelpText`, `ItemStatus` отдельной строкой не отражается; настройки восстановлены. Narrator на Windows не проверялся (`D-159`) |
-| 19×19 sanity и бюджеты Desktop | 19×19 — пара партий sanity не снята; 13×13 после раскладки D-155 не перемерен; бюджеты Desktop не измерены. Android-замеры (§10) — ориентир для Debug-сборки на телефоне владельца |
+| Google TalkBack / Narrator (Windows) | TalkBack на телефоне не установлен (`pm list packages` по talkback/accessibility/marvin — 0; настройки доступности `enabled_accessibility_services=null`, `accessibility_enabled=0`, `touch_exploration_enabled=0` — не менялись); найдена отключённая штатная служба Huawei `com.bjbyhd.screenreader_huawei/.ScreenReaderService` (12.0.0.342) — это не TalkBack. Разметка доступности доски подтверждена: `text="Доска 9×9, ход чёрных"`, `content-desc="Стрелки двигают курсор, Enter или пробел ставят камень."`. Реальная озвучка TalkBack не проверялась (нет службы). Narrator Windows `C:\Windows\System32\Narrator.exe` (10.0.26100.10248) доступен; ручная озвучка человеком не выполнялась (`artifacts/android-reverify/talkback-*.txt`, `narrator-windows.txt`) |
+| Бюджеты Desktop | не измерены (холодный старт, время хода, память Desktop). 13×13/19×19 sanity сняты 2026-12-15 (§4); Android-замеры (§10) обновлены по ADB-перепроверке (`artifacts/android-reverify/`) и относятся к Debug-сборке на телефоне владельца |
 
 ## 9. Что нужно от владельца
 
-- На телефоне владельца, по записям, стоит Debug-сборка 1.0 (versionCode 1, net10.0-android36.0;
-  версии и `INSTALL_FAILED_UPDATE_INCOMPATIBLE` не подтверждены артефактами — см. §10): прежний
-  релиз 0.2.138, по записям, удалён при установке (не подтверждено артефактами); его APK сохранён
-  локально в `artifacts/device-backup/` (139 275 955 Б, версия не проверена; не коммитится). Вернуть релизную версию — по решению
-  владельца (поставить APK выпуска или подписанный Release из CI).
-- Решение по Sabaki: можно ли установить/запустить и где; иначе фиксируем «не проверено».
-- Нужны ли 13×13/19×19 sanity и бюджеты Desktop до слияния или это отдельная задача.
-- Явное «да» на слияние ветки в `main` после приёмки; `main` без явного «да» не трогаем
-  (пуш в `main` запускает выпуск).
+- Телефон владельца подключён по ADB и перепроверен 2026-12-15 (§10): установлена Debug-сборка 1.0
+  (versionName 1.0, versionCode 1), отладочная подпись (`CN=Android Debug`); прежний релиз сохранён
+  в бэкапе `artifacts/device-backup/com.goengine.app-installed.apk` — 0.2.138 (versionCode 138,
+  подпись `CN=Go Engine`), 139 275 955 Б. Подписи разные, поэтому обновление поверх релиза было бы
+  несовместимо; сам `INSTALL_FAILED_UPDATE_INCOMPATIBLE` сейчас не воспроизводился, прямого лога
+  удаления 0.2.138 нет. Установка релизной версии — по решению владельца (APK выпуска или
+  подписанный Release из CI).
+- Sabaki не установлен: решить, ставить ли его для живой проверки SGF-обмена; иначе фиксируем
+  «не установлено, не проверялось».
+- TalkBack на телефоне не установлен (есть отключённая штатная служба Huawei ScreenReader):
+  решить, есть ли смысл ставить/включать её для ручной проверки озвучки; Narrator на Windows
+  доступен, ручная проверка человеком не выполнялась.
+- Нужны ли бюджеты Desktop до слияния PR #3 или это отдельная задача.
+- Явное «да» на слияние PR #3 (`task/T-086-review-followups`, `6f9cc23`) в `main`; `main` без
+  явного «да» не трогаем (пуш в `main` запускает выпуск).
 
 ## 10. Фаза E — приёмка
 
@@ -289,34 +321,68 @@ Kyu5–Kyu10) остаются `[Fact(Skip)]` (причина в коде отс
   `GoEngine.App.Headless.Tests` — 43/43; `check.ps1` — «Go Engine: всё зелёное.» (13 режимов,
   включая `--stress`: 16200 ходов в 100 партиях, 0 ошибок).
 
-**Android APK (Debug) — телефон владельца, Android 12 (API 31), 1080×2388, 480 dpi:**
-- Из-за среды (SDK 10.0.404, workload android 36.1.118) собран Debug-APK для
-  `net10.0-android36.0` командой `dotnet publish src\GoEngine.App.Android\GoEngine.App.Android.csproj
-  -c Debug -p:TargetFramework=net10.0-android36.0 -p:EmbedAssembliesIntoApk=true --no-restore`;
-  подпись — отладочный ключ SDK. Артефакт `artifacts/android-publish-embedded/com.goengine.app-Signed.apk` —
-  146 970 710 Б (140,16 МБ), подтверждено. Сборка с `EmbedAssembliesIntoApk=true` обязательна:
-  без неё APK падал на старте (`SIGABRT`, «No assemblies found … Fast Deployment» —
-  `artifacts/logcat-launch.txt`).
-- Установка подтверждена артефактом `artifacts/adb-install-embedded.log`:
-  `Performing Streamed Install` → `Success`.
-- Холодный старт подтверждён артефактом `artifacts/adb-start-embedded.log`: `Status ok`,
-  `WaitTime 3031` мс (при `LaunchState UNKNOWN` `TotalTime` не печатается).
-- UI-дампы `artifacts/ui-04-after-move.xml` и `artifacts/ui-05-a11y.xml`: у доски видны `Name`
-  «Доска 9×9, ход чёрных» и `HelpText` «Стрелки двигают курсор, Enter или пробел ставят камень.»;
-  `ItemStatus` отдельной строкой не отражается.
-- **Не подтверждено артефактами** (не считать фактом): тёплый возврат `TotalTime 251 мс`
-  (в `artifacts/adb-start-unlocked.log` — `TotalTime: 0`, `WaitTime: 10`); память процесса
-  `TOTAL PSS 157 223 → 292 982 КБ`; строки лога приложения (`E5→J1`, поиск `1071.6108 мс`,
-  «загружены модели 9…19»); «`logcat` по FATAL EXCEPTION/AndroidRuntime — пусто»;
-  `INSTALL_FAILED_UPDATE_INCOMPATIBLE` и версии 0.2.138 (versionCode 138) / 1.0 (versionCode 1).
-- Бэкап `artifacts/device-backup/com.goengine.app-installed.apk` — 139 275 955 Б (есть); версия
-  установленного APK не проверена.
-- Живой смоук: стартовый экран, «Партия с ИИ» → доска 9×9 (имя и `HelpText` «Стрелки двигают
-  курсор, Enter или пробел ставят камень.» — по UI-дампам); ход в центр и ответ ИИ по UI-дампам
-  и логам, строки лога приложения не подтверждены артефактами.
-- Диктор: Google TalkBack не установлен; штатный ScreenReader Huawei временно включался —
-  в дампе uiautomator у доски видны имя и `HelpText`, `ItemStatus` отдельной строкой не виден;
-  настройки доступности возвращены как были.
+**Android APK (Debug) — телефон владельца, HUAWEI CTR-LX1 (CTR-L21), Android 12 (API 31),
+1080×2388, 480 dpi, устройство `WKUYD22914002755`; ADB-перепроверка 2026-12-15
+(`artifacts/android-reverify/`):**
+- Установлено: `com.goengine.app` versionName **1.0**, versionCode **1**, DEBUGGABLE; отладочная
+  подпись (`CN=Android Debug`, SHA-256 `c69d3b24…118895`). Установленный base.apk побайтно
+  совпадает с `artifacts/android-publish-embedded/com.goengine.app-Signed.apk`: размер
+  146 970 710 Б, SHA-256 `F974343E6DDDF8F8DF28A0F05F5FF0B52515834FAC5E04E72666F8F3161B0DE1`.
+  APK — Debug для `net10.0-android36.0` (среда: SDK 10.0.404, workload android 36.1.118;
+  `EmbedAssembliesIntoApk=true` обязательна — без неё APK падал на старте `SIGABRT`
+  «No assemblies found … Fast Deployment», `artifacts/logcat-launch.txt`).
+  `adb install -r <Signed.apk>` → `Performing Streamed Install` → `Success`; данные приложения
+  сохранены (журнал и модели на месте); firstInstallTime 2026-12-15 01:38:29, lastUpdateTime
+  после `install -r` — 2026-12-15 21:36:50
+  (`artifacts/android-reverify/package-dumpsys-after-reinstall.txt`).
+- Бэкап `artifacts/device-backup/com.goengine.app-installed.apk`: 139 275 955 Б; `aapt2 dump
+  badging`: versionName **0.2.138**, versionCode **138**, targetSdk 29, подпись `CN=Go Engine`;
+  SHA-256 `F5F2D173D0078CBCFBAE0AFFE0649EE0D8A5DA3BB9805DA306968BD347A67659`. Подписи разные
+  (отладочная vs релизная) → обновление поверх релиза было бы несовместимо, но сам
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE` сейчас не воспроизводился; прямого лога удаления 0.2.138
+  нет («по записям, удалён при установке» — не подтверждено артефактами).
+- Холодный старт (3 чистых после force-stop): `LaunchState: COLD`, `TotalTime` 2692 / 2663 /
+  2695 мс, `WaitTime` 2697 / 2668 / 2700 мс. Прежняя цифра 3031 мс не воспроизвелась; тезис «при
+  UNKNOWN TotalTime не печатается» верен только для `UNKNOWN`.
+- Тёплый возврат (HOME → am start): `LaunchState: HOT`, `TotalTime` 188 / 150 / 153 мс,
+  `WaitTime` 193 / 155 / 157 мс. Прежние 251 мс не воспроизвелись; старые `TotalTime 0 / WaitTime
+  10` — доставка интенту уже верхнему экземпляру, а не замер после HOME.
+- Память: до вмешательства (экран партии) 291 870 КБ; после холодного старта с моделями
+  260 200 КБ; после смоука 292 286 КБ; в процессе загрузки PSS проходит 42 585 → 159 752
+  (≈3,1 с) → 260 248 (≈4,5 с). Итог ≈292 МБ подтверждается; 157 223 — не устойчивый baseline,
+  а промежуточное значение при загрузке моделей; устойчивый старт до смоука ≈260 200 КБ.
+- AppLog пишется в файл, не в logcat:
+  `/storage/emulated/0/Android/data/com.goengine.app/files/logs/goengine-20261215.log`;
+  приложение пишет о себе «версия 1.0.0 (локальная сборка), Android (API level 31), .NET 10.0.15»;
+  строка `Модели загружены: /data/user/0/com.goengine.app/files/models, доски 9, 13, 14, 15, 16,
+  17, 18, 19`. Смоук: `Ход 1: Чёрные E5` → `Соперник: Белые G6 … поиск 1044.5972 мс`; после
+  `install -r`: `E5` → `Белые E3 … поиск 1568.1328 мс`; движок «20 кю · нейросеть 9×9, коми 5.5».
+  Старые строки (`E5→J1`, `1071.6108 мс`) в текущем журнале не найдены; в журнале есть старый
+  смоук `C3→D4, 1631.1158 мс`.
+- `logcat`: `FATAL EXCEPTION` / `Process: com.goengine` / `SIGABRT` / `ANR in com.goengine` —
+  0 совпадений в логах запуска и смоуков (падений приложения нет). Тег `AndroidRuntime`
+  встречается в обычном `RuntimeInit` самого приложения при холодном старте (PID приложения) и в
+  строках процесса `uiautomator` — буквально «AndroidRuntime пусто» неверно, исключений/падений
+  приложения нет.
+- UI: у доски в дампе `BoardControl` `text="Доска 9×9, ход чёрных"`,
+  `content-desc="Стрелки двигают курсор, Enter или пробел ставят камень."`; живой смоук:
+  стартовый экран → «Партия с ИИ» → доска 9×9 (bounds [24,492][1056,1525]) → тап в центр: чёрный
+  E5, ИИ ответил G6 (первый смоук), после переустановки — E3; на скриншоте видны камни; падений
+  нет (`artifacts/android-reverify/ui-*.xml`, `screen-after-move.png`).
+- Модели на телефоне: `kata9x9-finetuned.uint8.onnx` 26 831 536 Б, `kata1-…` 75 176 902 Б.
+- **Уточнение прежних цифр:** 3031 мс (холодный старт), 251 мс (тёплый возврат),
+  `TOTAL PSS 157 223 → 292 982 КБ`, `E5→J1`, `1071.6108 мс`, `INSTALL_FAILED_UPDATE_INCOMPATIBLE`
+  и «logcat AndroidRuntime пусто» не воспроизвелись/уточнены ADB-перепроверкой; актуальные
+  значения — выше (`artifacts/android-reverify/`).
+- Диктор: Google TalkBack не установлен (`pm list packages` по talkback/accessibility/marvin — 0;
+  настройки доступности `enabled_accessibility_services=null`, `accessibility_enabled=0`,
+  `touch_exploration_enabled=0` — не менялись); штатная служба Huawei
+  `com.bjbyhd.screenreader_huawei/.ScreenReaderService` (12.0.0.342) найдена, отключена — это не
+  TalkBack. Разметка доступности доски 9×9 подтверждена (`text="Доска 9×9, ход чёрных"`,
+  `content-desc="Стрелки двигают курсор, Enter или пробел ставят камень."`). Реальная озвучка
+  TalkBack не проверялась (нет службы). Narrator Windows: `C:\Windows\System32\Narrator.exe`
+  (10.0.26100.10248) доступен; ручная проверка озвучивания десктоп-интерфейса человеком не
+  выполнялась (`artifacts/android-reverify/talkback-*.txt`, `narrator-windows.txt`).
 
 **CI/PR:** ветка запушена в `github`, открыт PR #2 — https://github.com/Dzirt089/Go-Engine/pull/2
 (`mergeStateStatus: CLEAN`). Первый прогон `.github/workflows/ci.yml` № 49412509290 на `ef1f191`:
@@ -330,4 +396,8 @@ GitGuardian — pass. Прогон № 49413560918 на `23c909b` (только 
 и № 49421524290 на `781658d` (GitHub Actions: Linux 4m58s, Windows 7m44s, GitGuardian pass);
 после шага 1 перепроверки зелёные прогоны: № 49600041531 на `4cbb9c3` (код), № 49604972333 на
 `ebb1bd3` (только документы, Linux 7m8s, Windows 8m45s) и № 49607230308 на `854962d` (только
-документы), GitGuardian pass. `main` не тронут: слияние — только после явного «да» владельца.
+документы), GitGuardian pass. PR #2 слит в `main` 2026-12-15 (merge-коммит `624d067`).
+Открыт PR #3 — https://github.com/Dzirt089/Go-Engine/pull/3 (ветка `task/T-086-review-followups`,
+HEAD `6f9cc23`): рекомендации ревью + актуализация доков по ADB-перепроверке; CI-прогон №
+`49623551816` на `6f9cc23` — успех (Linux, Windows, GitGuardian). `main` не трогаем без явного
+«да» владельца (пуш в `main` запускает выпуск).
