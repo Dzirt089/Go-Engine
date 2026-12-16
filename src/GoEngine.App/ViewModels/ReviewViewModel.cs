@@ -743,6 +743,18 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             var result = _session.EvaluateCost(moveNumber);
             _cost = result.IsSuccess ? result.Value : UnavailableCost(_session, moveNumber);
 
+            // Прогресс доводим до 100 при успехе, как AnalyzeAsync: значение скрыто, пока
+            // IsEvaluating == false, но оба пути заканчиваются одинаково. Отдельный NotifyCost
+            // здесь не нужен — это инвариант: все вызовы StartCostAnalysis после старта экрана
+            // всегда завершаются NotifyAll(), а PropertyNames уже содержит свойства цены;
+            // конструктор же вызывает метод до появления подписчиков.
+            _evaluationProgress = result.IsSuccess ? 100 : 0;
+
+            if (!result.IsSuccess)
+            {
+                AppLogMessages.ReviewCostFailed(_log, _session.Game.Id, moveNumber + 1, result.Error ?? "причина не указана");
+            }
+
             return;
         }
 
@@ -839,10 +851,19 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
             var result = await Task.Run(
                 () => session.EvaluateCost(moveNumber, progress, token)).ConfigureAwait(true);
 
+            if (!result.IsSuccess && !token.IsCancellationRequested)
+            {
+                // Отказ оценки — техническая подробность: текст для игрока не меняется, причина
+                // видна в логе (backend.md §3). Штатная отмена при переходе по ходам или закрытии
+                // экрана ожидаема и не должна засорять лог предупреждениями.
+                AppLogMessages.ReviewCostFailed(_log, session.Game.Id, moveNumber + 1, result.Error ?? "причина не указана");
+            }
+
             Dispatch(() =>
             {
                 if (!IsCurrentAnalysis(version, session, moveNumber, token))
                 {
+                    ResetExternalCancellation(version, session, moveNumber, token);
                     return;
                 }
 
@@ -859,12 +880,18 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            if (exception is not OperationCanceledException && !token.IsCancellationRequested)
+            {
+                AppLogMessages.ReviewCostFailed(_log, session.Game.Id, moveNumber + 1, exception.Message);
+            }
+
             // Фоновая задача обязана оставить исход, а не упасть молча: иначе исключение
             // уходит в никуда и игрок видит вечное «идёт оценка».
             Dispatch(() =>
             {
                 if (!IsCurrentAnalysis(version, session, moveNumber, token))
                 {
+                    ResetExternalCancellation(version, session, moveNumber, token);
                     return;
                 }
 
@@ -909,10 +936,39 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <param name="token">Токен расчёта.</param>
     /// <returns><c>true</c>, если результат ещё относится к текущей позиции.</returns>
     private bool IsCurrentAnalysis(int version, ReviewSession session, int moveNumber, CancellationToken token) =>
-        !token.IsCancellationRequested
-        && Volatile.Read(ref _analysisVersion) == version
+        !token.IsCancellationRequested && IsSameAnalysis(version, session, moveNumber);
+
+    /// <summary>Относится ли расчёт к той же версии, сессии и ходу (без учёта токена).</summary>
+    /// <param name="version">Версия запроса на момент запуска.</param>
+    /// <param name="session">Сессия разбора на момент запуска.</param>
+    /// <param name="moveNumber">Номер оцениваемого хода.</param>
+    /// <returns><c>true</c>, если запрос не заменён новым анализом или переходом.</returns>
+    private bool IsSameAnalysis(int version, ReviewSession session, int moveNumber) =>
+        Volatile.Read(ref _analysisVersion) == version
         && ReferenceEquals(session, _session)
         && _session.MoveNumber - 1 == moveNumber;
+
+    /// <summary>Сбрасывает «идёт оценка», если актуальный расчёт отменён внешним токеном.</summary>
+    /// <param name="version">Версия запроса на момент запуска.</param>
+    /// <param name="session">Сессия разбора на момент запуска.</param>
+    /// <param name="moveNumber">Номер оцениваемого хода.</param>
+    /// <param name="token">Токен расчёта.</param>
+    /// <remarks>
+    /// Отмена внешним токеном не меняет версию и позицию, поэтому <see cref="IsCurrentAnalysis"/>
+    /// ложно из-за одного токена. Если же версия, сессия или ход уже другие, расчёт заменён
+    /// новым анализом или переходом: его состояние не трогаем, иначе сбросили бы чужой расчёт.
+    /// </remarks>
+    private void ResetExternalCancellation(int version, ReviewSession session, int moveNumber, CancellationToken token)
+    {
+        if (!token.IsCancellationRequested || !IsSameAnalysis(version, session, moveNumber))
+        {
+            return;
+        }
+
+        _isEvaluating = false;
+        _evaluationProgress = 0;
+        NotifyCost();
+    }
 
     /// <summary>Выполняет действие в потоке интерфейса, если модель создана с контекстом.</summary>
     /// <param name="action">Действие над состоянием модели.</param>

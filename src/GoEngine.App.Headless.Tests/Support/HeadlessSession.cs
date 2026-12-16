@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Avalonia.Headless;
 using Avalonia.Skia;
 using Avalonia.Threading;
@@ -43,6 +44,11 @@ namespace GoEngine.App.Headless.Tests;
 /// <c>Wait()</c> пробрасывает. Поэтому перед <c>_session.Dispose()</c> токен отменяется, и
 /// задача диспетчера дожидается завершения: цикл выходит штатно по
 /// <c>OperationCanceledException</c>, а <c>CompleteAdding</c> уже не гоняется с <c>Take</c>.
+/// </para>
+/// <para>
+/// Гонки, уборка платформы и отказ от <c>_session.Dispose()</c> у незавершённой сессии —
+/// решение D-161 (<c>DECISIONS.md</c>). При обновлении Avalonia имена приватных полей сессии
+/// нужно сверить заново.
 /// </para>
 /// </remarks>
 internal sealed class HeadlessSession : IDisposable
@@ -112,6 +118,11 @@ internal sealed class HeadlessSession : IDisposable
         {
             cancellation.Cancel();
         }
+
+        // Сломанная сессия могла успеть привязать диспетчер и поднять Skia до того, как
+        // гонка StartNew оставила _dispatchTask пустым: без сброса повтор StartNew и следующие
+        // проверки вида получили бы грязную платформу (D-161). Сброс один на путь.
+        ResetPlatform();
     }
 
     /// <summary>Выполняет тело проверки в потоке интерфейса headless-платформы.</summary>
@@ -145,15 +156,95 @@ internal sealed class HeadlessSession : IDisposable
 
     /// <inheritdoc />
     /// <remarks>
+    /// <para>
     /// Сначала цикл диспетчера останавливается штатно (<see cref="StopDispatcher"/>), и только
     /// потом вызывается <c>_session.Dispose()</c>: иначе его <c>CompleteAdding()</c> гонится
     /// с <c>Take</c> на пустой очереди (гонка Avalonia.Headless 11.3.23).
+    /// </para>
+    /// <para>
+    /// Уборка платформы (<see cref="ResetPlatform"/>) идёт в <c>finally</c>: даже если
+    /// <see cref="StopDispatcher"/> бросит исключение (задача диспетчера упала или не
+    /// завершилась за таймаут), следующие headless-тесты обязаны получить чистую платформу
+    /// (D-161). Исходное исключение при этом пробрасывается наружу.
+    /// </para>
+    /// <para>
+    /// При таймауте <c>_session.Dispose()</c> не вызывается: цикл диспетчера не завершился,
+    /// и ожидание задачи в <c>Dispose()</c> повисло бы. Такая сессия остаётся недоразобранной.
+    /// Если же задача диспетчера уже упала (faulted), сессия завершилась: её
+    /// <c>Dispose()</c> безопасен, а повторное исключение не подменяет исходное.
+    /// </para>
     /// </remarks>
     public void Dispose()
     {
-        StopDispatcher();
-        _session.Dispose();
+        Exception? failure = null;
 
+        try
+        {
+            StopDispatcher();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            failure = exception;
+        }
+
+        try
+        {
+            if (failure is null)
+            {
+                _session.Dispose();
+            }
+            else if (IsDispatchTaskFaulted())
+            {
+                DisposeFaultedSession();
+            }
+        }
+        finally
+        {
+            ResetPlatform();
+        }
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    /// <summary>Задача диспетчера уже упала: сессия завершилась, хоть и с ошибкой.</summary>
+    /// <returns><c>true</c>, если задача диспетчера в состоянии faulted.</returns>
+    private bool IsDispatchTaskFaulted() =>
+        DispatchTaskField.GetValue(_session) is Task { IsFaulted: true };
+
+    /// <summary>Освобождает сессию, задача диспетчера которой уже упала.</summary>
+    /// <remarks>
+    /// Такая сессия завершилась, поэтому <c>_session.Dispose()</c> не зависнет на ожидании
+    /// задачи; но он повторит <c>_dispatchTask.Wait()</c> и бросит то же исключение в
+    /// <see cref="AggregateException"/>. Исходную ошибку уже сохранил <see cref="Dispose"/> и
+    /// пробросит её после уборки платформы, поэтому вторичное исключение не должно её
+    /// подменить (D-161).
+    /// </remarks>
+    private void DisposeFaultedSession()
+    {
+        try
+        {
+            _session.Dispose();
+        }
+        catch (AggregateException)
+        {
+            // Исходное исключение задачи диспетчера пробрасывается из Dispose; ожидаемое
+            // повторное AggregateException от _dispatchTask.Wait() не подменяет его.
+        }
+    }
+
+    /// <summary>Возвращает платформу в состояние до сессии: диспетчер и Skia.</summary>
+    /// <remarks>
+    /// То же, что делает сама платформа при изоляции тестов, и тот же набор вызовов, что раньше
+    /// стоял в конце <see cref="Dispose"/>: диспетчер снимается с остановленного потока (иначе
+    /// следующие проверки вида падают с «Call from invalid thread»), Skia поднимается заново
+    /// тем же вызовом, что в <c>[ModuleInitializer]</c> сборки (иначе нет шрифтов). Вынесено в
+    /// одно место, чтобы уборка шла и при падении <see cref="StopDispatcher"/> (D-161).
+    /// </remarks>
+    private static void ResetPlatform()
+    {
         // Диспетчер остался бы привязан к остановленному потоку сессии — и любая следующая
         // проверка вида падала бы с «Call from invalid thread».
         typeof(Dispatcher)
@@ -177,8 +268,9 @@ internal sealed class HeadlessSession : IDisposable
     /// </para>
     /// <para>
     /// Ошибку уже упавшей задачи диспетчера не глотаем: <c>GetAwaiter().GetResult()</c>
-    /// пробрасывает её наружу. При таймауте бросаем понятную ошибку, не вызывая
-    /// <c>_session.Dispose()</c>, который мог бы повиснуть на <c>_dispatchTask.Wait()</c>.
+    /// пробрасывает её наружу. При таймауте бросаем понятную ошибку; <see cref="Dispose"/>
+    /// не вызывает <c>_session.Dispose()</c> для такой незавершённой сессии, потому что он
+    /// мог бы повиснуть на <c>_dispatchTask.Wait()</c> — сессия остаётся недоразобранной.
     /// </para>
     /// </remarks>
     private void StopDispatcher()

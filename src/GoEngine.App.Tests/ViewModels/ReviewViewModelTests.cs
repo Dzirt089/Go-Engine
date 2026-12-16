@@ -541,6 +541,68 @@ public sealed class ReviewViewModelTests
         }
     }
 
+    /// <summary>На 9×9 с оценщиком число недоступно, но лучший ход политики показывается.</summary>
+    [Fact]
+    public async Task Девять_на_девять_с_оценщиком_показывает_недоступность_и_лучший_ход()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame9()], null, new LeadEvaluator());
+
+            model.Next();
+
+            await WaitAsync(
+                () => model.Cost is not null && !model.IsEvaluating,
+                "оценка на 9×9 не завершилась");
+
+            Assert.True(model.ShowsCost);
+            Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+            Assert.True(model.HasBestMove);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Внешняя отмена во время оценки сбрасывает «идёт оценка» и не вешает экран.</summary>
+    [Fact]
+    public async Task Внешняя_отмена_сбрасывает_признак_оценки()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        using var gate = new ManualResetEventSlim(false);
+
+        try
+        {
+            var evaluator = new BlockingEvaluator(gate);
+            var model = new ReviewViewModel([TestGame9()], null, evaluator);
+            using var cancellation = new CancellationTokenSource();
+
+            model.Next();
+            await WaitAsync(() => evaluator.Started >= 1, "оценка первого хода не началась");
+
+            var retry = model.RetryAsync(cancellation.Token);
+            await WaitAsync(() => evaluator.Started >= 2, "повторная оценка не началась");
+
+            cancellation.Cancel();
+            gate.Set();
+
+            var result = await retry;
+
+            Assert.False(result.IsSuccess);
+            await WaitAsync(() => !model.IsEvaluating, "признак оценки не сбросился после внешней отмены");
+        }
+        finally
+        {
+            gate.Set();
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
     /// <summary>Отменённый при переходе расчёт не затирает цену новой позиции.</summary>
     [Fact]
     public async Task Отмена_при_переходе_не_затирает_новую_цену()
@@ -902,6 +964,32 @@ public sealed class ReviewViewModelTests
             _ = Interlocked.Increment(ref _finished);
 
             return evaluation;
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик, задерживающий каждый вызов шлюзом: проверка внешней отмены.</summary>
+    private sealed class BlockingEvaluator : IPositionEvaluator
+    {
+        private readonly ManualResetEventSlim _gate;
+        private int _started;
+
+        /// <summary>Создаёт оценщик, блокирующий каждый вызов до открытия шлюза.</summary>
+        /// <param name="gate">Шлюз, открывающий вызовы.</param>
+        public BlockingEvaluator(ManualResetEventSlim gate) => _gate = gate;
+
+        /// <summary>Сколько вызовов оценщика началось.</summary>
+        public int Started => Volatile.Read(ref _started);
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = Interlocked.Increment(ref _started);
+            _ = _gate.Wait(TimeSpan.FromSeconds(5));
+
+            return EvaluateLead(board, toMove);
         }
 
         /// <inheritdoc />

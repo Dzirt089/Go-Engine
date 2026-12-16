@@ -115,6 +115,10 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1042, Level = LogLevel.Information, Message = "Партия {GameId} просмотрена, ходов {Total}")]
     public static partial void ReviewCompleted(ILogger logger, string gameId, int total);
 
+    /// <summary>Оценка цены хода не удалась: причина остаётся в логе для разбора на устройстве.</summary>
+    [LoggerMessage(EventId = 1045, Level = LogLevel.Warning, Message = "Партия {GameId}: оценка хода {Number} не удалась; технические подробности: {Reason}")]
+    public static partial void ReviewCostFailed(ILogger logger, string gameId, int number, string reason);
+
     /// <summary>Игрок сменил оформление.</summary>
     [LoggerMessage(EventId = 1034, Level = LogLevel.Information, Message = "Оформление: {Theme}")]
     public static partial void ThemeChanged(ILogger logger, string theme);
