@@ -1,0 +1,10 @@
+pair;games;black_wins;white_wins;stronger;winrate;aborted;seed;stronger_black_games;stronger_black_wins;stronger_white_games;stronger_white_wins;margin_games;stronger_margin
+Kyu30-Kyu25;10;5;5;Kyu25;0.400;0;20261213;5;2;5;2;10;12.700
+Kyu25-Kyu20;10;6;4;Kyu20;0.900;0;20261213;5;5;5;4;10;32.900
+Kyu20-Kyu15;10;6;4;Kyu15;0.900;0;20261213;5;5;5;4;10;27.500
+Kyu15-Kyu10;10;5;5;Kyu10;0.800;0;20261213;5;4;5;4;10;24.300
+Kyu10-Kyu8;10;4;6;Kyu8;0.900;0;20261213;5;4;5;5;10;16.900
+Kyu8-Kyu5;10;6;4;Kyu5;0.700;0;20261213;5;4;5;3;10;11.200
+Kyu5-Kyu1;10;5;5;Kyu1;0.600;0;20261213;5;3;5;3;10;17.800
+Kyu1-Dan1;10;5;5;Dan1;0.800;0;20261213;5;4;5;4;10;14.400
+Dan1-Dan5;10;7;3;Dan5;0.800;0;20261213;5;5;5;3;10;3.900

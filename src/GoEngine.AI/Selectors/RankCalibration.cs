@@ -35,14 +35,23 @@ public static class RankCalibration
         DifficultyLevel.Dan5
     ];
 
-    /// <summary>Стартовая таблица итераций MCTS с сетью по лестнице (в порядке <see cref="Ladder"/>).</summary>
-    private static readonly int[] StartIterations = [1, 2, 3, 4, 6, 8, 12, 18, 24, 32];
+    /// <summary>Таблица итераций MCTS с сетью для 9×9 (модель <c>Finetuned9x9</c>), в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Iterations9x9 = [1, 1, 2, 3, 4, 6, 6, 10, 10, 12];
 
-    /// <summary>Стартовая таблица случайности по лестнице (в порядке <see cref="Ladder"/>).</summary>
-    private static readonly int[] StartRandomness = [60, 35, 15, 10, 8, 4, 2, 1, 0, 0];
+    /// <summary>Таблица случайности для 9×9, в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Randomness9x9 = [85, 60, 40, 25, 15, 8, 6, 5, 2, 0];
 
-    /// <summary>Размеры доски приложения, для которых задана таблица.</summary>
-    private static readonly int[] BoardSides = [9, 13, 19];
+    /// <summary>Таблица итераций для 13×13 (модель <c>Main19x19</c>), в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Iterations13x13 = [1, 2, 2, 3, 4, 7, 8, 20, 22, 26];
+
+    /// <summary>Таблица случайности для 13×13, в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Randomness13x13 = [60, 35, 25, 10, 6, 4, 4, 1, 0, 0];
+
+    /// <summary>Таблица итераций для 19×19 (модель <c>Main19x19</c>), в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Iterations19x19 = [1, 1, 1, 1, 2, 2, 3, 5, 7, 10];
+
+    /// <summary>Таблица случайности для 19×19, в порядке <see cref="Ladder"/>.</summary>
+    private static readonly int[] Randomness19x19 = [70, 55, 40, 28, 15, 8, 7, 2, 0, 0];
 
     /// <summary>Таблица «ступень + доска → сила».</summary>
     private static readonly Dictionary<(string Level, int Side), LevelStrength> Table = BuildTable();
@@ -63,20 +72,33 @@ public static class RankCalibration
             : throw new DomainException($"Нет калиброванной силы для уровня {level.Name} на доске {size}.");
     }
 
-    /// <summary>Собирает таблицу из стартовых лестниц для трёх досок.</summary>
+    /// <summary>Собирает таблицу из лестниц для трёх досок.</summary>
     /// <returns>Таблица «имя ступени + сторона доски → сила».</returns>
     private static Dictionary<(string Level, int Side), LevelStrength> BuildTable()
     {
         var table = new Dictionary<(string Level, int Side), LevelStrength>();
 
-        foreach (var side in BoardSides)
-        {
-            for (var index = 0; index < Ladder.Count; index++)
-            {
-                table[(Ladder[index].Name, side)] = new LevelStrength(StartIterations[index], StartRandomness[index]);
-            }
-        }
+        AddBoard(table, 9, Iterations9x9, Randomness9x9);
+        AddBoard(table, 13, Iterations13x13, Randomness13x13);
+        AddBoard(table, 19, Iterations19x19, Randomness19x19);
 
         return table;
+    }
+
+    /// <summary>Добавляет в таблицу строки одной доски.</summary>
+    /// <param name="table">Таблица «имя ступени + сторона доски → сила».</param>
+    /// <param name="side">Сторона доски.</param>
+    /// <param name="iterations">Итерации MCTS с сетью в порядке <see cref="Ladder"/>.</param>
+    /// <param name="randomness">Доля случайности в порядке <see cref="Ladder"/>.</param>
+    private static void AddBoard(
+        Dictionary<(string Level, int Side), LevelStrength> table,
+        int side,
+        int[] iterations,
+        int[] randomness)
+    {
+        for (var index = 0; index < Ladder.Count; index++)
+        {
+            table[(Ladder[index].Name, side)] = new LevelStrength(iterations[index], randomness[index]);
+        }
     }
 }
