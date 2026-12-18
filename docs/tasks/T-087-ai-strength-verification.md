@@ -120,3 +120,12 @@
 - `internal-calibration/*.csv` — вывод `--calibrate`;
 - `harness/MatchRunner.*` — временный стенд матчей (вне исходников проекта);
 - `summarize.py` — сводка по CSV.
+
+---
+
+**Примечание (T-088, 2026-12-18).** По итогам T-088 ранги откалиброваны по доскам и моделям:
+таблица `RankCalibration` (`src/GoEngine.AI/Selectors/RankCalibration.cs`) задаёт для каждой
+из 10 ступеней на 9×9, 13×13 и 19×19 свои итерации MCTS с сетью и долю случайности; методика,
+выборки, ограничения Human SL и открытые вопросы — в `docs/tasks/T-088-rank-calibration.md`,
+данные — в `docs/tasks/T-088-data/`, решение — `DECISIONS.md` D-163. Исторические выводы
+и замеры T-087 сохранены как есть.

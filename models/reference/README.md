@@ -37,3 +37,7 @@ dotnet run --project src/GoEngine.App.Desktop --no-build -- --strength `
 Описание режима, аргументов и отчёта — `docs/05-development.md`. Для Linux/macOS нужен
 свой бинарник KataGo: путь передаётся через `--katago <exe>` (и при необходимости
 `--katago-config`); ассеты моделей от платформы не зависят.
+
+Калибровка рангов T-088 выполнена по этой методике: таблица `RankCalibration`
+(`src/GoEngine.AI/Selectors/RankCalibration.cs`), отчёт и данные —
+`docs/tasks/T-088-rank-calibration.md`, `docs/tasks/T-088-data/`, решение — `DECISIONS.md` D-163.
