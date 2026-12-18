@@ -87,6 +87,14 @@ internal static class ModeArguments
     /// </remarks>
     public const string Calibrate = "--calibrate";
 
+    /// <summary>Ручной замер силы уровня против эталонного KataGo Human SL.</summary>
+    /// <remarks>
+    /// Режим играет партии против внешнего соперника и в <c>check.ps1</c> / CI не входит.
+    /// Seed партий, цвета, правила и эталонные модели фиксированы, поэтому повторный запуск
+    /// воспроизводит те же условия. Аргументы разбирает <see cref="GoEngine.App.Strength.StrengthOptions"/>.
+    /// </remarks>
+    public const string Strength = "--strength";
+
     /// <summary>Проверка лога падений: пишет события и намеренно падает.</summary>
     /// <remarks>
     /// Режим не входит в <c>check.ps1</c>: он завершается падением по замыслу, а проверка проекта

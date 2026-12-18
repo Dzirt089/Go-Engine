@@ -5742,3 +5742,40 @@ check.ps1 — «всё зелёное».
 `GoEngine.App.Headless.Tests` — 44/44 (8,3 с), ещё семь полных прогонов — 44/44 (7,8–8,8 с, 0 провалов);
 `check.ps1` — 3 прогона подряд «всё зелёное» (код 0);
 `git diff --check` — чисто.
+
+## D-162. Эталонные модели и повторяемый стенд замера силы `--strength`
+
+**Дата:** 2026-12-18. **Статус:** сделано.
+
+**Контекст.** Замеры силы T-087 шли со scratch-стендом вне репозитория: Human SL модель
+KataGo, обычная модель KataGo, сборка KataGo и GNU Go не входили в git, поэтому результаты
+нельзя было повторить на чистом клоне. В .gitignore корневые `models/*.bin/.bin.gz`
+по-прежнему исключены (D-117), но эталонные ассеты лежат в `models/reference/`.
+
+**Решение.**
+- В `models/reference/` добавлены и проверяются контрактом `ReferenceAssetFilesTests`:
+  Human SL модель `b18c384nbt-humanv0.bin.gz` (99 066 230 Б), обычная модель KataGo
+  `g170e-b10c128-...txt.gz` (14 466 254 Б), архив KataGo v1.19.0 Eigen/Windows x64,
+  конфиг `gtp_human5k_example.cfg`, пакет и исходники GNU Go 3.8. Источники, размеры,
+  SHA-256 и лицензии — в `models/reference/README.md`.
+- Новый ручной режим Desktop `--strength` (в `check.ps1` не входит: партии идут минуты).
+  Настройки разбирает `StrengthOptions`, план партий — `StrengthPlan`, подсчёт и отчёт —
+  `StrengthRunner`/`StrengthReport` (GoEngine.App/Strength), внешний GTP-процесс —
+  `KataGoStrengthGameRunner` (Desktop/Diagnostics).
+- Повторяемость: партии чередуют цвет приложения, seed выводится FNV-смешиванием базового
+  seed и номера партии и передаётся приложению и KataGo (`searchRandSeed`, `nnRandSeed`);
+  правила Tromp-Taylor (площадь, позиционное суперко), коми как в приложении, задержка
+  ответа KataGo отключена, `numEigenThreadsPerModel=1` по умолчанию (при нескольких потоках
+  Eigen порядок сложений может меняться и тот же seed даёт другую партию).
+- Human SL — дополнительная модель KataGo (`-human-model`), а не отдельный движок: профиль
+  `humanSLProfile` задаёт вероятностный стиль/ранг, а не абсолютный Elo; при `maxVisits=1`
+  и на 9×9/13×13 соответствие метке ранга особенно условно. Это зафиксировано в
+  `models/reference/README.md`, `docs/05-development.md` и в примечании T-087.
+- Скрипты запуска: `strength.ps1`, `strength.sh`; документация — `docs/05-development.md`,
+  `models/README.md`.
+
+**Проверки:** `dotnet build src/GoEngine.sln` — 0 предупреждений / 0 ошибок;
+`GoEngine.Tests` — 1423 (1421 пройдено, 2 пропущено, 2 мин 44 с); `GoEngine.App.Tests` —
+1274/1274 (45 с); живой `--strength --size 9 --level Kyu30 --profile rank_20k --games 1
+--seed 20261218` — партия доиграна за 8,6 с, CSV записан; два повтора с настройками по
+умолчанию дали одинаковые ходы (100) и счёт (30 : 56.5); `git diff --check` — чисто.

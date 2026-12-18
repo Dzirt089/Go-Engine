@@ -69,15 +69,39 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 | `--clock` | часы партии: старт, пауза, возобновление, отмена |
 | `--update` | обновление на подставном ответе сервера |
 | `--calibrate` | ручная калибровка силы уровней: матрица «уровень против уровня» (в `check` не входит: часы) |
+| `--strength` | ручной замер силы уровня против эталонного KataGo Human SL (в `check` не входит: минуты) |
 | `--crash-test` | проверка лога падений (в `check` не входит: падает намеренно) |
 
 Новый проверочный режим: константа в `ModeArguments`, ветка в `ModeRunner`, запуск в `check.ps1` и в `ci.yml`.
-Ручные режимы (`--calibrate`, `--crash-test`) в `check` не входят.
+Ручные режимы (`--calibrate`, `--strength`, `--crash-test`) в `check` не входят.
 
 Калибровка: `dotnet run --project src/GoEngine.App.Desktop --no-build -- --calibrate --size 9 --games 10 --pairs all --seed 20261213 --out artifacts/calibration-9x9.csv`.
 Аргументы `--size 9|13|19`, `--games N`, `--pairs all|adjacent`, `--seed N`, `--out <путь>`;
 необязательный `--levels Kyu30,Kyu25` сужает лестницу (короткий смоук, точечный замер).
 Неизвестный аргумент — ошибка и код 1. Таблица печатается в консоль, CSV пишется в `--out`.
+
+Повторяемый замер силы против эталона:
+`dotnet run --project src/GoEngine.App.Desktop --no-build -- --strength --size 13 --level Kyu15 --profile rank_15k --games 2 --seed 20261218 --out artifacts/strength/13x13-kyu15-vs-rank15k.csv`
+(или `./strength.ps1 --size 13 --level Kyu15 --profile rank_15k --games 2`, `./strength.sh …`).
+Аргументы: `--size 9|13|19`, `--level <имя DifficultyLevel>`, `--profile <rank_*/preaz_*/proyear_*>`,
+`--games 1..1000` (по умолчанию 2), `--seed` (20261218), `--max-visits 1..1000` (1),
+`--eigen-threads 1..64` (1 — ради повторяемости; при нескольких потоках Eigen порядок сложений
+может меняться и тот же seed даёт другую партию), `--out <csv>`; опционально `--katago <exe>`, `--katago-config <cfg>`,
+`--human-model <path>`, `--normal-model <path>`. Значения по умолчанию — 13×13, `Kyu15`,
+`rank_15k`, CSV в `artifacts/strength/strength-<size>-<level>-<profile>.csv`.
+Цвета чередуются (чётные партии — чёрные), seed партии выводится из базового seed, тот же seed
+передаётся KataGo в `searchRandSeed`/`nnRandSeed`; правила Tromp-Taylor (площадь, позиционное
+суперко), коми как в приложении; задержка ответа KataGo отключена (`delayMoveScale=0`).
+Эталонные файлы — в `models/reference/` (см. `models/reference/README.md`): при первом
+запуске Windows-архив KataGo распаковывается в `artifacts/strength/katago-v1.19.0/`.
+Для Linux/macOS нужен свой бинарник KataGo через `--katago`.
+Отчёт печатается в консоль (Markdown) и пишется в CSV с колонками
+`game;size;app_level;profile;app_color;winner;app_won;black;white;moves;seconds;abort;moves_text`.
+Оговорка: Human SL — дополнительная модель KataGo (`-human-model`), имитирующая ходы людей
+профиля `humanSLProfile`; это вероятностный ориентир, а не абсолютный ранг. При `--max-visits 1`
+сырая human-политика может недотягивать до заявленной метки, а на 9×9/13×13 модель обучалась
+преимущественно вне этих размеров; результаты годятся для сравнительной проверки и поиска
+грубых расхождений, а не для точной аттестации человеческого ранга.
 
 SGF: старый линейный путь (`SgfStore.Save`/`Load`) проверяет режим `--sgf`; дерево вариантов
 (`SgfStore.SaveTree`/`LoadTree`, `SgfReader.ReadTree`) в проверочный режим не входит — его держат

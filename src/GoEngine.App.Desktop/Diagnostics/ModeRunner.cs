@@ -71,6 +71,15 @@ internal static class ModeRunner
             return true;
         }
 
+        // Замер силы против внешнего эталона тоже ручной и со своими аргументами: строгий
+        // разбор защищает от опечатки перед многоминутным прогоном.
+        if (args.Contains(ModeArguments.Strength))
+        {
+            exitCode = StrengthMode.Run(args);
+
+            return true;
+        }
+
         foreach (var mode in PlainModes)
         {
             if (args.Contains(mode.Key))
