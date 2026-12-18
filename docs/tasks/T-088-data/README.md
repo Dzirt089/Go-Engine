@@ -36,6 +36,25 @@
 13,Kyu15,rank_15k,10,20261218,13x13-kyu15-rank15k-g10.csv
 ```
 
+`outName` должен быть уникальным (скрипт проверяет повторы): у каждого процесса свой `--out`.
+
+## Командная строка
+
+```powershell
+pwsh -NoProfile -File docs/tasks/T-088-data/run-strength-batch.ps1 `
+  -JobsPath <csv> -OutputDirectory artifacts/rank-calibration/out `
+  -LogDirectory artifacts/rank-calibration/logs -EigenThreads 8 -Parallel 2
+```
+
+- `-EigenThreads` по умолчанию 1, `-Parallel` по умолчанию 1.
+- Скрипт сам делает обязательный последовательный прогрев: одна партия 9×9 (`Kyu30` против
+  `rank_20k`, `--games 1 --seed 20261218`) — она распаковывает KataGo в
+  `artifacts/strength/katago-v1.19.0/`. Провал прогрева останавливает запуск.
+- Каждое задание пишет `--out <OutputDirectory>/<outName>` и лог `<LogDirectory>/<outName>.log`;
+  при ненулевом коде хотя бы одного задания скрипт возвращает 1.
+- Путь к приложению: `src/GoEngine.App.Desktop/bin/Debug/net8.0/GoEngine.App.Desktop.exe`
+  относительно корня репозитория. Нет файла — сначала `dotnet build src/GoEngine.sln --nologo`.
+
 ## Важно
 
 - `--eigen-threads > 1` ускоряет партии, но может менять их при одном seed (T-087);
@@ -43,3 +62,5 @@
 - Не запускать сборку/тесты в той же рабочей копии одновременно с калибровочными процессами,
   если сборка или тесты пишут в общие `bin/`/`obj/`; для тестов использовать `--no-build`
   и отдельные `TEMP`/`TMP`.
+- Для внутренних пар (`--calibrate`) отдельного скрипта нет: команда записывается в отчёт
+  вместе с seed, числом партий и `--out`.
