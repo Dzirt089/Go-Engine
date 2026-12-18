@@ -132,6 +132,7 @@ public sealed class SettingsViewTests
     public void Подсказка_Уровня_Объясняет_Кю_И_Дан()
     {
         // Находка QA L8: «30 кю … 5 дан · нейросеть» — ранги и техножаргон без объяснения.
+        // С T-088 подсказка говорит о калибровке под доску и нейросеть (D-163).
         var view = new SettingsView(AppSettings.Default);
         var hint = view.FindControl<TextBlock>("LevelHintText")!.Text ?? string.Empty;
 
@@ -139,6 +140,31 @@ public sealed class SettingsViewTests
         Assert.Contains("дан", hint, StringComparison.Ordinal);
         Assert.Contains("сильнее", hint, StringComparison.Ordinal);
         Assert.Contains("Нейросеть", hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Подсказка_Уровня_Говорит_О_Калибровке_Под_Доску_И_Нейросеть()
+    {
+        // Сила рангов теперь откалибрована под доску и модель (T-088): строка не должна
+        // обещать «просто силу соперника» без этой оговорки.
+        var view = new SettingsView(AppSettings.Default);
+        var hint = view.FindControl<TextBlock>("LevelHintText")!.Text;
+
+        Assert.Equal(
+            "Кю и дан — сила соперника, откалиброванная под выбранную доску и нейросеть: 30 кю — самый слабый, 1 кю сильнее 10 кю, дан сильнее любого кю. «Нейросеть» — соперник оценивает позицию обученной сетью, «перебор» — считает варианты ходы за ходом.",
+            hint);
+    }
+
+    [Fact]
+    public void Подсказка_Уровня_В_Подсказке_Мыши_Говорит_О_Калибровке()
+    {
+        // Та же честность в ToolTip: короткая формулировка тоже называет калибровку (T-088).
+        var view = new SettingsView(AppSettings.Default);
+        var tip = ToolTip.GetTip(view.FindControl<ComboBox>("LevelBox")!) as string;
+
+        Assert.Equal(
+            "Кю и дан — сила соперника, откалиброванная под выбранную доску и нейросеть: меньше кю — сильнее, 30 кю — самый слабый; дан сильнее любого кю.",
+            tip);
     }
 
     [Fact]
