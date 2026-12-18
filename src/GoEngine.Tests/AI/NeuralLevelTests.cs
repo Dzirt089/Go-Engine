@@ -51,27 +51,26 @@ public sealed class NeuralLevelTests
         // Старшая ступень с сетью просматривает больше итераций и реже ошибается наугад.
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
-            Assert.True(
-                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
-        }
+            var stronger = RankCalibration.For(DifficultyLevel.Kyu1, size);
+            var weaker = RankCalibration.For(DifficultyLevel.Kyu5, size);
 
-        Assert.True(DifficultyLevel.Kyu1.RandomnessPercent < DifficultyLevel.Kyu5.RandomnessPercent);
+            Assert.True(stronger.NeuralIterations > weaker.NeuralIterations, size.ToString());
+            Assert.True(stronger.RandomnessPercent < weaker.RandomnessPercent, size.ToString());
+        }
     }
 
     [Fact]
     public void Ступени_Лестницы_Идут_По_Возрастанию_Силы()
     {
-        // Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0).
-        // Бюджет в итерациях, а не во времени: время хода зависит от доски и машины (D-054).
+        // Порядок по силе: Kyu5 < Kyu1 < Dan5 на каждой доске; сила — из таблицы калибровки (T-088).
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
             Assert.True(
-                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
+                RankCalibration.For(DifficultyLevel.Kyu1, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu5, size).NeuralIterations);
             Assert.True(
-                DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size));
+                RankCalibration.For(DifficultyLevel.Dan5, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu1, size).NeuralIterations);
         }
     }
 

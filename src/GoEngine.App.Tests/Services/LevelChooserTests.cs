@@ -39,16 +39,16 @@ public sealed class LevelChooserTests
     [Fact]
     public void Ступени_Лестницы_Различаются_Бюджетом_Итераций()
     {
-        // Сила нейроступени задаётся числом итераций поиска: по силе Kyu5 (26) < Kyu1 (34)
-        // < Dan5 (44). Dan1 — MCTS по времени и в это сравнение не входит (D-054, T-086).
+        // Сила ступеней с сетью задаётся калиброванной таблицей: итерации растут от Kyu5 к Dan5
+        // на каждой доске (T-088, D-163).
         foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
         {
             Assert.True(
-                DifficultyLevel.Dan5.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size));
+                RankCalibration.For(DifficultyLevel.Dan5, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu1, size).NeuralIterations);
             Assert.True(
-                DifficultyLevel.Kyu1.NeuralBudget!.Value.For(size)
-                > DifficultyLevel.Kyu5.NeuralBudget!.Value.For(size));
+                RankCalibration.For(DifficultyLevel.Kyu1, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu5, size).NeuralIterations);
         }
     }
 

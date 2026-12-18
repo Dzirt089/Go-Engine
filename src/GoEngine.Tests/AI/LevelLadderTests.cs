@@ -3,12 +3,12 @@ using GoEngine.Core;
 
 namespace GoEngine.Tests;
 
-/// <summary>Тесты лестницы уровней: каждый уровень кю играет поиском, бюджеты растут к сильным.</summary>
+/// <summary>Тесты лестницы уровней: сила ступеней калибрована по доскам, монотонность обязательна.</summary>
 /// <remarks>
 /// Эвристики и случайные ходы остались селекторами, но в лестнице их нет: 30, 25 и 20 кю выглядели
-/// «тупыми» рядом с 15 кю с сетью (жалоба пользователя после живой игры). Бюджет с сетью задан
-/// в итерациях и падает с ростом доски: один вызов сети на 19×19 примерно вчетверо дороже, чем
-/// на 9×9 (D-047), поэтому одинаковое число итераций означало бы разное время ожидания (D-054).
+/// «тупыми» рядом с 15 кю с сетью (жалоба пользователя после живой игры). Калиброванная сила
+/// ступеней с сетью живёт в <see cref="RankCalibration"/> (T-088, D-163): она задаётся отдельно
+/// для 9×9, 13×13 и 19×19, потому что доски играют разные модели и разную силу.
 /// </remarks>
 public sealed class LevelLadderTests
 {
@@ -16,6 +16,9 @@ public sealed class LevelLadderTests
 
     /// <summary>Каталог моделей: файлов в нём нет, наличие модели решает подставная оценка.</summary>
     private const string ModelsDirectory = "models";
+
+    /// <summary>Все три размера доски приложения.</summary>
+    private static readonly BoardSize[] Sizes = [BoardSize.Size9, BoardSize.Size13, BoardSize.Size19];
 
     /// <summary>Лестница кю без обязательной сети: 30–8 кю.</summary>
     private static readonly DifficultyLevel[] KyuLadder =
@@ -29,7 +32,6 @@ public sealed class LevelLadderTests
     ];
 
     /// <summary>Ступени, которым сеть нужна всегда: 5 кю, 1 кю, 5 дан.</summary>
-    /// <remarks>Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0), T-086.</remarks>
     private static readonly DifficultyLevel[] NeuralLadder =
     [
         DifficultyLevel.Kyu5,
@@ -37,74 +39,61 @@ public sealed class LevelLadderTests
         DifficultyLevel.Dan5
     ];
 
-    /// <summary>Вся лестница от 30 кю до 5 дана в порядке возрастания силы.</summary>
-    /// <returns>Уровни по порядку.</returns>
-    private static IEnumerable<DifficultyLevel> Ladder() => KyuLadder.Concat(NeuralLadder);
-
     [Fact]
-    public void Бюджеты_Итераций_Строго_Растут_На_Досках_9x9_И_13x13()
+    public void Итерации_Сети_Не_Убывают_ПоЛестнице_На_Каждой_Доске()
     {
-        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13 })
+        foreach (var size in Sizes)
         {
-            var iterations = Ladder()
-                .Select(level => level.NeuralBudget!.Value.For(size))
+            var iterations = RankCalibration.Ladder
+                .Select(level => RankCalibration.For(level, size).NeuralIterations)
                 .ToList();
 
             Assert.Equal(iterations.OrderBy(value => value).ToList(), iterations);
-            Assert.Equal(iterations.Count, iterations.Distinct().Count());
         }
     }
 
     [Fact]
-    public void На_19x19_Бюджеты_Не_Убывают_А_Равенство_Разводит_Случайность()
+    public void Случайность_Не_Растёт_ПоЛестнице_На_Каждой_Доске()
     {
-        // На 19×19 один вызов сети дороже, поэтому у слабых ступеней итераций столько же,
-        // сколько у соседа выше: их различает случайность — она у слабого уровня строго больше.
-        var ladder = Ladder().ToList();
-        var iterations = ladder.Select(level => level.NeuralBudget!.Value.For19x19).ToList();
-
-        Assert.Equal(iterations.OrderBy(value => value).ToList(), iterations);
-
-        for (var index = 1; index < ladder.Count; index++)
+        foreach (var size in Sizes)
         {
-            if (iterations[index] == iterations[index - 1])
+            var randomness = RankCalibration.Ladder
+                .Select(level => RankCalibration.For(level, size).RandomnessPercent)
+                .ToList();
+
+            Assert.Equal(randomness.OrderByDescending(value => value).ToList(), randomness);
+        }
+    }
+
+    [Fact]
+    public void Соседние_Ступени_Отличаются_Силой_На_Каждой_Доске()
+    {
+        // Равенства пар достаточно, чтобы лестница перестала обещать разную силу: соседние ступени
+        // различаются хотя бы одним из двух параметров (T-088).
+        foreach (var size in Sizes)
+        {
+            var ladder = RankCalibration.Ladder;
+
+            for (var index = 1; index < ladder.Count; index++)
             {
+                var weaker = RankCalibration.For(ladder[index - 1], size);
+                var stronger = RankCalibration.For(ladder[index], size);
+
                 Assert.True(
-                    ladder[index - 1].RandomnessPercent > ladder[index].RandomnessPercent,
-                    $"{ladder[index - 1].Name} и {ladder[index].Name} не различаются ни бюджетом, ни случайностью");
+                    stronger != weaker,
+                    $"{ladder[index - 1].Name} и {ladder[index].Name} на {size} совпали");
             }
         }
     }
 
     [Fact]
-    public void На_Большой_Доске_Итераций_Не_Больше_Чем_На_Малой()
-    {
-        foreach (var level in KyuLadder.Concat(NeuralLadder).Append(DifficultyLevel.Dan1))
-        {
-            var budget = level.NeuralBudget!.Value;
-
-            Assert.True(budget.For19x19 <= budget.For13x13, level.Name);
-            Assert.True(budget.For13x13 <= budget.For9x9, level.Name);
-        }
-    }
-
-    [Fact]
-    public void Случайность_Не_Растёт_С_Уровнем()
-    {
-        var randomness = KyuLadder.Select(level => level.RandomnessPercent).ToList();
-
-        Assert.Equal(randomness.OrderByDescending(value => value).ToList(), randomness);
-        Assert.True(randomness[0] > randomness[^1]);
-    }
-
-    [Fact]
-    public void Нейроступени_Задают_Итерации_А_Не_Время()
+    public void Нейроступени_Требуют_Сеть()
     {
         Assert.All(NeuralLadder, level =>
         {
             Assert.Equal(SelectorKind.Neural, level.Kind);
             Assert.Null(level.TimeBudget);
-            Assert.NotNull(level.NeuralBudget);
+            Assert.True(level.NeedsNetwork);
         });
     }
 
@@ -140,13 +129,20 @@ public sealed class LevelLadderTests
     }
 
     [Fact]
-    public void С_Сетью_Уровень_Кю_Считает_Итерации_А_Не_Время()
+    public void С_Сетью_Все_Ступени_Играют_С_Калиброванной_Силой()
     {
-        foreach (var level in new[] { DifficultyLevel.Kyu30, DifficultyLevel.Kyu25, DifficultyLevel.Kyu20, DifficultyLevel.Kyu15 })
+        // Имя селектора несёт фактические число итераций и долю случайности: так тест видит,
+        // что AiFactory взял значения таблицы для этой доски, а не прежние числа уровня (T-088).
+        foreach (var level in RankCalibration.Ladder)
         {
-            var selector = level.CreateSelector(new Random(Seed), BoardSize.Size9, new FakeEvaluator(), ModelsDirectory);
+            foreach (var size in Sizes)
+            {
+                var strength = RankCalibration.For(level, size);
+                var selector = level.CreateSelector(new Random(Seed), size, new FakeEvaluator(), ModelsDirectory);
 
-            Assert.Contains("итераций с сетью", selector.Name, StringComparison.Ordinal);
+                Assert.Contains($"{strength.NeuralIterations} итераций с сетью", selector.Name, StringComparison.Ordinal);
+                Assert.Contains($"случайность {strength.RandomnessPercent}%", selector.Name, StringComparison.Ordinal);
+            }
         }
     }
 

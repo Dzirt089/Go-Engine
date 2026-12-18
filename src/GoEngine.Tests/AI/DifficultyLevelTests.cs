@@ -59,15 +59,24 @@ public sealed class DifficultyLevelTests
     [Fact]
     public void Kyu5_Ищет_Глубже_Чем_Kyu10()
     {
-        Assert.True(
-            DifficultyLevel.Kyu5.NeuralBudget!.Value.For9x9 > DifficultyLevel.Kyu10.NeuralBudget!.Value.For9x9);
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            Assert.True(
+                RankCalibration.For(DifficultyLevel.Kyu5, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu10, size).NeuralIterations);
+        }
     }
 
     [Fact]
     public void Kyu10_Ищет_Глубже_Чем_Kyu15()
     {
-        // Бюджеты в итерациях: время хода зависит от доски, а сравнение ступеней — нет (D-054).
-        Assert.True(DifficultyLevel.Kyu10.NeuralBudget is not null && DifficultyLevel.Kyu15.PlayoutBudget > 0);
+        // Сила ступеней с сетью — из таблицы калибровки (T-088), а не из общих чисел уровня.
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            Assert.True(
+                RankCalibration.For(DifficultyLevel.Kyu10, size).NeuralIterations
+                > RankCalibration.For(DifficultyLevel.Kyu15, size).NeuralIterations);
+        }
     }
 
     [Fact]
@@ -82,17 +91,22 @@ public sealed class DifficultyLevelTests
     [Fact]
     public void DifficultyLevel_Бюджеты_Сети_Растут_С_Уровнем()
     {
-        // Порядок по силе: Kyu5 (26/20) < Kyu1 (34/10) < Dan5 (44/0). Dan1 — MCTS по времени,
-        // его бюджет итераций не задаёт силу ступени, поэтому в нейролестницу не входит (T-086).
-        var budgets = new[]
+        // Сила ступеней с сетью задаётся калиброванной таблицей: итерации не убывают по лестнице
+        // на каждой доске (T-088, D-163). Dan1 — MCTS, но с моделью тоже играет по таблице.
+        var levels = new[]
         {
             DifficultyLevel.Kyu10, DifficultyLevel.Kyu8, DifficultyLevel.Kyu5,
-            DifficultyLevel.Kyu1, DifficultyLevel.Dan5
-        }
-        .Select(level => level.NeuralBudget!.Value.For9x9)
-        .ToList();
+            DifficultyLevel.Kyu1, DifficultyLevel.Dan1, DifficultyLevel.Dan5
+        };
 
-        Assert.Equal(budgets.OrderBy(budget => budget).ToList(), budgets);
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            var iterations = levels
+                .Select(level => RankCalibration.For(level, size).NeuralIterations)
+                .ToList();
+
+            Assert.Equal(iterations.OrderBy(value => value).ToList(), iterations);
+        }
     }
 
     [Fact]
@@ -126,7 +140,7 @@ public sealed class DifficultyLevelTests
         };
 
         Assert.All(ladder, level => Assert.True(
-            level.PlayoutBudget > 0 || level.TimeBudget is not null || level.NeuralBudget is not null));
+            level.PlayoutBudget > 0 || level.TimeBudget is not null || level.NeedsNetwork));
         Assert.All(ladder.Where(level => level != DifficultyLevel.Kyu5), level =>
             Assert.Equal(SelectorKind.Mcts, level.Kind));
         Assert.Equal(SelectorKind.Neural, DifficultyLevel.Kyu5.Kind);
