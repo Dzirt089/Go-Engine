@@ -42,10 +42,10 @@ public static class RankCalibration
     private static readonly int[] Randomness9x9 = [85, 60, 40, 25, 15, 8, 6, 5, 2, 0];
 
     /// <summary>Таблица итераций для 13×13 (модель <c>Main19x19</c>), в порядке <see cref="Ladder"/>.</summary>
-    private static readonly int[] Iterations13x13 = [1, 2, 2, 3, 4, 7, 8, 20, 22, 26];
+    private static readonly int[] Iterations13x13 = [1, 1, 2, 3, 4, 5, 6, 7, 10, 12];
 
     /// <summary>Таблица случайности для 13×13, в порядке <see cref="Ladder"/>.</summary>
-    private static readonly int[] Randomness13x13 = [60, 35, 25, 10, 6, 4, 4, 1, 0, 0];
+    private static readonly int[] Randomness13x13 = [60, 45, 25, 10, 10, 8, 5, 4, 3, 2];
 
     /// <summary>Таблица итераций для 19×19 (модель <c>Main19x19</c>), в порядке <see cref="Ladder"/>.</summary>
     private static readonly int[] Iterations19x19 = [1, 1, 1, 1, 2, 2, 3, 5, 7, 10];
