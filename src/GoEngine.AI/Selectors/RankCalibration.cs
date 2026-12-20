@@ -48,10 +48,10 @@ public static class RankCalibration
     private static readonly int[] Randomness13x13 = [60, 45, 25, 10, 10, 8, 5, 4, 3, 2];
 
     /// <summary>Таблица итераций для 19×19 (модель <c>Main19x19</c>), в порядке <see cref="Ladder"/>.</summary>
-    private static readonly int[] Iterations19x19 = [1, 1, 1, 1, 2, 2, 3, 5, 7, 10];
+    private static readonly int[] Iterations19x19 = [1, 1, 1, 1, 2, 2, 3, 4, 5, 7];
 
     /// <summary>Таблица случайности для 19×19, в порядке <see cref="Ladder"/>.</summary>
-    private static readonly int[] Randomness19x19 = [70, 55, 40, 28, 15, 8, 7, 2, 0, 0];
+    private static readonly int[] Randomness19x19 = [70, 55, 35, 28, 22, 15, 9, 6, 6, 2];
 
     /// <summary>Таблица «ступень + доска → сила».</summary>
     private static readonly Dictionary<(string Level, int Side), LevelStrength> Table = BuildTable();
