@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using GoEngine.AI;
 using GoEngine.App.Controls;
 using GoEngine.App.Rendering;
@@ -52,6 +53,130 @@ public sealed class BoardInputHeadlessTests
                 // Поиск соперника отменяется: его ответ пришёл бы уже после конца проверки.
                 model.CancelThinking();
                 await HeadlessScreen.WaitAsync(() => !model.IsThinking, "поиск хода соперника не остановился");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Перетаскивание_Ставит_Камень_Только_После_Отпускания()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var start = new GoPoint(4, 4);
+        var target = new GoPoint(5, 5);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+
+                Assert.Equal(start, board.PreviewPoint);
+                Assert.Equal(StoneColor.Black, board.PreviewColor);
+                Assert.True(model.Board.IsEmpty(start), "нажатие ещё не считается ходом");
+                Assert.Equal("0", model.MoveNumber);
+
+                HeadlessScreen.MoveTo(window, board, Pixel(board, target));
+
+                Assert.Equal(target, board.PreviewPoint);
+                Assert.True(model.Board.IsEmpty(target), "перемещение камня ещё не считается ходом");
+                Assert.Equal("0", model.MoveNumber);
+
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, target));
+
+                await HeadlessScreen.WaitAsync(
+                    () => !model.Board.IsEmpty(target),
+                    "после отпускания камня ход не применился");
+
+                Assert.Equal(StoneColor.Black, model.Board.At(target));
+                Assert.True(model.Board.IsEmpty(start), "камень должен встать в точку отпускания, а не нажатия");
+                Assert.Null(board.PreviewPoint);
+                Assert.NotEqual("0", model.MoveNumber);
+
+                model.CancelThinking();
+                await HeadlessScreen.WaitAsync(() => !model.IsThinking, "поиск хода соперника не остановился");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Отпускание_Вне_Доски_Отменяет_Перетаскивание()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var start = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+                var outside = new AvaloniaPoint(board.Bounds.Width + 20, board.Bounds.Height / 2);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+                HeadlessScreen.MoveTo(window, board, outside);
+
+                Assert.Null(board.PreviewPoint);
+
+                HeadlessScreen.ReleaseAt(window, board, outside);
+
+                Assert.True(model.Board.IsEmpty(start), "отпускание вне доски не должно ставить камень");
+                Assert.Equal("0", model.MoveNumber);
+                Assert.Null(board.PreviewPoint);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Правая_Кнопка_Мыши_Не_Начинает_Перетаскивание()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var start = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+                var pixel = Pixel(board, start);
+
+                HeadlessScreen.PressAt(window, board, pixel, MouseButton.Right);
+                Assert.Null(board.PreviewPoint);
+
+                HeadlessScreen.ReleaseAt(window, board, pixel, MouseButton.Right);
+
+                Assert.True(model.Board.IsEmpty(start), "правая кнопка не должна делать ход");
+                Assert.Equal("0", model.MoveNumber);
             }
             finally
             {

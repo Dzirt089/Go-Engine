@@ -42,6 +42,14 @@ public sealed class BoardControl : Control
     public static readonly StyledProperty<GoPoint?> CursorPointProperty =
         AvaloniaProperty.Register<BoardControl, GoPoint?>(nameof(CursorPoint));
 
+    /// <summary>Свойство камня в руке: точка, куда он встанет при отпускании.</summary>
+    public static readonly StyledProperty<GoPoint?> PreviewPointProperty =
+        AvaloniaProperty.Register<BoardControl, GoPoint?>(nameof(PreviewPoint));
+
+    /// <summary>Свойство цвета камня в руке: цвет стороны, которая сейчас ходит.</summary>
+    public static readonly StyledProperty<StoneColor?> PreviewColorProperty =
+        AvaloniaProperty.Register<BoardControl, StoneColor?>(nameof(PreviewColor));
+
     /// <summary>Свойство разметки территории: изменение перерисовывает доску.</summary>
     public static readonly StyledProperty<IReadOnlyList<StoneColor>?> TerritoryProperty =
         AvaloniaProperty.Register<BoardControl, IReadOnlyList<StoneColor>?>(nameof(Territory));
@@ -91,6 +99,8 @@ public sealed class BoardControl : Control
         LastMoveProperty,
         HoverPointProperty,
         CursorPointProperty,
+        PreviewPointProperty,
+        PreviewColorProperty,
         TerritoryProperty,
         DeadPointsProperty,
         HintPointProperty,
@@ -120,7 +130,11 @@ public sealed class BoardControl : Control
         // Курсор клавиатуры принадлежит доске: при смене размера (настройки партии или загрузка
         // SGF меньшего размера) старая точка может оказаться вне новой позиции. Такой курсор
         // обязан исчезнуть до первого Enter, иначе ход уйдёт с координатой вне доски (находка ревью D1).
-        BoardProperty.Changed.AddClassHandler<BoardControl>(static (control, _) => control.NormalizeCursor());
+        BoardProperty.Changed.AddClassHandler<BoardControl>(static (control, _) =>
+        {
+            control.NormalizeCursor();
+            control.CancelDrag();
+        });
     }
 
     /// <summary>Сколько раз изменение рисуемого свойства запросило перерисовку доски.</summary>
@@ -132,6 +146,7 @@ public sealed class BoardControl : Control
 
     private StoneAnimation _animation = StoneAnimation.None;
     private DateTimeOffset _lastFrame;
+    private int? _dragPointerId;
 
     /// <summary>Создаёт доску и запускает таймер кадров анимации.</summary>
     public BoardControl()
@@ -146,7 +161,7 @@ public sealed class BoardControl : Control
         _timer.Tick += OnAnimationTick;
     }
 
-    /// <summary>Игрок щёлкнул по пустой точке доски.</summary>
+    /// <summary>Игрок отпустил камень на пустой точке доски (или подтвердил ход с клавиатуры).</summary>
     public event EventHandler<MoveRequestedEventArgs>? MoveRequested;
 
     /// <summary>Запускает анимацию хода: появление камня и исчезновение снятых.</summary>
@@ -199,6 +214,20 @@ public sealed class BoardControl : Control
     {
         get => GetValue(CursorPointProperty);
         set => SetValue(CursorPointProperty, value);
+    }
+
+    /// <summary>Точка камня в руке при перетаскивании или <c>null</c>, если перетаскивания нет.</summary>
+    public GoPoint? PreviewPoint
+    {
+        get => GetValue(PreviewPointProperty);
+        set => SetValue(PreviewPointProperty, value);
+    }
+
+    /// <summary>Цвет камня в руке: цвет стороны, которая сейчас ходит, или <c>null</c>.</summary>
+    public StoneColor? PreviewColor
+    {
+        get => GetValue(PreviewColorProperty);
+        set => SetValue(PreviewColorProperty, value);
     }
 
     /// <summary>Владение точками для показа территории или <c>null</c>, если её не показываем.</summary>
@@ -319,7 +348,9 @@ public sealed class BoardControl : Control
                 ShapeBadges,
                 ShowCoordinates,
                 Outcome,
-                cursor));
+                cursor,
+                PreviewPoint,
+                PreviewColor));
         }
     }
 
@@ -431,14 +462,31 @@ public sealed class BoardControl : Control
 
         base.OnPointerPressed(e);
 
-        if (PointAt(e.GetPosition(this)) is not { } point)
+        // ЛКМ и касание «берут камень»: ход засчитывается только на отпускании (как в жизни).
+        // Правая и средняя кнопки ход не делают (D-084), а второй палец во время перетаскивания
+        // игнорируется, иначе два захвата указателя спорили бы за один камень.
+        if (_dragPointerId is not null)
         {
             return;
         }
 
-        // Кнопка мыши значения не имеет: пометок мёртвых по щелчку больше нет — их ставит
-        // программа (решение 2026-10-10, D-084), а левая кнопка остаётся ходом.
-        MoveRequested?.Invoke(this, new MoveRequestedEventArgs(point));
+        if (e.Pointer.Type == PointerType.Mouse && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (Board is not { } board
+            || PointAt(e.GetPosition(this)) is not { } point
+            || !board.IsEmpty(point))
+        {
+            return;
+        }
+
+        _dragPointerId = e.Pointer.Id;
+        SetCurrentValue(PreviewPointProperty, point);
+        SetCurrentValue(HoverPointProperty, null);
+        e.Pointer.Capture(this);
+        e.Handled = true;
     }
 
     /// <inheritdoc />
@@ -448,12 +496,65 @@ public sealed class BoardControl : Control
 
         base.OnPointerMoved(e);
 
-        var point = PointAt(e.GetPosition(this));
-        var hover = point is { } candidate && Board?.IsEmpty(candidate) == true ? candidate : (GoPoint?)null;
-
-        if (hover != HoverPoint)
+        if (_dragPointerId == e.Pointer.Id)
         {
-            SetCurrentValue(HoverPointProperty, hover);
+            UpdatePreview(e.GetPosition(this));
+            e.Handled = true;
+            return;
+        }
+
+        if (_dragPointerId is not null)
+        {
+            return;
+        }
+
+        UpdateHover(e.GetPosition(this));
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        base.OnPointerReleased(e);
+
+        if (_dragPointerId != e.Pointer.Id)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(this);
+        var release = EmptyPointNear(position);
+
+        _dragPointerId = null;
+        e.Pointer.Capture(null);
+        SetCurrentValue(PreviewPointProperty, null);
+        e.Handled = true;
+
+        if (e.Pointer.Type != PointerType.Touch)
+        {
+            UpdateHover(position);
+        }
+
+        if (release is { } point)
+        {
+            MoveRequested?.Invoke(this, new MoveRequestedEventArgs(point));
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        base.OnPointerCaptureLost(e);
+
+        // Захват может пропасть и без отпускания: системный жест, прокрутка, уход приложения.
+        // Это отмена, а не ход: камень возвращается «в руку», позиция не меняется. Чужой
+        // указатель (второй палец) захват не терял, поэтому проверяется номер своего.
+        if (_dragPointerId == e.Pointer.Id)
+        {
+            CancelDrag();
         }
     }
 
@@ -465,6 +566,66 @@ public sealed class BoardControl : Control
         base.OnPointerExited(e);
 
         SetCurrentValue(HoverPointProperty, null);
+
+        if (_dragPointerId is not null)
+        {
+            SetCurrentValue(PreviewPointProperty, null);
+        }
+    }
+
+    /// <summary>Отменяет перетаскивание без хода: убирает камень в руке и забывает указатель.</summary>
+    private void CancelDrag()
+    {
+        _dragPointerId = null;
+        SetCurrentValue(PreviewPointProperty, null);
+    }
+
+    /// <summary>Обновляет наведение на пустую точку под указателем.</summary>
+    /// <param name="position">Координаты указателя внутри элемента.</param>
+    private void UpdateHover(AvaloniaPoint position)
+    {
+        var point = PointAt(position);
+        var hover = point is { } candidate && Board?.IsEmpty(candidate) == true ? candidate : (GoPoint?)null;
+
+        if (hover != HoverPoint)
+        {
+            SetCurrentValue(HoverPointProperty, hover);
+        }
+    }
+
+    /// <summary>Переводит камень в руке на ближайшую пустую точку под указателем.</summary>
+    /// <param name="position">Координаты указателя внутри элемента.</param>
+    private void UpdatePreview(AvaloniaPoint position)
+    {
+        var preview = EmptyPointNear(position);
+
+        if (preview != PreviewPoint)
+        {
+            SetCurrentValue(PreviewPointProperty, preview);
+        }
+    }
+
+    /// <summary>Возвращает пустую точку под указателем или <c>null</c>, если её нет.</summary>
+    /// <param name="position">Координаты указателя внутри элемента.</param>
+    /// <returns>Ближайшая пустая точка доски в границах элемента или <c>null</c>.</returns>
+    /// <remarks>
+    /// В отличие от нажатия, перетаскивание не требует допуска тапа: камень следует за пальцем
+    /// и в зазоре между зонами, но за пределами элемента и над занятой точкой он пропадает.
+    /// </remarks>
+    private GoPoint? EmptyPointNear(AvaloniaPoint position)
+    {
+        var board = Board;
+
+        if (board is null || Bounds.Width <= 0 || Bounds.Height <= 0
+            || position.X < 0 || position.Y < 0 || position.X > Bounds.Width || position.Y > Bounds.Height)
+        {
+            return null;
+        }
+
+        var geometry = BoardGeometry.Fit(board.Size, (float)Bounds.Width, (float)Bounds.Height);
+        var point = geometry.NearestPoint((float)position.X, (float)position.Y);
+
+        return board.IsEmpty(point) ? point : null;
     }
 
     /// <summary>Точка в центре доски: с неё начинается курсор клавиатуры.</summary>
@@ -592,6 +753,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
     private readonly bool _showCoordinates;
     private readonly BoardOutcome _outcome;
     private readonly GoPoint? _cursor;
+    private readonly GoPoint? _preview;
+    private readonly StoneColor? _previewColor;
 
     internal BoardDrawOperation(
         Board board,
@@ -608,7 +771,9 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
         IReadOnlyList<ShapeBadge>? shapeBadges,
         bool showCoordinates,
         BoardOutcome outcome,
-        GoPoint? cursor)
+        GoPoint? cursor,
+        GoPoint? preview,
+        StoneColor? previewColor)
     {
         _board = board;
         _lastMove = lastMove;
@@ -624,6 +789,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
         _showCoordinates = showCoordinates;
         _outcome = outcome;
         _cursor = cursor;
+        _preview = preview;
+        _previewColor = previewColor;
         Bounds = bounds;
     }
 
@@ -668,6 +835,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
             _shapeBadges,
             _showCoordinates,
             _outcome,
-            _cursor);
+            _cursor,
+            _preview,
+            _previewColor);
     }
 }

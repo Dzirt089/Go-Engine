@@ -38,7 +38,7 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     /// </remarks>
     private static readonly string[] PropertyNames =
     [
-        nameof(Current), nameof(Board), nameof(LastMove), nameof(Title), nameof(GoalText), nameof(ToMoveText),
+        nameof(Current), nameof(Board), nameof(LastMove), nameof(Title), nameof(GoalText), nameof(ToMoveText), nameof(ToMoveColor),
         nameof(SizeText), nameof(Verdict), nameof(HasVerdict), nameof(Explanation), nameof(HasExplanation), nameof(ShapePoints), nameof(ShapeIsGood), nameof(Shapes), nameof(SelectedShape), nameof(SelectedShapeIndex), nameof(HasSeveralShapes),
             nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsSolved), nameof(CanBack), nameof(CanHint), nameof(HintPoint), nameof(CanGoPrevious),
@@ -210,6 +210,9 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
 
     /// <summary>Чей ход в текущей позиции.</summary>
     public string ToMoveText => StoneColorLabels.Label(_session.ToMove);
+
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
+    public StoneColor ToMoveColor => _session.ToMove;
 
     /// <summary>Размер доски задачи.</summary>
     public string SizeText => BoardSizes.Label(Current.Size);

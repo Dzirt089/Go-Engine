@@ -38,6 +38,9 @@ public static class BoardRenderer
     /// <summary>Цвет подсветки точки под курсором.</summary>
     private static readonly SKColor HoverColor = new(0x40, 0x40, 0x40, 0x60);
 
+    /// <summary>Непрозрачность камня в руке при перетаскивании.</summary>
+    private const byte PreviewStoneAlpha = 150;
+
     /// <summary>Цвет маркера последнего хода.</summary>
     private static readonly SKColor LastMoveColor = new(0xC0, 0x28, 0x18);
 
@@ -209,6 +212,8 @@ public static class BoardRenderer
     /// <param name="showCoordinates">Рисовать ли подписи координат.</param>
     /// <param name="outcome">Итог партии для подсветки края доски; <see cref="BoardOutcome.None"/> — без подсветки.</param>
     /// <param name="cursor">Точка курсора клавиатуры или <c>null</c>, если курсор не показывается.</param>
+    /// <param name="preview">Точка камня в руке при перетаскивании или <c>null</c>.</param>
+    /// <param name="previewColor">Цвет камня в руке или <c>null</c>, если перетаскивания нет.</param>
     /// <remarks>
     /// Координаты можно выключить: на телефоне доска 19×19 занимает те же точки, что и 9×9,
     /// и подписи в поле вокруг сетки становятся нечитаемыми. Решение принимает раскладка
@@ -231,7 +236,9 @@ public static class BoardRenderer
         IReadOnlyList<ShapeBadge>? badges = null,
         bool showCoordinates = true,
         BoardOutcome outcome = BoardOutcome.None,
-        Point? cursor = null)
+        Point? cursor = null,
+        Point? preview = null,
+        StoneColor? previewColor = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(board);
@@ -266,6 +273,13 @@ public static class BoardRenderer
         DrawTerritory(canvas, board, geometry, territory);
         DrawDeadMarks(canvas, board, geometry, deadPoints);
         DrawMarkers(canvas, geometry, lastMove, hover);
+
+        // Камень в руке рисуется после камней позиции: пока палец или кнопка удерживаются,
+        // он должен быть виден поверх доски и не сливаться с уже стоящими камнями.
+        if (preview is { } previewPoint && previewColor is { } previewStone)
+        {
+            DrawPreviewStone(canvas, geometry, previewPoint, previewStone);
+        }
 
         if (badges is not null)
         {
@@ -613,6 +627,50 @@ public static class BoardRenderer
     /// <returns>Прямоугольник знака.</returns>
     private static SKRect Square(SKPoint center, float half) =>
         new(center.X - half, center.Y - half, center.X + half, center.Y + half);
+
+    /// <summary>Рисует полупрозрачный камень в руке при перетаскивании.</summary>
+    /// <param name="canvas">Холст Skia.</param>
+    /// <param name="geometry">Геометрия доски.</param>
+    /// <param name="point">Точка под указателем.</param>
+    /// <param name="color">Цвет камня в руке.</param>
+    /// <remarks>
+    /// Полупрозрачность отличает предпросмотр от уже поставленного камня, а обводка белого
+    /// сохраняет его читаемым на светлом дереве. Если цвет не чёрный и не белый, камень не рисуется:
+    /// пустой цвет означает, что ход сейчас невозможен.
+    /// </remarks>
+    private static void DrawPreviewStone(SKCanvas canvas, BoardGeometry geometry, Point point, StoneColor color)
+    {
+        if (color != StoneColor.Black && color != StoneColor.White)
+        {
+            return;
+        }
+
+        var center = geometry.Pixel(point);
+        var fill = color == StoneColor.Black ? BlackStoneColor : WhiteStoneColor;
+
+        using (var paint = new SKPaint
+        {
+            Color = fill.WithAlpha(PreviewStoneAlpha),
+            IsAntialias = true,
+            Style = SKPaintStyle.Fill
+        })
+        {
+            canvas.DrawCircle(center, geometry.StoneRadius, paint);
+        }
+
+        if (color == StoneColor.White)
+        {
+            using var outline = new SKPaint
+            {
+                Color = WhiteStoneOutline.WithAlpha(PreviewStoneAlpha),
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = GridStrokeWidth
+            };
+
+            canvas.DrawCircle(center, geometry.StoneRadius, outline);
+        }
+    }
 
     /// <summary>Рисует подсветку наведения и маркер последнего хода.</summary>
     /// <param name="canvas">Холст Skia.</param>

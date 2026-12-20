@@ -48,6 +48,37 @@ public sealed class BoardGeometryTapTests
     }
 
     [Fact]
+    public void Ближайшая_Точка_При_Перетаскивании_Совпадает_С_Центром()
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+        var point = new Point(4, 4);
+        var center = geometry.Pixel(point);
+
+        Assert.Equal(point, geometry.NearestPoint(center.X, center.Y));
+    }
+
+    [Fact]
+    public void Ближайшая_Точка_При_Перетаскивании_Выбирается_И_В_Зазоре_Между_Точками()
+    {
+        // В отличие от тапа, перетаскиваемый камень не пропадает в зазоре: берётся ближайшее
+        // пересечение, иначе на телефоне камень мигал бы при каждом движении пальца.
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+        var center = geometry.Pixel(new Point(4, 4));
+
+        Assert.Equal(new Point(4, 4), geometry.NearestPoint(center.X + (geometry.Cell * 0.45f), center.Y));
+        Assert.Equal(new Point(5, 4), geometry.NearestPoint(center.X + (geometry.Cell * 0.55f), center.Y));
+    }
+
+    [Fact]
+    public void Ближайшая_Точка_При_Перетаскивании_Прижимается_К_Краю()
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, CanvasSize, CanvasSize);
+
+        Assert.Equal(new Point(0, 0), geometry.NearestPoint(0, 0));
+        Assert.Equal(new Point(8, 8), geometry.NearestPoint(CanvasSize, CanvasSize));
+    }
+
+    [Fact]
     public void Центр_Точки_Попадает_В_Неё_На_Всех_Размерах()
     {
         // Совместимость с проверочным режимом --check (CheckModes.PointMapping):

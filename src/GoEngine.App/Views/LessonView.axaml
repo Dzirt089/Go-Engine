@@ -27,6 +27,7 @@
                            Grid.Column="0"
                            Board="{Binding Board}"
                            LastMove="{Binding LastMove}"
+                           PreviewColor="{Binding ToMoveColor}"
                            HintPoint="{Binding HintPoint}"
                            HighlightPoints="{Binding Highlight}"
                            ShapePoints="{Binding ShapePoints}"

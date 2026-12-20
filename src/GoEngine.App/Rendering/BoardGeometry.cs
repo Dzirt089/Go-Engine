@@ -104,4 +104,23 @@ public readonly record struct BoardGeometry
 
         return new Point((byte)column, (byte)line);
     }
+
+    /// <summary>Возвращает ближайшую точку доски для перетаскиваемого камня.</summary>
+    /// <param name="x">Координата по горизонтали в пикселях.</param>
+    /// <param name="y">Координата по вертикали в пикселях.</param>
+    /// <returns>Ближайшее пересечение линий; у края координата прижимается к доске.</returns>
+    /// <remarks>
+    /// Отличается от <see cref="PointAt"/> отсутствием допуска: пока палец или кнопка удерживаются,
+    /// камень должен следовать за указателем и в зазоре между зонами тапа, иначе на телефоне
+    /// он мигал бы при каждом движении. Границы элемента проверяет вызывающий код: сама геометрия
+    /// не знает размер области рисования.
+    /// </remarks>
+    public Point NearestPoint(float x, float y)
+    {
+        var last = Size.Value - 1;
+        var column = Math.Clamp((int)MathF.Round((x - Origin) / Cell), 0, last);
+        var line = Math.Clamp((int)MathF.Round((y - Origin) / Cell), 0, last);
+
+        return new Point((byte)column, (byte)line);
+    }
 }

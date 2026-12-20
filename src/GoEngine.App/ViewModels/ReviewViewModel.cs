@@ -44,7 +44,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(Labels), nameof(ListCaption), nameof(SelectedIndex), nameof(GameTitle), nameof(GameSummary), nameof(Players),
         nameof(CanGoPreviousGame), nameof(CanGoNextGame),
         nameof(Result), nameof(NoteTitle), nameof(NoteText), nameof(HasNote), nameof(MoveInfo), nameof(HasMoveInfo), nameof(IsQuiz),
-        nameof(MoveCounter), nameof(Message), nameof(HasMessage), nameof(IsMessageGood), nameof(Board),
+        nameof(MoveCounter), nameof(Message), nameof(HasMessage), nameof(IsMessageGood), nameof(Board), nameof(ToMoveColor),
         nameof(HintPoint), nameof(CanHint), nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted),
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
@@ -288,6 +288,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Доска текущей позиции разбора.</summary>
     public Board Board => _session.Board;
+
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
+    public StoneColor ToMoveColor => _session.ToMove;
 
     /// <summary>Подсказка: точка на доске.</summary>
     public Point? HintPoint => _hint;

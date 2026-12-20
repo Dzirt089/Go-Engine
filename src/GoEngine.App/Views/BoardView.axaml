@@ -49,6 +49,7 @@
                                AutomationProperties.Name="Доска для игры в го"
                                Board="{Binding Board}"
                                LastMove="{Binding LastMove}"
+                               PreviewColor="{Binding ToMoveColor}"
                                Territory="{Binding Territory}" />
       </Border>
 

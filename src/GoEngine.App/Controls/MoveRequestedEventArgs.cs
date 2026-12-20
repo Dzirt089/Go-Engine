@@ -2,7 +2,7 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Controls;
 
-/// <summary>Запрос от доски: игрок щёлкнул по точке.</summary>
+/// <summary>Запрос от доски: игрок отпустил камень на точке.</summary>
 /// <remarks>
 /// Доска не решает, легален ли ход и чей он: она только сообщает точку. Правила проверяет партия
 /// в <c>Core</c>, а обрабатывает запрос вид.
@@ -12,9 +12,9 @@ namespace GoEngine.App.Controls;
 public sealed class MoveRequestedEventArgs : EventArgs
 {
     /// <summary>Создаёт аргументы события.</summary>
-    /// <param name="point">Точка, по которой щёлкнул игрок.</param>
+    /// <param name="point">Точка, на которой игрок отпустил камень.</param>
     public MoveRequestedEventArgs(Point point) => Point = point;
 
-    /// <summary>Точка, по которой щёлкнул игрок.</summary>
+    /// <summary>Точка, на которой игрок отпустил камень.</summary>
     public Point Point { get; }
 }

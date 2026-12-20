@@ -173,6 +173,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Кто ходит: «Чёрные» или «Белые».</summary>
     public string ToMove => StoneColorLabels.Label(_game.ToMove);
 
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
+    /// <remarks>
+    /// В сетевой партии, пока ход не мой, камень в руке не показывается: цвет пустой,
+    /// и доска не рисует предпросмотр.
+    /// </remarks>
+    public StoneColor ToMoveColor => _networkMode && !IsNetworkMyTurn ? StoneColor.Empty : _game.ToMove;
+
     /// <summary>Номер последнего хода.</summary>
     public string MoveNumber => _game.MoveNumber.ToString(CultureInfo.InvariantCulture);
 
@@ -2199,6 +2206,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(LastMove),
             nameof(LastCaptured),
             nameof(ToMove),
+            nameof(ToMoveColor),
             nameof(MoveNumber),
             nameof(Komi),
             nameof(ScoringRule),

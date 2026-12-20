@@ -35,7 +35,7 @@ public sealed class LessonViewModel : INotifyPropertyChanged
         nameof(Labels), nameof(ListCaption), nameof(SelectedIndex), nameof(LessonTitle), nameof(LessonSummary),
         nameof(StepTitle), nameof(StepText), nameof(StepCounter), nameof(Message), nameof(HasMessage), nameof(Shapes), nameof(SelectedShape), nameof(SelectedShapeIndex), nameof(HasSeveralShapes),
             nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
-        nameof(IsMessageGood), nameof(Board), nameof(HintPoint), nameof(Highlight), nameof(CanHint),
+        nameof(IsMessageGood), nameof(Board), nameof(ToMoveColor), nameof(HintPoint), nameof(Highlight), nameof(CanHint),
         nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted), nameof(IsStepTask),
         nameof(CanGoPreviousLesson), nameof(CanGoNextLesson),
         nameof(StepCount), nameof(StepNumber), nameof(AcceptedPoints),
@@ -205,6 +205,9 @@ public sealed class LessonViewModel : INotifyPropertyChanged
 
     /// <summary>Доска текущего шага.</summary>
     public Board Board => _session.Board;
+
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
+    public StoneColor ToMoveColor => _session.ToMove;
 
     /// <summary>Подсказка: точка на доске.</summary>
     public Point? HintPoint => _hint;

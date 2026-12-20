@@ -84,13 +84,63 @@ internal static class HeadlessScreen
         ArgumentNullException.ThrowIfNull(top);
         ArgumentNullException.ThrowIfNull(target);
 
-        var point = target.TranslatePoint(local, top)
-            ?? throw new InvalidOperationException($"Элемент {target.GetType().Name} не попал в дерево вида: щелчок невозможен.");
+        var point = ToTop(top, target, local);
 
         top.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
         top.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
         Pump();
     }
+
+    /// <summary>Нажимает кнопку мыши в точке внутри элемента, не отпуская её.</summary>
+    /// <param name="top">Верхний уровень.</param>
+    /// <param name="target">Элемент, по которому нажимают.</param>
+    /// <param name="local">Точка в координатах элемента.</param>
+    /// <param name="button">Кнопка мыши; по умолчанию левая.</param>
+    internal static void PressAt(TopLevel top, Control target, Point local, MouseButton button = MouseButton.Left)
+    {
+        ArgumentNullException.ThrowIfNull(top);
+        ArgumentNullException.ThrowIfNull(target);
+
+        top.MouseDown(ToTop(top, target, local), button, RawInputModifiers.None);
+        Pump();
+    }
+
+    /// <summary>Двигает указатель при нажатой кнопке в точку внутри элемента.</summary>
+    /// <param name="top">Верхний уровень.</param>
+    /// <param name="target">Элемент, в координатах которого задана точка.</param>
+    /// <param name="local">Точка в координатах элемента.</param>
+    internal static void MoveTo(TopLevel top, Control target, Point local)
+    {
+        ArgumentNullException.ThrowIfNull(top);
+        ArgumentNullException.ThrowIfNull(target);
+
+        top.MouseMove(ToTop(top, target, local), RawInputModifiers.None);
+        Pump();
+    }
+
+    /// <summary>Отпускает кнопку мыши в точке внутри элемента.</summary>
+    /// <param name="top">Верхний уровень.</param>
+    /// <param name="target">Элемент, в координатах которого задана точка.</param>
+    /// <param name="local">Точка в координатах элемента.</param>
+    /// <param name="button">Кнопка мыши; по умолчанию левая.</param>
+    internal static void ReleaseAt(TopLevel top, Control target, Point local, MouseButton button = MouseButton.Left)
+    {
+        ArgumentNullException.ThrowIfNull(top);
+        ArgumentNullException.ThrowIfNull(target);
+
+        top.MouseUp(ToTop(top, target, local), button, RawInputModifiers.None);
+        Pump();
+    }
+
+    /// <summary>Переводит точку элемента в координаты верхнего уровня.</summary>
+    /// <param name="top">Верхний уровень.</param>
+    /// <param name="target">Элемент в дереве вида.</param>
+    /// <param name="local">Точка в координатах элемента.</param>
+    /// <returns>Точка в координатах верхнего уровня.</returns>
+    /// <exception cref="InvalidOperationException">Элемент не попал в дерево вида.</exception>
+    private static Point ToTop(TopLevel top, Control target, Point local) =>
+        target.TranslatePoint(local, top)
+        ?? throw new InvalidOperationException($"Элемент {target.GetType().Name} не попал в дерево вида: ввод невозможен.");
 
     /// <summary>Доводит очередь диспетчера до пустоты: укладка и продолжения после щелчка.</summary>
     internal static void Pump() => Dispatcher.UIThread.RunJobs();

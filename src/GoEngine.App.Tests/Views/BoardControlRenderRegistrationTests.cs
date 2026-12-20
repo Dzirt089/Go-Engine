@@ -56,6 +56,22 @@ public sealed class BoardControlRenderRegistrationTests
         Assert.Equal(before + 2, control.RenderRequests);
     }
 
+    [Fact]
+    public void Смена_Камня_В_Руке_Запрашивает_Перерисовку()
+    {
+        // Камень в руке двигается вслед за пальцем на каждом ходе перетаскивания: без перерисовки
+        // он застыл бы на первой точке, а на экране остался бы после отпускания.
+        var control = new BoardControl();
+        var before = control.RenderRequests;
+
+        control.PreviewColor = GoEngine.Core.StoneColor.Black;
+        control.PreviewPoint = new GoPoint(4, 4);
+        control.PreviewPoint = new GoPoint(5, 4);
+        control.PreviewPoint = null;
+
+        Assert.Equal(before + 4, control.RenderRequests);
+    }
+
     /// <summary>Все свойства, объявленные в <see cref="BoardControl"/>.</summary>
     /// <returns>Свойства элемента в порядке объявления.</returns>
     private static IEnumerable<AvaloniaProperty> Properties() =>
