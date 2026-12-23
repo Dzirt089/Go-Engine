@@ -105,7 +105,7 @@ public sealed class MctsTree
         var toMove = node.ToMove.Opponent();
         var child = new MctsNode(move, node, board, toMove, LegalMoves.For(board, toMove));
 
-        node.Children.Add(child);
+        node.AddChild(child);
 
         return child;
     }

@@ -1,6 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:views="clr-namespace:GoEngine.App.Views"
         xmlns:vm="clr-namespace:GoEngine.App.ViewModels"
         x:Class="GoEngine.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -47,9 +46,10 @@
       </MenuItem>
     </Menu>
 
-    <!-- Оболочка режимов: партия и задачи. Вид партии живёт внутри неё и не пересоздаётся
-         при переключении, поэтому партия не сбрасывается. -->
-    <views:ShellView x:Name="ModeShell" />
+    <!-- Хост оболочки режимов: саму оболочку создаёт конструктор окна с явной моделью
+         (контейнер — единственное место сборки). Вид партии живёт внутри неё и не
+         пересоздаётся при переключении, поэтому партия не сбрасывается. -->
+    <ContentControl x:Name="ModeShellHost" />
 
   </DockPanel>
 

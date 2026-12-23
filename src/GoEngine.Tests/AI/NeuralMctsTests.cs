@@ -111,7 +111,7 @@ public sealed class NeuralMctsTests
         var selector = WithNet(evaluator, 4);
 
         var root = selector.Search(new Board(BoardSize.Size9), StoneColor.Black, Komi.For9x9);
-        var likely = root.Children.First();
+        var likely = root.Children[0];
 
         Assert.Equal(0.8, likely.Prior, 0.0001);
     }
@@ -145,7 +145,7 @@ public sealed class NeuralMctsTests
         var root = selector.Search(new Board(BoardSize.Size9), StoneColor.Black, Komi.For9x9);
 
         Assert.Equal(NeuralEvaluation.NeuralUntriedLimit, root.Children.Count);
-        Assert.True(root.Children.Exists(child => child.Children.Count > 0), "поиск не ушёл на второй уровень дерева");
+        Assert.True(root.Children.Any(child => child.Children.Count > 0), "поиск не ушёл на второй уровень дерева");
     }
 
     [ModelFact]

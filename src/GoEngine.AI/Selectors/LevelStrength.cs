@@ -8,6 +8,9 @@ namespace GoEngine.AI;
 /// </remarks>
 public readonly record struct LevelStrength
 {
+    /// <summary>Шкала процентов: доля случайности задаётся в процентах.</summary>
+    private const int PercentScale = 100;
+
     /// <summary>Создаёт калиброванную силу ступени.</summary>
     /// <param name="neuralIterations">Число итераций MCTS с сетью на ход; положительное.</param>
     /// <param name="randomnessPercent">Доля случайных ходов до поиска, 0…100 процентов.</param>
@@ -17,7 +20,7 @@ public readonly record struct LevelStrength
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(neuralIterations);
         ArgumentOutOfRangeException.ThrowIfNegative(randomnessPercent);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(randomnessPercent, 100);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(randomnessPercent, PercentScale);
 
         NeuralIterations = neuralIterations;
         RandomnessPercent = randomnessPercent;

@@ -31,6 +31,18 @@ public static class ReviewJson
     /// <summary>Что сказать игроку после неверного хода, если автор не задал свой текст.</summary>
     public const string DefaultFailure = "Пока не подходит: попробуйте другой ход.";
 
+    /// <summary>Буква белого цвета в поле <c>toMove</c>.</summary>
+    private const string WhiteMoveToken = "W";
+
+    /// <summary>Запись паса дефисом.</summary>
+    private const string PassTokenDash = "-";
+
+    /// <summary>Запись паса латинским словом.</summary>
+    private const string PassTokenEnglish = "pass";
+
+    /// <summary>Запись паса русским словом.</summary>
+    private const string PassTokenRussian = "пас";
+
     /// <summary>Читает обучающую партию из текста JSON.</summary>
     /// <param name="text">Содержимое файла партии.</param>
     /// <param name="id">Идентификатор партии; <c>null</c> — взять из файла (<c>id</c>).</param>
@@ -267,7 +279,7 @@ public static class ReviewJson
         // в файле его указывают только там, где вопрос задан не первому ходившему.
         List<Move> parsed = [];
         var color = element.TryGetProperty("toMove", out var toMove) && toMove.GetString() is { Length: > 0 } name
-            ? StoneColor.FromName<StoneColor>(name == "W" ? nameof(StoneColor.White) : nameof(StoneColor.Black))
+            ? StoneColor.FromName<StoneColor>(name == WhiteMoveToken ? nameof(StoneColor.White) : nameof(StoneColor.Black))
             : firstColor;
 
         var number = 0;
@@ -309,7 +321,10 @@ public static class ReviewJson
     /// <summary>Разбирает ход: точку SGF, пас или пустую строку.</summary>
     private static Result<Move> MoveOf(string? token, BoardSize size, StoneColor color, string where, int number)
     {
-        if (string.IsNullOrWhiteSpace(token) || token == "-" || token == "pass" || token == "пас")
+        if (string.IsNullOrWhiteSpace(token)
+            || token == PassTokenDash
+            || token == PassTokenEnglish
+            || token == PassTokenRussian)
         {
             return Result<Move>.Ok(Move.Pass(color));
         }

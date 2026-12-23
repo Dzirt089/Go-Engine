@@ -10,8 +10,9 @@
 `Kyu30`…`Kyu8`, `Kyu5`, `Kyu1`, `Dan1`, `Dan5`. Нейросеть обязательна для 5 кю, 1 кю и
 5 дана: без модели под размер доски эти уровни не создать. Остальные кю и 1 дан играют MCTS:
 с нейросетевой оценкой, когда модель для размера доски найдена (`AiFactory`), и перебором
-без неё (`Kyu10`/`Kyu8` — по времени, `Dan1` — 3 с на ход). Сила лестницы измерена
-калибровкой на 9×9 (`DECISIONS.md`, D-154, D-155); ранги и имена разложены по измеренной силе.
+без неё (`Kyu10`/`Kyu8` — по времени, `Dan1` — 3 с на ход). Сила лестницы откалибрована под
+каждую доску и модель (9×9, 13×13, 19×19; `DECISIONS.md`, D-163); без модели ранги и имена
+остаются номинальными (D-154, D-155).
 
 ## Границы проекта
 
@@ -46,9 +47,12 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
 | `AI` | `Core`, `System.*` | Avalonia, IO, БД |
 | `App` | `Core`, `AI`, `Problems`, `Multiplayer`, Avalonia, SkiaSharp | — |
 | `Multiplayer` | `Core`, `System.*` (сеть/криптография BCL) | Avalonia, SkiaSharp, логи |
-| `AI.Onnx` | `Core`, `AI`, ONNX Runtime | Avalonia, IO, БД |
+| `AI.Onnx` | `Core`, `AI`, ONNX Runtime | Avalonia, БД |
 | `Problems` | `Core`, `AI`, `System.Text.Json` | Avalonia, БД |
 | `Tests` | `Core`, `AI`, `AI.Onnx`, `Problems`, `Multiplayer`, xUnit | `App` |
+
+Файлы ONNX-моделей читает `OnnxEvaluator` (`GoEngine.AI.Onnx`): `System.IO` в этом слое допустим
+ради чтения файла модели (D-039, D-117), а не общей файловой работы.
 
 ## Технологический стек
 
@@ -56,6 +60,8 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
 - C# 12
 - Avalonia UI 11.3.x (сейчас 11.3.23; библиотека интерфейса — `Avalonia`, `Avalonia.Skia`, `Avalonia.Themes.Fluent`;
   `Avalonia.Desktop` — только в голове настольной версии, `Avalonia.Android` — только в голове Android)
+- `Avalonia.Headless` и `Avalonia.Headless.XUnit` 11.3.23 — UI-тесты без окна операционной
+  системы в отдельном проекте `GoEngine.App.Headless.Tests` (D-147; версия совпадает с Avalonia)
 - SkiaSharp (и `SkiaSharp.NativeAssets.Linux`: нативная библиотека Skia для Linux обязана
   совпадать по версии с управляемой, иначе сборка для Linux падает при запуске)
 - Microsoft.Extensions.Logging и Microsoft.Extensions.Logging.Abstractions — логирование;
@@ -136,7 +142,8 @@ src/
 │   ├── Problems/              задачи и уроки: библиотеки, сессии, проверка ходов и заданий
 │   ├── Onnx/                  признаки KataGo и загрузка модели (v2)
 │   └── Support/               стенды, позиции и построители для тестов
-└── GoEngine.App.Tests/        тесты слоя App (Services, Rendering)
+├── GoEngine.App.Tests/        тесты слоя App (Services, Rendering)
+└── GoEngine.App.Headless.Tests/ UI-тесты без окна на Avalonia.Headless (D-147)
 ```
 
 Пространства имён: у `Core` и `AI` — одно на проект (`GoEngine.Core`, `GoEngine.AI`): папки делят код
@@ -145,7 +152,7 @@ src/
 тестами `LayerBoundaryTests` (границы слоёв) и `NamespaceConventionTests` (пространства имён).
 
 В `GoEngine.sln` проекты лежат двумя папками решения — `src` и `tests` — и идут по слоям
-(`Core` → `AI` → `AI.Onnx` → `App` → `Tests` → `App.Tests`). Конфигурации — только
+(`Core` → `AI` → `AI.Onnx` → `App` → `Tests` → `App.Tests` → `App.Headless.Tests`). Конфигурации — только
 `Debug|Any CPU` и `Release|Any CPU`: сборки под системы задаются идентификатором `-r <rid>`.
 
 В корне репозитория лежат документы-контракты (`GO_RULES.md`, `backend.md`, `AGENTS.md`,
@@ -291,7 +298,7 @@ Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android �
 
 - Корневой namespace: `GoEngine`
 - Проекты: `GoEngine.Core`, `GoEngine.AI`, `GoEngine.AI.Onnx`, `GoEngine.App`,
-  `GoEngine.Tests`, `GoEngine.App.Tests`
+  `GoEngine.Tests`, `GoEngine.App.Tests`, `GoEngine.App.Headless.Tests`
 - Файлы: `PascalCase.cs`
 - Тесты: `{Что}_{Условие}_{Ожидание}.cs` (например, `Board_После_захвата_снимает_группу.cs`)
 
@@ -303,7 +310,8 @@ Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android �
 
 - [x] Правила игры реализованы полностью и покрыты тестами.
 - [x] Лестница из 10 уровней `Kyu30`…`Dan5` реализована и запускается; сила измерена
-      калибровкой на 9×9 (`DECISIONS.md`, D-154, D-155); нейросеть обязательна для 1 кю, 5 кю и 5 дана.
+      калибровкой на 9×9, 13×13 и 19×19 (`DECISIONS.md`, D-163; 9×9 — D-154, D-155);
+      нейросеть обязательна для 1 кю, 5 кю и 5 дана.
 - [x] UI запускается на Windows, macOS, Linux (публикации под три системы, T-029).
 - [x] Игра сохраняет и загружает SGF: линейную партию и дерево вариантов; `AB/AW/AE/HA/PL/RE/TB/TW`
       и неизвестные свойства переживают круг чтения-записи (D-151). Живой обмен с чужими
@@ -311,4 +319,5 @@ Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android �
 - [x] Игра работает без интернета.
 - [x] Нет утечек памяти при долгой партии (16 200 ходов, рост 0.6 МБ — режим `--stress`).
 - [x] Уровни 5–10 кю: MCTS с нейросетевой оценкой; 5 кю играет только с моделью, 10 и 8 кю —
-      с сетью при наличии модели, без неё — перебором (`DECISIONS.md`, D-154, D-155).
+      с сетью при наличии модели, без неё — перебором; сила нейросетевых уровней откалибрована
+      под все три доски (`DECISIONS.md`, D-163; D-154, D-155).

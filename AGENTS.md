@@ -44,6 +44,8 @@
 | `GoEngine.Multiplayer` | `Core`, `System.*` (сеть — его предмет) | Avalonia, БД |
 | `GoEngine.App` | `Core`, `AI`, `Problems`, `Multiplayer`, Avalonia, SkiaSharp, логирование | — |
 | `GoEngine.Tests` | `Core`, `AI`, `AI.Onnx`, `Problems`, `Multiplayer`, xUnit | `App` |
+| `GoEngine.App.Tests` | `App`, xUnit | `Avalonia.Headless` (платформа без окна — только в `Headless.Tests`) |
+| `GoEngine.App.Headless.Tests` | `App`, xUnit, `Avalonia.Headless`, `Avalonia.Headless.XUnit` | — |
 
 - **Core** — `Board`, `Move`, `Point`, `Group`, `GroupTracker`, `KoRule`, `Scorer`, `GameState`, `Result`.
 - **AI** — `IMoveSelector`, MCTS, эвристики, `DifficultyLevel`.
@@ -52,7 +54,9 @@
 - **App** — Avalonia, SkiaSharp, Views, ViewModels, хранение SGF и настроек.
 
 Головы `GoEngine.App.Desktop` и `GoEngine.App.Android` ссылаются на `App` и `GoEngine.AI.Onnx`;
-`GoEngine.AI.Onnx` — на `Core`, `AI` и ONNX Runtime. `GoEngine.App.Tests` ссылается на `App`.
+`GoEngine.AI.Onnx` — на `Core`, `AI` и ONNX Runtime. `GoEngine.App.Tests` и
+`GoEngine.App.Headless.Tests` ссылаются на `App`; `Headless.Tests` дополнительно — на
+`Avalonia.Headless` и `Avalonia.Headless.XUnit` (D-147).
 
 **Правило:** слой не может ссылаться на слой выше себя. Нарушение — критический баг архитектуры.
 

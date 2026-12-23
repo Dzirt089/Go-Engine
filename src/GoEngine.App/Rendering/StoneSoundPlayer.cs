@@ -22,7 +22,7 @@ public sealed class StoneSoundPlayer
     /// Шестьдесят миллисекунд — заметно меньше длительности самого звука, но достаточно, чтобы
     /// уведомления об одном ходе, пришедшие подряд, не превратились в несколько стуков.
     /// </remarks>
-    public static readonly TimeSpan MinInterval = TimeSpan.FromMilliseconds(60);
+    public static TimeSpan MinInterval { get; } = TimeSpan.FromMilliseconds(60);
 
     /// <summary>Играть ли звук: выбор игрока в настройках.</summary>
     /// <remarks>

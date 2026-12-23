@@ -85,6 +85,18 @@ public sealed class StoneSoundTests
     }
 
     [Fact]
+    public void МинимальнаяПауза_Объявлена_Свойством()
+    {
+        // Константа правила — свойство без сеттера, как и остальные публичные значения типа:
+        // поле в реестре перечислений не участвует и читается иначе, чем остальные константы.
+        var property = typeof(StoneSoundPlayer).GetProperty(nameof(StoneSoundPlayer.MinInterval));
+
+        Assert.NotNull(property);
+        Assert.NotNull(property.GetMethod);
+        Assert.Null(property.SetMethod);
+    }
+
+    [Fact]
     public void Ход_Два_Вызова_Дают_Одинаковые_Байты()
     {
         var first = StoneSound.Play(StoneSoundKind.Move).ToArray();

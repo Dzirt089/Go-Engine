@@ -17,6 +17,7 @@ public sealed class NetworkLobbyViewTests
         using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
         await using var lobby = new NetworkLobbyViewModel(
             game,
+            new Random(TestViewModel.Seed),
             new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
 
         var view = new NetworkLobbyView(lobby);

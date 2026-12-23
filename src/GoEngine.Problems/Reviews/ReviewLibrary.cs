@@ -2,11 +2,13 @@ namespace GoEngine.Problems;
 
 using GoEngine.Core;
 
-/// <summary>Библиотека обучающих партий: встроенный набор и внешние файлы.</summary>
+/// <summary>Библиотека обучающих партий: встроенный набор.</summary>
 /// <remarks>
 /// Устроена как <see cref="LessonLibrary"/>: партии лежат ресурсами сборки (<c>Games/*.json</c>)
 /// и потому доступны на всех платформах, включая Android, без правок упаковки. Свой набор можно
-/// положить рядом с приложением: <see cref="LoadFrom"/> читает каталог, переданный вызывающим.
+/// положить рядом с приложением: каталог с файлами читает слой <c>App</c>
+/// (<c>LocalContentLoader</c>), а разбор текста остаётся здесь — файлового ввода-вывода у слоя
+/// задач нет.
 /// </remarks>
 public static class ReviewLibrary
 {
@@ -41,44 +43,6 @@ public static class ReviewLibrary
         }
 
         return null;
-    }
-
-    /// <summary>Читает партии из каталога с файлами <c>*.json</c>.</summary>
-    /// <param name="directory">Каталог с файлами партий.</param>
-    /// <returns>Партии или причина отказа на русском языке.</returns>
-    /// <remarks>
-    /// Отказ возвращается, если каталога нет или хотя бы один файл не разбирается: молча
-    /// пропускать битую партию нельзя — игрок решит, что она просто исчезла.
-    /// </remarks>
-    public static Result<IReadOnlyList<ReviewGame>> LoadFrom(string directory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-
-        if (!Directory.Exists(directory))
-        {
-            return Result<IReadOnlyList<ReviewGame>>.Fail($"Каталог партий не найден: {directory}");
-        }
-
-        List<ReviewGame> games = [];
-        List<string> issues = [];
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(path => path, StringComparer.Ordinal))
-        {
-            var parsed = ReviewJson.Parse(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file));
-
-            if (parsed.IsSuccess)
-            {
-                games.Add(parsed.Value!);
-            }
-            else
-            {
-                issues.Add($"{Path.GetFileName(file)}: {parsed.Error}");
-            }
-        }
-
-        return issues.Count == 0
-            ? Result<IReadOnlyList<ReviewGame>>.Ok(games.AsReadOnly())
-            : Result<IReadOnlyList<ReviewGame>>.Fail(string.Join("; ", issues));
     }
 
     private static IReadOnlyList<ReviewGame> LoadEmbedded()

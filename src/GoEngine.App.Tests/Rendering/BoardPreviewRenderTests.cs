@@ -65,6 +65,17 @@ public sealed class BoardPreviewRenderTests
         Assert.Equal(Pixel(board, null, null), Pixel(board, point, null));
     }
 
+    [Fact]
+    public void Пустой_Цвет_Не_Рисует_Камень_В_Руке()
+    {
+        // StoneColor.Empty — цвет пустой точки доски, а не признак отсутствия камня:
+        // если он всё же пришёл в предпросмотр, доска обязана промолчать (A6).
+        var board = new Board(BoardSize.Size9);
+        var point = new Point(4, 4);
+
+        Assert.Equal(Pixel(board, null, null), Pixel(board, point, StoneColor.Empty));
+    }
+
     /// <summary>Рисует доску и возвращает цвет пикселя в центре точки.</summary>
     /// <param name="board">Позиция.</param>
     /// <param name="preview">Точка камня в руке или <c>null</c>.</param>

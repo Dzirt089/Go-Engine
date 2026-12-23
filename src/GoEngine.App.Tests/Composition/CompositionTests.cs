@@ -1,5 +1,6 @@
 using GoEngine.App.Composition;
 using GoEngine.App.ViewModels;
+using GoEngine.App.Views;
 
 namespace GoEngine.App.Tests;
 
@@ -45,6 +46,15 @@ public sealed class CompositionTests
         var problems = AppComposition.Resolve<ProblemViewModel>();
 
         Assert.NotEmpty(problems.Problems);
+    }
+
+    /// <summary>Вид оболочки создаётся фабрикой контейнера с явной моделью, без конструктора-локатора.</summary>
+    [Fact]
+    public void Вид_Оболочки_Создаётся_Контейнером()
+    {
+        var view = AppComposition.Resolve<ShellView>();
+
+        Assert.Same(AppComposition.Resolve<ShellViewModel>(), view.Shell);
     }
 
     /// <summary>Словарь терминов — transient: каждое открытие получает новый экземпляр.</summary>

@@ -1,5 +1,6 @@
 namespace GoEngine.AI;
 
+using System.Collections.ObjectModel;
 using GoEngine.Core;
 
 /// <summary>Узел дерева MCTS: позиция, ход в неё и статистика посещений.</summary>
@@ -12,6 +13,8 @@ using GoEngine.Core;
 public sealed class MctsNode
 {
     private readonly List<Move> _untriedMoves;
+    private readonly List<MctsNode> _children = [];
+    private readonly ReadOnlyCollection<MctsNode> _childrenView;
 
     /// <summary>Создаёт узел.</summary>
     /// <param name="move">Ход, которым пришли в узел; у корня — <see cref="Move.None"/>.</param>
@@ -31,6 +34,7 @@ public sealed class MctsNode
         Board = board;
         ToMove = toMove;
         _untriedMoves = [.. untriedMoves];
+        _childrenView = _children.AsReadOnly();
     }
 
     /// <summary>Ход, которым пришли в узел.</summary>
@@ -46,7 +50,8 @@ public sealed class MctsNode
     public StoneColor ToMove { get; }
 
     /// <summary>Дети узла — позиции после ходов из этой.</summary>
-    public List<MctsNode> Children { get; } = [];
+    /// <remarks>Список только для чтения: детей добавляет поиск через <see cref="AddChild"/>.</remarks>
+    public IReadOnlyList<MctsNode> Children => _childrenView;
 
     /// <summary>Сколько раз узел участвовал в playout'ах.</summary>
     public int Visits { get; private set; }
@@ -159,6 +164,16 @@ public sealed class MctsNode
         var mixed = ((1 - beta) * own) + (beta * rave);
 
         return mixed + (c * Math.Sqrt(Math.Log(Parent.Visits) / Visits));
+    }
+
+    /// <summary>Добавляет ребёнка в узел.</summary>
+    /// <param name="child">Новый дочерний узел.</param>
+    /// <exception cref="ArgumentNullException">Ребёнок не задан.</exception>
+    internal void AddChild(MctsNode child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+
+        _children.Add(child);
     }
 
     /// <summary>Учитывает результат симуляции, в которой ход узла игрался где угодно.</summary>

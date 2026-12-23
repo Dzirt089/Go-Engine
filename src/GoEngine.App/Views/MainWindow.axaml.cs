@@ -19,15 +19,33 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class MainWindow : Window
 {
-    /// <summary>Создаёт окно партии.</summary>
+    /// <summary>Оболочка режимов, созданная с явной моделью.</summary>
+    private readonly ShellView _shell;
+
+    /// <summary>Создаёт окно партии с готовой моделью оболочки.</summary>
+    /// <param name="shell">Модель оболочки: режимы, партия, обучение и обновление.</param>
+    /// <exception cref="ArgumentNullException">Модель оболочки не задана.</exception>
+    /// <exception cref="DomainException">В разметке окна нет хоста оболочки.</exception>
     /// <remarks>
     /// Своей копии настроек у окна нет: их единственный источник — модель представления партии.
     /// Пока копия была, диалог настроек показывал «25 кю», когда панель играла «10 кю»
-    /// (жалоба пользователя 2026-10-03 «не синхронизирован уровень AI»).
+    /// (жалоба пользователя 2026-10-03 «не синхронизирован уровень AI»). Оболочка создаётся
+    /// здесь с явной моделью: разметка окна больше не вызывает конструктор вида без параметров.
     /// </remarks>
-    public MainWindow()
+    public MainWindow(ShellViewModel shell)
     {
+        ArgumentNullException.ThrowIfNull(shell);
+
         AvaloniaXamlLoader.Load(this);
+
+        _shell = new ShellView(shell);
+
+        if (this.FindControl<ContentControl>("ModeShellHost") is not { } host)
+        {
+            throw new DomainException("В окне нет места для оболочки режимов: разметка окна повреждена.");
+        }
+
+        host.Content = _shell;
 
         DataContext = ViewModel;
 
@@ -62,8 +80,7 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel => Board.ViewModel;
 
     /// <summary>Оболочка режимов: в ней живут виды партии и задач.</summary>
-    private ShellView Shell => this.FindControl<ShellView>("ModeShell")
-        ?? throw new DomainException("В окне нет оболочки режимов: разметка окна повреждена.");
+    private ShellView Shell => _shell;
 
     /// <summary>Доска с панелью статуса — внутри оболочки режимов.</summary>
     private BoardView Board => Shell.GameArea

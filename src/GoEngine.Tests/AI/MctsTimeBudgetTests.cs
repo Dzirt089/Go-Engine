@@ -12,7 +12,8 @@ public sealed class MctsTimeBudgetTests
     [Fact]
     public async Task Mcts_Останавливается_По_TimeBudget()
     {
-        var fake = new FakeTimeProvider();
+        // Часы сдвигаются при каждом чтении: поиск сам дойдёт до границы бюджета, без ручного цикла.
+        var fake = new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(100) };
         var selector = new MctsMoveSelector(
             new Random(Seed),
             new PlayoutPolicy(),
@@ -23,14 +24,17 @@ public sealed class MctsTimeBudgetTests
 
         var search = Task.Run(() => selector.Search(board, StoneColor.Black, Komi.For9x9));
 
-        // FakeTimeProvider само время не двигает: подталкиваем его, пока поиск не упрётся в бюджет.
-        while (!search.IsCompleted)
+        MctsNode root;
+        try
         {
-            fake.Advance(TimeSpan.FromMilliseconds(100));
-            await Task.Delay(10);
+            root = await search.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException("MCTS не завершил поиск по TimeBudget за 10 секунд.", exception);
         }
 
-        Assert.True((await search).Visits > 0);
+        Assert.True(root.Visits > 0);
     }
 
     [Fact]

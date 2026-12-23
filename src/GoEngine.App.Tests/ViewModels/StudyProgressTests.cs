@@ -143,6 +143,7 @@ public sealed class StudyProgressTests
 
         var shell = ShellViewModel.Create(
             AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
+            new Random(TestViewModel.Seed),
             null,
             null,
             progress: progress);
@@ -157,6 +158,7 @@ public sealed class StudyProgressTests
     {
         var shell = ShellViewModel.Create(
             AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
+            new Random(TestViewModel.Seed),
             null,
             null);
         var raised = 0;

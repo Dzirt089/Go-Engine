@@ -211,8 +211,9 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     /// <summary>Чей ход в текущей позиции.</summary>
     public string ToMoveText => StoneColorLabels.Label(_session.ToMove);
 
-    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
-    public StoneColor ToMoveColor => _session.ToMove;
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке, или <c>null</c> в решённой задаче.</summary>
+    /// <remarks>Решённая задача ходов не принимает — предпросмотра в ней нет (A6).</remarks>
+    public StoneColor? ToMoveColor => !IsSolved ? _session.ToMove : null;
 
     /// <summary>Размер доски задачи.</summary>
     public string SizeText => BoardSizes.Label(Current.Size);

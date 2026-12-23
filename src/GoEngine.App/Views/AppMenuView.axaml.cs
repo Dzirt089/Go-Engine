@@ -11,6 +11,10 @@ namespace GoEngine.App.Views;
 /// <summary>Общее меню приложения: выбор экрана, «О программе» и выход из игры.</summary>
 /// <remarks>
 /// <para>
+/// Вид создаётся оболочкой с готовой моделью; конструктора без зависимостей и чтения файлов
+/// настроек в самом виде нет.
+/// </para>
+/// <para>
 /// Это раздел «Меню» нижней навигации телефона. Всё, что здесь есть, принадлежит приложению,
 /// а не партии: выбор экрана (главная, партия с ИИ, обучение), оформление, справка и выход.
 /// Меню партии и «Настройка партии» живут в разделе «Партия» — они действуют на партию
@@ -24,12 +28,6 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class AppMenuView : UserControl
 {
-    /// <summary>Создаёт вид общего меню с настройками из файла и оценкой сети, заданной головой.</summary>
-    public AppMenuView()
-        : this(ShellViewModel.Create(SettingsStore.Load(), global::GoEngine.App.App.Evaluator))
-    {
-    }
-
     /// <summary>Создаёт вид общего меню с моделью оболочки.</summary>
     /// <param name="shell">Модель оболочки: в ней режим и его переключение.</param>
     public AppMenuView(ShellViewModel shell)

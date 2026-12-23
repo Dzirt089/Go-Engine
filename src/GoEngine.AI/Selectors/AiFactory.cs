@@ -17,6 +17,7 @@ public static class AiFactory
     /// <param name="modelsDirectory">Каталог с файлами моделей: из него оценщик берёт модель для доски.</param>
     /// <returns>Селектор, играющий на уровне.</returns>
     /// <exception cref="ArgumentNullException">Уровень или источник случайности не задан.</exception>
+    /// <exception cref="ArgumentException">Каталог моделей задан пустой строкой или пробелами.</exception>
     /// <exception cref="AiException">У уровня неизвестный вид селектора.</exception>
     /// <exception cref="DomainException">Ступени нужна модель, но размер доски, оценщик или каталог
     /// не переданы либо модели под этот размер нет.</exception>
@@ -36,6 +37,11 @@ public static class AiFactory
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(random);
+
+        if (modelsDirectory is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(modelsDirectory);
+        }
 
         if (level.NeedsNetwork)
         {

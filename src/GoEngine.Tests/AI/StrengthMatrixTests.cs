@@ -61,14 +61,19 @@ public sealed class StrengthMatrixTests
     }
 
     [Fact]
-    public void Матрица_Силы_Замер_Работает()
+    public void Матрица_Силы_Замер_Детерминирован()
     {
-        var wins = StrengthBenchmark.PlayMatch(
-            random => AiFactory.Create(DifficultyLevel.Kyu20, random),
-            random => AiFactory.Create(DifficultyLevel.Kyu25, random));
+        var first = Measure();
+        var second = Measure();
 
-        Assert.InRange(wins, 0, StrengthBenchmark.Games);
+        Assert.Equal(first, second);
     }
+
+    /// <summary>Проводит один замер матча 20 кю против 25 кю.</summary>
+    /// <returns>Число партий, выигранных испытуемым уровнем.</returns>
+    private static int Measure() => StrengthBenchmark.PlayMatch(
+        random => AiFactory.Create(DifficultyLevel.Kyu20, random),
+        random => AiFactory.Create(DifficultyLevel.Kyu25, random));
 
     /// <summary>Играет всю матрицу пар.</summary>
     /// <returns>Итоги всех сыгранных партий.</returns>

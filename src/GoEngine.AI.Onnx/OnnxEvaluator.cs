@@ -21,13 +21,28 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// случайное завершение процесса. Заодно сериализуются одновременные `Run` — поиск один,
     /// лишняя параллельность ничего не ускоряет.
     /// </remarks>
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly object _sync = new();
 
     private ModelSession _session;
 
+    private string? _loadedPath;
+
+    private int _sessionLoads;
+
     private bool _disposed;
 
-    private OnnxEvaluator(ModelSession session) => _session = session;
+    private OnnxEvaluator(ModelSession session)
+    {
+        _session = session;
+        _loadedPath = NormalizePath(session.Path);
+        _sessionLoads = 1;
+    }
+
+    /// <summary>Сколько сессий модели создал оценщик: счётчик для тестов кэширования.</summary>
+    internal int SessionLoads => Volatile.Read(ref _sessionLoads);
 
     /// <summary>Путь к загруженной модели.</summary>
     public string Path
@@ -171,7 +186,9 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// <remarks>
     /// Профили моделей — <c>DECISIONS.md</c>, D-039. Если профиля или файла нет, прежняя модель
     /// остаётся на месте: оценщик продолжает работать с тем, что было, а уровни Дан для этого
-    /// размера интерфейс не предлагает.
+    /// размера интерфейс не предлагает. Повторная загрузка той же модели (тот же профиль и
+    /// каталог) не пересоздаёт сессию: смена доски туда-обратно не должна заново читать
+    /// десятки мегабайт с диска. Другой размер заменяет сессию.
     /// </remarks>
     public bool LoadModelForBoardSize(int boardSize, string modelsDirectory)
     {
@@ -184,7 +201,27 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
 
         var path = System.IO.Path.Combine(modelsDirectory, profile.FileName);
 
-        return File.Exists(path) && Replace(path);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        var normalized = NormalizePath(path);
+
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            if (string.Equals(_loadedPath, normalized, PathComparison))
+            {
+                return true;
+            }
+        }
+
+        return Replace(path, normalized);
     }
 
     /// <inheritdoc />
@@ -208,10 +245,13 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
 
     /// <summary>Заменяет сессию вывода моделью из файла.</summary>
     /// <param name="path">Путь к файлу модели.</param>
+    /// <param name="normalizedPath">Нормализованный путь: по нему опознаётся уже загруженная модель.</param>
     /// <returns><c>true</c>, если модель загружена; иначе <c>false</c>.</returns>
     /// <remarks>Новая сессия создаётся до освобождения прежней: при отказе прежняя остаётся рабочей.</remarks>
-    private bool Replace(string path)
+    private bool Replace(string path, string normalizedPath)
     {
+        Interlocked.Increment(ref _sessionLoads);
+
         var created = ModelSession.Create(path);
 
         if (!created.IsSuccess)
@@ -230,11 +270,25 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
                 return false;
             }
 
+            if (string.Equals(_loadedPath, normalizedPath, PathComparison))
+            {
+                // Пока создавалась сессия, ту же модель уже загрузил другой поток.
+                created.Value!.Dispose();
+
+                return true;
+            }
+
             var previous = _session;
             _session = created.Value!;
+            _loadedPath = normalizedPath;
             previous.Dispose();
         }
 
         return true;
     }
+
+    /// <summary>Нормализует путь к модели: относительный и абсолютный пути одной модели совпадают.</summary>
+    /// <param name="path">Путь к файлу модели.</param>
+    /// <returns>Полный путь.</returns>
+    private static string NormalizePath(string path) => System.IO.Path.GetFullPath(path);
 }

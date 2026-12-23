@@ -4,7 +4,10 @@ namespace GoEngine.Core;
 /// <remarks>
 /// Позиционная запись не может валидировать значение, поэтому конструктор объявлен явно,
 /// а <see cref="Value"/> доступно только для чтения: недопустимый размер нельзя получить
-/// ни через <c>new</c>, ни через <c>with</c>.
+/// ни через <c>new</c>, ни через <c>with</c>. Исключение — <c>default(BoardSize)</c>:
+/// у неинициализированной структуры <see cref="Value"/> равно 0, и этот размер недопустим;
+/// потребители размера обязаны отклонять его (например, <c>RankCalibration.For</c> бросает
+/// <see cref="DomainException"/>).
 /// </remarks>
 public readonly record struct BoardSize
 {

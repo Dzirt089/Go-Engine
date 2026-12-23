@@ -173,12 +173,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Кто ходит: «Чёрные» или «Белые».</summary>
     public string ToMove => StoneColorLabels.Label(_game.ToMove);
 
-    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке, или <c>null</c>, если ход недоступен.</summary>
     /// <remarks>
-    /// В сетевой партии, пока ход не мой, камень в руке не показывается: цвет пустой,
-    /// и доска не рисует предпросмотр.
+    /// В сетевой партии, пока ход не мой, на паузе и после итога партии камень в руке
+    /// не показывается: свойство отдаёт <c>null</c>, и доска не начинает перетаскивание.
+    /// <see cref="StoneColor.Empty"/> для этого не используется — это цвет пустой точки доски (A6).
     /// </remarks>
-    public StoneColor ToMoveColor => _networkMode && !IsNetworkMyTurn ? StoneColor.Empty : _game.ToMove;
+    public StoneColor? ToMoveColor
+    {
+        get
+        {
+            if (!CanPlayMove || HasOutcome)
+            {
+                return null;
+            }
+
+            return _game.ToMove;
+        }
+    }
 
     /// <summary>Номер последнего хода.</summary>
     public string MoveNumber => _game.MoveNumber.ToString(CultureInfo.InvariantCulture);
@@ -367,12 +379,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Цвет снятых камней: это цвет соперника сделавшего ход.</summary>
     public StoneColor LastCapturedColor => LastCaptured.Count == 0 ? StoneColor.Empty : _game.ToMove;
 
-    /// <summary>Ранг уровня словами: «20 кю» или «5 дан».</summary>
+    /// <summary>Ранг фактического уровня словами: «20 кю» или «5 дан».</summary>
     /// <remarks>
     /// Только ранг: по этой строке проверяют себя режимы приложения (<c>--state</c>, <c>--e2e</c>).
+    /// Показывается фактический уровень <see cref="EffectiveLevel"/>: сохранённая ступень
+    /// с обязательной сетью без модели для доски откатывается на 10 кю.
     /// Движок и бюджет называет <see cref="LevelDescription"/>.
     /// </remarks>
-    public string Level => LevelChooser.Rank(CurrentLevel);
+    public string Level => LevelChooser.Rank(EffectiveLevel());
 
     /// <summary>Уровень и движок одной строкой: «5 дан · нейросеть 9×9» или «20 кю · перебор».</summary>
     /// <remarks>
@@ -385,9 +399,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// «MCTS без сети».
     /// </remarks>
     public string LevelDescription =>
-        LevelChooser.Describe(CurrentLevel, _settings.ToBoardSize(), HasModelFor(_settings.ToBoardSize()));
+        LevelChooser.Describe(EffectiveLevel(), _settings.ToBoardSize(), HasModelFor(_settings.ToBoardSize()));
 
-    /// <summary>Уровень, которым играет партия прямо сейчас.</summary>
+    /// <summary>Сохранённый уровень настроек партии: с ним сравнивает выбор <see cref="SelectedLevelIndex"/>.</summary>
+    /// <remarks>
+    /// Может отличаться от фактического <see cref="EffectiveLevel"/>, если для выбранной доски
+    /// нет модели: сохранённый выбор остаётся, чтобы вернуть его при смене доски, а играет
+    /// партия фактическим уровнем.
+    /// </remarks>
     public DifficultyLevel CurrentLevel => _settings.ToDifficultyLevel();
 
     /// <summary>Цвет игрока словами.</summary>
@@ -715,6 +734,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             for (var index = 0; index < options.Count; index++)
             {
                 if (options[index] == current)
+                {
+                    return index;
+                }
+            }
+
+            // Сохранённого уровня нет в списке для этой доски — показываем фактический,
+            // которым партия играет после отката (A1).
+            var effective = EffectiveLevel();
+
+            for (var index = 0; index < options.Count; index++)
+            {
+                if (options[index] == effective)
                 {
                     return index;
                 }
@@ -1981,8 +2012,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private DifficultyLevel EffectiveLevel()
     {
         var level = _settings.ToDifficultyLevel();
+        var size = _settings.ToBoardSize();
 
-        return level.NeedsNetwork && (_evaluator is null || global::GoEngine.App.App.ModelsDirectory is null)
+        return level.NeedsNetwork && (!HasModelFor(size) || global::GoEngine.App.App.ModelsDirectory is null)
             ? DifficultyLevel.Kyu10
             : level;
     }

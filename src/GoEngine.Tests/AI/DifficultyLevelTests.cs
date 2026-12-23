@@ -11,23 +11,26 @@ public sealed class DifficultyLevelTests
     /// <summary>Каталог моделей для тестов: файлов в нём нет, наличие модели решает подстановка.</summary>
     private const string ModelsDirectory = "models";
 
-    /// <summary>Все уровни первой версии: от 30 кю до 5 кю.</summary>
-    private static readonly string[] LevelNames = ["Kyu30", "Kyu25", "Kyu20", "Kyu15", "Kyu10", "Kyu8", "Kyu5"];
+    /// <summary>Все уровни лестницы: от 30 кю до 5 дана.</summary>
+    private static readonly string[] LevelNames =
+    [
+        "Kyu30", "Kyu25", "Kyu20", "Kyu15", "Kyu10", "Kyu8", "Kyu5", "Kyu1", "Dan1", "Dan5"
+    ];
 
     [Fact]
     public void DifficultyLevel_Все_Уровни_Создают_Селектор()
     {
-        // 5 кю требует сеть, поэтому оценщик передаётся всем уровням: остальные используют его
-        // как необязательный бюджет итераций.
+        // 5 кю, 1 кю и 5 дан требуют сеть, поэтому оценщик передаётся всем уровням: остальные
+        // используют его как необязательный путь с калиброванной силой.
         Assert.All(LevelNames, name =>
             Assert.NotNull(DifficultyLevel.FromName<DifficultyLevel>(name).CreateSelector(
                 new Random(Seed), BoardSize.Size9, new FakeEvaluator(), ModelsDirectory)));
     }
 
     [Fact]
-    public void DifficultyLevel_Семь_Уровней()
+    public void DifficultyLevel_Десять_Уровней_Лестницы()
     {
-        Assert.Equal(7, LevelNames.Length);
+        Assert.Equal(LevelNames, RankCalibration.Ladder.Select(level => level.Name));
     }
 
     [Fact]

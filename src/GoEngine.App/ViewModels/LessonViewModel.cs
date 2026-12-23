@@ -206,8 +206,9 @@ public sealed class LessonViewModel : INotifyPropertyChanged
     /// <summary>Доска текущего шага.</summary>
     public Board Board => _session.Board;
 
-    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
-    public StoneColor ToMoveColor => _session.ToMove;
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке, или <c>null</c> вне задания.</summary>
+    /// <remarks>На объяснении и после прохождения урока ход недоступен — предпросмотра нет (A6).</remarks>
+    public StoneColor? ToMoveColor => IsStepTask && !IsCompleted ? _session.ToMove : null;
 
     /// <summary>Подсказка: точка на доске.</summary>
     public Point? HintPoint => _hint;

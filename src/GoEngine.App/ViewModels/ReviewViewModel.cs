@@ -289,8 +289,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Доска текущей позиции разбора.</summary>
     public Board Board => _session.Board;
 
-    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке.</summary>
-    public StoneColor ToMoveColor => _session.ToMove;
+    /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке, или <c>null</c> вне вопроса.</summary>
+    /// <remarks>Партию ведёт запись: ход игрок ищет только в вопросе разбора, и предпросмотр есть только там (A6).</remarks>
+    public StoneColor? ToMoveColor => IsQuiz ? _session.ToMove : null;
 
     /// <summary>Подсказка: точка на доске.</summary>
     public Point? HintPoint => _hint;

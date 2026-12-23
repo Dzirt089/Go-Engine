@@ -183,7 +183,7 @@ public sealed class UpdateViewModelTests
 
         var handler = new StubHandler(Manifest("0.2.15"), Payload, offline: false);
         var model = new UpdateViewModel(Service(handler, new StubInstaller(), directory.Path));
-        var shell = ShellViewModel.Create(Settings(), null, null, updates: model);
+        var shell = ShellViewModel.Create(Settings(), new Random(TestViewModel.Seed), null, null, updates: model);
 
         await shell.CheckUpdatesOnStartAsync();
         await shell.CheckUpdatesOnStartAsync();

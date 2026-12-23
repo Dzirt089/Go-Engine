@@ -85,7 +85,7 @@ internal static class StrengthMode
             }
 
             File.WriteAllText(outputPath, report.ToCsv(), new UTF8Encoding(false));
-            Console.WriteLine($"Go Engine: CSV замера записан в {outputPath}.");
+            Console.WriteLine($"Go Engine: CSV замера записан в {Path.GetFileName(outputPath)}.");
 
             return 0;
         }

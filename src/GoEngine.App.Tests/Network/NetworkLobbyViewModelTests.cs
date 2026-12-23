@@ -20,6 +20,7 @@ public sealed class NetworkLobbyViewModelTests
             networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
         await using var lobby = new NetworkLobbyViewModel(
             game,
+            new Random(TestViewModel.Seed),
             new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lobby.Closed += (_, _) => closed.TrySetResult();
@@ -43,6 +44,7 @@ public sealed class NetworkLobbyViewModelTests
             networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
         await using var lobby = new NetworkLobbyViewModel(
             game,
+            new Random(TestViewModel.Seed),
             new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0, PreferredTcpPort = 0 });
         await lobby.ActivateAsync();
         await lobby.CreateRoomAsync();
@@ -93,14 +95,84 @@ public sealed class NetworkLobbyViewModelTests
         {
             await using var lobby = new NetworkLobbyViewModel(
                 game,
-                new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 },
-                random);
+                random,
+                new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
             ids.Add(lobby.SelectedAvatarId);
         }
 
         Assert.True(ids.Count > 1, "зверь по умолчанию всегда один и тот же — выбор не случайный");
         Assert.Contains(ids, id => id != 0);
         Assert.All(ids, id => Assert.InRange(id, 0, NetworkAvatars.All.Count - 1));
+    }
+
+    [Fact]
+    public async Task Выбор_Зверя_Ограничен_Числом_Аватаров()
+    {
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(20261111),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        var last = NetworkAvatars.All.Count - 1;
+
+        lobby.SelectedAvatarId = last;
+        Assert.Equal(last, lobby.SelectedAvatarId);
+
+        lobby.SelectedAvatarId = NetworkAvatars.All.Count;
+        Assert.Equal(last, lobby.SelectedAvatarId);
+
+        lobby.SelectedAvatarId = -1;
+        Assert.Equal(last, lobby.SelectedAvatarId);
+    }
+
+    [Fact]
+    public async Task Номер_Комнаты_Берётся_Из_Переданного_Генератора()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        const int seed = 20261223;
+        var expected = new Random(seed);
+        _ = expected.Next(NetworkAvatars.All.Count);
+        var roomNumber = expected.Next(1, 1000);
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0, PreferredTcpPort = 0 });
+
+        await lobby.CreateRoomAsync();
+
+        Assert.True(lobby.IsHosting, lobby.ErrorText);
+        Assert.Equal($"Комната №{roomNumber}", lobby.HostRoomText);
+    }
+
+    [Fact]
+    public async Task Ручное_Подключение_Берёт_Время_Из_Часов_Лобби()
+    {
+        var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var time = new FakeTimeProvider(now);
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(20261111),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+
+        var room = lobby.CreateManualRoom("192.168.1.2", 47810, "abc");
+
+        Assert.Equal(now, room.LastSeen);
     }
 
     [Fact]
@@ -114,8 +186,8 @@ public sealed class NetworkLobbyViewModelTests
             networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
         await using var lobby = new NetworkLobbyViewModel(
             game,
-            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 },
-            new Random(20261111));
+            new Random(20261111),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
 
         var chosen = (lobby.SelectedAvatarId + 3) % NetworkAvatars.All.Count;
         lobby.SelectedAvatarId = chosen;

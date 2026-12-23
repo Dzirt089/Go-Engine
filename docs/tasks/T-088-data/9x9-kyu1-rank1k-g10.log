@@ -15,4 +15,4 @@
 
 Итог: побед приложения 6 из 9 (винрейт 0.667), средний запас +12.3, абортов 1.
 Время прогона: 00:04:14.
-Go Engine: CSV замера записан в D:\Harness\Work-1\Go-Engine\artifacts\rank-calibration\confirm-kyu1d\9x9-kyu1-rank1k-g10.csv.
+Go Engine: CSV замера записан в artifacts\rank-calibration\confirm-kyu1d\9x9-kyu1-rank1k-g10.csv.

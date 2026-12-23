@@ -96,12 +96,18 @@ internal static class HeadlessScreen
     /// <param name="target">Элемент, по которому нажимают.</param>
     /// <param name="local">Точка в координатах элемента.</param>
     /// <param name="button">Кнопка мыши; по умолчанию левая.</param>
-    internal static void PressAt(TopLevel top, Control target, Point local, MouseButton button = MouseButton.Left)
+    /// <param name="modifiers">Удерживаемые кнопки и клавиши; нужны для второй кнопки при активном перетаскивании.</param>
+    internal static void PressAt(
+        TopLevel top,
+        Control target,
+        Point local,
+        MouseButton button = MouseButton.Left,
+        RawInputModifiers modifiers = RawInputModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(top);
         ArgumentNullException.ThrowIfNull(target);
 
-        top.MouseDown(ToTop(top, target, local), button, RawInputModifiers.None);
+        top.MouseDown(ToTop(top, target, local), button, modifiers);
         Pump();
     }
 
@@ -123,12 +129,18 @@ internal static class HeadlessScreen
     /// <param name="target">Элемент, в координатах которого задана точка.</param>
     /// <param name="local">Точка в координатах элемента.</param>
     /// <param name="button">Кнопка мыши; по умолчанию левая.</param>
-    internal static void ReleaseAt(TopLevel top, Control target, Point local, MouseButton button = MouseButton.Left)
+    /// <param name="modifiers">Удерживаемые кнопки и клавиши после отпускания.</param>
+    internal static void ReleaseAt(
+        TopLevel top,
+        Control target,
+        Point local,
+        MouseButton button = MouseButton.Left,
+        RawInputModifiers modifiers = RawInputModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(top);
         ArgumentNullException.ThrowIfNull(target);
 
-        top.MouseUp(ToTop(top, target, local), button, RawInputModifiers.None);
+        top.MouseUp(ToTop(top, target, local), button, modifiers);
         Pump();
     }
 

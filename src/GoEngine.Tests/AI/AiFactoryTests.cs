@@ -39,6 +39,17 @@ public sealed class AiFactoryTests
         Assert.Throws<DomainException>(() => AiFactory.Create(DifficultyLevel.Kyu5, new Random(Seed)));
     }
 
+    [Theory]
+    [InlineData("Kyu5")]
+    [InlineData("Kyu10")]
+    public void Factory_Пробельный_Каталог_Моделей_Бросает(string levelName)
+    {
+        var level = DifficultyLevel.FromName<DifficultyLevel>(levelName);
+
+        Assert.Throws<ArgumentException>(() => AiFactory.Create(
+            level, new Random(Seed), BoardSize.Size9, new FakeEvaluator(), "  "));
+    }
+
     [Fact]
     public void Factory_Недопустимый_Уровень_Бросает()
     {

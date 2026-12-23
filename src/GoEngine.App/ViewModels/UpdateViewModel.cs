@@ -14,25 +14,25 @@ namespace GoEngine.App.ViewModels;
 public sealed class UpdateStage : Enumeration
 {
     /// <summary>Ничего не происходит: приглашения нет.</summary>
-    public static readonly UpdateStage Idle = new(0, "Ничего");
+    public static UpdateStage Idle { get; } = new(0, "Ничего");
 
     /// <summary>Идёт проверка версии.</summary>
-    public static readonly UpdateStage Checking = new(1, "Проверка");
+    public static UpdateStage Checking { get; } = new(1, "Проверка");
 
     /// <summary>Найдена новая версия: показано приглашение.</summary>
-    public static readonly UpdateStage Available = new(2, "Доступно обновление");
+    public static UpdateStage Available { get; } = new(2, "Доступно обновление");
 
     /// <summary>Идёт скачивание: видна полоса хода и проценты.</summary>
-    public static readonly UpdateStage Downloading = new(3, "Скачивание");
+    public static UpdateStage Downloading { get; } = new(3, "Скачивание");
 
     /// <summary>Файл скачан: его ставит платформа.</summary>
-    public static readonly UpdateStage Installing = new(4, "Установка");
+    public static UpdateStage Installing { get; } = new(4, "Установка");
 
     /// <summary>Готово: установщик запущен или установка завершена.</summary>
-    public static readonly UpdateStage Done = new(5, "Готово");
+    public static UpdateStage Done { get; } = new(5, "Готово");
 
     /// <summary>Не удалось: игроку показывается причина.</summary>
-    public static readonly UpdateStage Failed = new(6, "Отказ");
+    public static UpdateStage Failed { get; } = new(6, "Отказ");
 
     /// <summary>Создаёт элемент перечисления.</summary>
     /// <param name="id">Числовой идентификатор.</param>

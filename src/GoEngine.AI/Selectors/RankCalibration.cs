@@ -21,7 +21,7 @@ using GoEngine.Core;
 public static class RankCalibration
 {
     /// <summary>Ступени лестницы в порядке возрастания силы: от 30 кю до 5 дана.</summary>
-    public static IReadOnlyList<DifficultyLevel> Ladder { get; } =
+    public static IReadOnlyList<DifficultyLevel> Ladder { get; } = Array.AsReadOnly<DifficultyLevel>(
     [
         DifficultyLevel.Kyu30,
         DifficultyLevel.Kyu25,
@@ -33,7 +33,7 @@ public static class RankCalibration
         DifficultyLevel.Kyu1,
         DifficultyLevel.Dan1,
         DifficultyLevel.Dan5
-    ];
+    ]);
 
     /// <summary>Таблица итераций MCTS с сетью для 9×9 (модель <c>Finetuned9x9</c>), в порядке <see cref="Ladder"/>.</summary>
     private static readonly int[] Iterations9x9 = [1, 1, 2, 3, 4, 6, 6, 10, 10, 12];
@@ -60,12 +60,12 @@ public static class RankCalibration
     /// <param name="level">Ступень лестницы.</param>
     /// <param name="size">Размер доски партии.</param>
     /// <returns>Итерации MCTS с сетью и доля случайности для пары.</returns>
-    /// <exception cref="ArgumentNullException">Ступень или размер доски не заданы.</exception>
-    /// <exception cref="DomainException">Для пары нет записи в таблице: инвариант таблицы нарушен.</exception>
+    /// <exception cref="ArgumentNullException">Ступень не задана.</exception>
+    /// <exception cref="DomainException">Для пары нет записи в таблице: инвариант таблицы нарушен
+    /// или размер доски недопустим.</exception>
     public static LevelStrength For(DifficultyLevel level, BoardSize size)
     {
         ArgumentNullException.ThrowIfNull(level);
-        ArgumentNullException.ThrowIfNull(size);
 
         return Table.TryGetValue((level.Name, size.Value), out var strength)
             ? strength
@@ -78,9 +78,9 @@ public static class RankCalibration
     {
         var table = new Dictionary<(string Level, int Side), LevelStrength>();
 
-        AddBoard(table, 9, Iterations9x9, Randomness9x9);
-        AddBoard(table, 13, Iterations13x13, Randomness13x13);
-        AddBoard(table, 19, Iterations19x19, Randomness19x19);
+        AddBoard(table, BoardSize.Size9.Value, Iterations9x9, Randomness9x9);
+        AddBoard(table, BoardSize.Size13.Value, Iterations13x13, Randomness13x13);
+        AddBoard(table, BoardSize.Size19.Value, Iterations19x19, Randomness19x19);
 
         return table;
     }
@@ -96,6 +96,13 @@ public static class RankCalibration
         int[] iterations,
         int[] randomness)
     {
+        if (iterations.Length != Ladder.Count || randomness.Length != Ladder.Count)
+        {
+            throw new DomainException(
+                $"Таблицы для доски {side} должны совпадать с лестницей из {Ladder.Count} ступеней: "
+                + $"итераций {iterations.Length}, случайности {randomness.Length}.");
+        }
+
         for (var index = 0; index < Ladder.Count; index++)
         {
             table[(Ladder[index].Name, side)] = new LevelStrength(iterations[index], randomness[index]);

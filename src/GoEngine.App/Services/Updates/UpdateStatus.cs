@@ -7,10 +7,10 @@ namespace GoEngine.App.Services.Updates;
 public sealed class UpdateStatus : Enumeration
 {
     /// <summary>Установлена самая свежая версия.</summary>
-    public static readonly UpdateStatus UpToDate = new(0, "Актуальная версия");
+    public static UpdateStatus UpToDate { get; } = new(0, "Актуальная версия");
 
     /// <summary>Доступна новая версия.</summary>
-    public static readonly UpdateStatus Available = new(1, "Доступно обновление");
+    public static UpdateStatus Available { get; } = new(1, "Доступно обновление");
 
     /// <summary>Создаёт элемент перечисления.</summary>
     /// <param name="id">Числовой идентификатор.</param>

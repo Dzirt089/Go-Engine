@@ -65,7 +65,7 @@ internal static class CalibrationMode
                 }
 
                 File.WriteAllText(path, report.ToCsv(), new UTF8Encoding(false));
-                Console.WriteLine($"Go Engine: CSV калибровки записан в {path}.");
+                Console.WriteLine($"Go Engine: CSV калибровки записан в {Path.GetFileName(path)}.");
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException

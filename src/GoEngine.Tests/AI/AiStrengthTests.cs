@@ -11,6 +11,9 @@ namespace GoEngine.Tests;
 /// определяется случайностью сильнее, чем качеством поиска. Измерения и причина —
 /// <c>DECISIONS.md</c>, D-014. Тест остаётся полезным: он играет полные партии между
 /// уровнями и ловит падения и нелегальные ходы (регрессия суперко нашлась именно здесь).
+/// Пары 10–15 кю и 5–10 кю играются с подставной моделью по калиброванной таблице
+/// <see cref="RankCalibration"/> (T-088, D-163): итерации и случайность фиксированы,
+/// поэтому матч детерминирован.
 /// </remarks>
 public sealed class AiStrengthTests
 {
@@ -25,16 +28,6 @@ public sealed class AiStrengthTests
     /// <summary>Каталог моделей для тестов: файлов в нём нет, наличие модели решает подстановка.</summary>
     private const string ModelsDirectory = "models";
 
-    /// <summary>Почему матчи уровней MCTS пропущены.</summary>
-    /// <remarks>
-    /// Требование T-019 «сильный уровень выигрывает не менее 7 партий из 10» на движке
-    /// не подтверждается: при выполнимых бюджетах playout'ов исход партии определяется
-    /// случайностью сильнее, чем качеством поиска, а в одном замере слабый уровень выиграл
-    /// 8 партий из 10. Измерения и разбор — <c>DECISIONS.md</c>, D-014.
-    /// </remarks>
-    private const string StrengthSkipReason =
-        "Уровни 15–5 кю на текущем движке статистически неразличимы по силе: см. DECISIONS.md D-014.";
-
     [Fact]
     public void Сила_Kyu20_Выше_Чем_У_Kyu30()
     {
@@ -44,15 +37,16 @@ public sealed class AiStrengthTests
         Assert.True(wins >= WinsNotToLose, $"Kyu20 победил в {wins} партиях из {Games}.");
     }
 
-    [Fact(Skip = StrengthSkipReason)]
+    [Fact]
     public void Сила_Kyu10_Выше_Чем_У_Kyu15()
     {
-        var wins = PlayMatch(DifficultyLevel.Kyu10, DifficultyLevel.Kyu15);
+        // Оба уровня идут по калиброванной таблице с подставной моделью: матч детерминирован.
+        var wins = PlayMatch(DifficultyLevel.Kyu10, DifficultyLevel.Kyu15, withNetwork: true);
 
         Assert.True(wins >= WinsNotToLose, $"Kyu10 победил в {wins} партиях из {Games}.");
     }
 
-    [Fact(Skip = StrengthSkipReason)]
+    [Fact]
     public void Сила_Kyu5_Выше_Чем_У_Kyu10()
     {
         // 5 кю — нейроуровень: матч идёт с подставной моделью, иначе селектор не создать (T-086).

@@ -80,9 +80,12 @@ public sealed class MainViewModelTests
     [Fact]
     public void Подпись_Уровня_Показывает_Нейросеть()
     {
-        var model = Create(level: DifficultyLevel.Dan5, modelSizes: new HashSet<int> { 9 });
+        WithModelsDirectory(() =>
+        {
+            var model = Create(level: DifficultyLevel.Dan5, modelSizes: new HashSet<int> { 9 });
 
-        Assert.Equal("5 дан · нейросеть 9×9", model.LevelDescription);
+            Assert.Equal("5 дан · нейросеть 9×9", model.LevelDescription);
+        });
     }
 
     [Fact]
@@ -152,18 +155,21 @@ public sealed class MainViewModelTests
     {
         // Для каждого размера и каждого доступного уровня: выбор в модели представления
         // обязан создать партию ровно с этим уровнем, а подпись — назвать его движок и бюджет.
-        var model = Create(size: new BoardSize((byte)side), modelSizes: new HashSet<int> { 9, 13, 19 });
-        var options = model.LevelOptions;
-
-        Assert.True(options.Count >= 10, $"уровней для {side}×{side}: {options.Count}");
-
-        for (var index = 0; index < options.Count; index++)
+        WithModelsDirectory(() =>
         {
-            model.SelectedLevelIndex = index;
+            var model = Create(size: new BoardSize((byte)side), modelSizes: new HashSet<int> { 9, 13, 19 });
+            var options = model.LevelOptions;
 
-            Assert.Equal(options[index], model.CurrentLevel);
-            Assert.Equal(LevelChooser.Describe(options[index], model.Board.Size, true), model.LevelDescription);
-        }
+            Assert.True(options.Count >= 10, $"уровней для {side}×{side}: {options.Count}");
+
+            for (var index = 0; index < options.Count; index++)
+            {
+                model.SelectedLevelIndex = index;
+
+                Assert.Equal(options[index], model.CurrentLevel);
+                Assert.Equal(LevelChooser.Describe(options[index], model.Board.Size, true), model.LevelDescription);
+            }
+        });
     }
 
     [Fact]
@@ -318,14 +324,34 @@ public sealed class MainViewModelTests
     public void Настройки_Из_Диалога_Применяются_Вместе_С_Уровнем()
     {
         // Сценарий жалобы: в диалоге выбрали «5 дан» и 19×19, а панель показывала другой уровень.
-        var model = Create(modelSizes: new HashSet<int> { 9, 13, 19 });
+        WithModelsDirectory(() =>
+        {
+            var model = Create(modelSizes: new HashSet<int> { 9, 13, 19 });
 
-        model.ApplySettings(AppSettings.From(BoardSize.Size19, DifficultyLevel.Dan5, StoneColor.Black, Komi.For19x19));
+            model.ApplySettings(AppSettings.From(BoardSize.Size19, DifficultyLevel.Dan5, StoneColor.Black, Komi.For19x19));
 
-        Assert.Equal(19, model.Board.Size.Value);
-        Assert.Equal(DifficultyLevel.Dan5, model.CurrentLevel);
-        Assert.Equal("5 дан · нейросеть 19×19", model.LevelDescription);
-        Assert.Equal(model.SelectedLevelIndex, model.LevelOptions.ToList().IndexOf(DifficultyLevel.Dan5));
+            Assert.Equal(19, model.Board.Size.Value);
+            Assert.Equal(DifficultyLevel.Dan5, model.CurrentLevel);
+            Assert.Equal("5 дан · нейросеть 19×19", model.LevelDescription);
+            Assert.Equal(model.SelectedLevelIndex, model.LevelOptions.ToList().IndexOf(DifficultyLevel.Dan5));
+        });
+    }
+
+    /// <summary>Временно задаёт каталог моделей и восстанавливает прежнее значение.</summary>
+    /// <param name="test">Проверка, которой нужен заданный каталог.</param>
+    private static void WithModelsDirectory(Action test)
+    {
+        var previous = global::GoEngine.App.App.ModelsDirectory;
+        global::GoEngine.App.App.ModelsDirectory = "models";
+
+        try
+        {
+            test();
+        }
+        finally
+        {
+            global::GoEngine.App.App.ModelsDirectory = previous;
+        }
     }
 
     /// <summary>Строит партию из двух пасов: по правилам она завершена.</summary>

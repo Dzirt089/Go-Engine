@@ -96,6 +96,60 @@ public sealed class OnnxEvaluatorTests
     }
 
     [ModelFact]
+    public void Повторный_LoadModelForBoardSize_Того_Же_Размера_Не_Пересоздаёт_Сессию()
+    {
+        var loaded = OnnxEvaluator.Load(ModelFile.FullPath);
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+
+        using var evaluator = loaded.Value!;
+        var directory = Path.GetDirectoryName(ModelFile.FullPath)!;
+        var loads = evaluator.SessionLoads;
+
+        Assert.True(evaluator.LoadModelForBoardSize(19, directory));
+        Assert.True(evaluator.LoadModelForBoardSize(13, directory));
+        Assert.True(evaluator.LoadModelForBoardSize(19, directory));
+
+        Assert.Equal(loads, evaluator.SessionLoads);
+    }
+
+    [ModelFact(ModelFile.Finetuned9x9Name)]
+    public void LoadModelForBoardSize_Другой_Размер_Заменяет_Сессию()
+    {
+        var loaded = OnnxEvaluator.Load(ModelFile.FullPath);
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+
+        using var evaluator = loaded.Value!;
+        var directory = Path.GetDirectoryName(ModelFile.FullPath)!;
+        var mainLoads = evaluator.SessionLoads;
+
+        Assert.True(evaluator.LoadModelForBoardSize(9, directory));
+        Assert.Equal(mainLoads + 1, evaluator.SessionLoads);
+        Assert.Equal(ModelFile.Finetuned9x9Path, evaluator.Path);
+
+        Assert.True(evaluator.LoadModelForBoardSize(19, directory));
+        Assert.Equal(mainLoads + 2, evaluator.SessionLoads);
+        Assert.Equal(ModelFile.FullPath, evaluator.Path);
+    }
+
+    [ModelFact]
+    public void Оннкс_После_Освобождения_Не_Создаёт_Новую_Сессию()
+    {
+        var loaded = OnnxEvaluator.Load(ModelFile.FullPath);
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+
+        var evaluator = loaded.Value!;
+        var directory = Path.GetDirectoryName(ModelFile.FullPath)!;
+        var loads = evaluator.SessionLoads;
+        evaluator.Dispose();
+
+        Assert.False(evaluator.LoadModelForBoardSize(19, directory));
+        Assert.Equal(loads, evaluator.SessionLoads);
+    }
+
+    [ModelFact]
     public void Размер_Без_Профиля_Модель_Не_Подменяет()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"go-engine-models-{Guid.NewGuid():N}");

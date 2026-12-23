@@ -338,6 +338,7 @@ public sealed class ShellSectionsTests
     private static ShellViewModel Shell() =>
         ShellViewModel.Create(
             AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
+            new Random(TestViewModel.Seed),
             null,
             null);
 }

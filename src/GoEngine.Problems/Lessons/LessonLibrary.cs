@@ -2,12 +2,13 @@ namespace GoEngine.Problems;
 
 using GoEngine.Core;
 
-/// <summary>Библиотека уроков проекта: встроенный набор и внешние файлы.</summary>
+/// <summary>Библиотека уроков проекта: встроенный набор.</summary>
 /// <remarks>
 /// Устроена как <see cref="ProblemLibrary"/>: уроки лежат ресурсами сборки
 /// (<c>Lessons/*.json</c>) и потому доступны на всех платформах, включая Android, без правок
-/// упаковки. Свой набор можно положить рядом с приложением: <see cref="LoadFrom"/> читает
-/// каталог, переданный вызывающим, — магических путей в слое нет.
+/// упаковки. Свой набор можно положить рядом с приложением: каталог с файлами читает слой
+/// <c>App</c> (<c>LocalContentLoader</c>), а разбор текста остаётся здесь — файлового
+/// ввода-вывода у слоя задач нет.
 /// </remarks>
 public static class LessonLibrary
 {
@@ -39,44 +40,6 @@ public static class LessonLibrary
         }
 
         return null;
-    }
-
-    /// <summary>Читает уроки из каталога с файлами <c>*.json</c>.</summary>
-    /// <param name="directory">Каталог с файлами уроков.</param>
-    /// <returns>Уроки или причина отказа на русском языке.</returns>
-    /// <remarks>
-    /// Отказ возвращается, если каталога нет или хотя бы один файл не разбирается: молча
-    /// пропускать битый урок нельзя — игрок решит, что урок просто исчез.
-    /// </remarks>
-    public static Result<IReadOnlyList<Lesson>> LoadFrom(string directory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-
-        if (!Directory.Exists(directory))
-        {
-            return Result<IReadOnlyList<Lesson>>.Fail($"Каталог уроков не найден: {directory}");
-        }
-
-        List<Lesson> lessons = [];
-        List<string> issues = [];
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(path => path, StringComparer.Ordinal))
-        {
-            var parsed = LessonJson.Parse(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file));
-
-            if (parsed.IsSuccess)
-            {
-                lessons.Add(parsed.Value!);
-            }
-            else
-            {
-                issues.Add($"{Path.GetFileName(file)}: {parsed.Error}");
-            }
-        }
-
-        return issues.Count == 0
-            ? Result<IReadOnlyList<Lesson>>.Ok(lessons.AsReadOnly())
-            : Result<IReadOnlyList<Lesson>>.Fail(string.Join("; ", issues));
     }
 
     private static IReadOnlyList<Lesson> LoadEmbedded()

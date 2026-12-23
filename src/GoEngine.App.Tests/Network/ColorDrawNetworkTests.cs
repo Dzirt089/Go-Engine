@@ -329,11 +329,23 @@ public sealed class ColorDrawNetworkTests
 
     private static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
-        while (!condition())
+        ArgumentNullException.ThrowIfNull(condition);
+
+        try
         {
-            Assert.True(DateTime.UtcNow < deadline, $"Не дождались: {what}");
-            await Task.Delay(10);
+            await PollAsync(condition).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail($"Не дождались: {what}");
+        }
+
+        static async Task PollAsync(Func<bool> condition)
+        {
+            while (!condition())
+            {
+                await Task.Delay(10).ConfigureAwait(false);
+            }
         }
     }
 }

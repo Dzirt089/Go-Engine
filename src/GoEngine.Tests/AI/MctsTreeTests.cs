@@ -73,6 +73,17 @@ public sealed class MctsTreeTests
     }
 
     [Fact]
+    public void Children_Наружу_Только_Для_Чтения()
+    {
+        var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);
+        var child = tree.Expand(tree.Root);
+
+        Assert.IsAssignableFrom<IReadOnlyList<MctsNode>>(tree.Root.Children);
+        Assert.IsNotType<List<MctsNode>>(tree.Root.Children);
+        Assert.Throws<NotSupportedException>(() => ((IList<MctsNode>)tree.Root.Children).Add(child));
+    }
+
+    [Fact]
     public void Expand_Уменьшает_Неразобранные_Ходы()
     {
         var tree = new MctsTree(new Board(BoardSize.Size9), StoneColor.Black);

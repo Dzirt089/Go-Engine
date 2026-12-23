@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
-using GoEngine.App.Composition;
 using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Views;
@@ -32,17 +31,6 @@ public sealed partial class NetworkLobbyView : UserControl
     private readonly TextBox? _manualAddressBox;
     private readonly TextBox? _manualPortBox;
     private readonly TextBox? _manualCodeBox;
-
-    /// <summary>Создаёт экран лобби с моделью из композиционного корня.</summary>
-    /// <remarks>
-    /// Путь разметки и дизайнера (runtime-loader Avalonia): модель уже собрана контейнером,
-    /// второй сборки здесь нет (<c>backend.md</c>, п. 6). В продукте модель лобби создаёт
-    /// оболочка — она передаёт модель партии явно и знает, куда вернуть игрока.
-    /// </remarks>
-    public NetworkLobbyView()
-        : this(AppComposition.Resolve<NetworkLobbyViewModel>())
-    {
-    }
 
     /// <summary>Создаёт экран лобби.</summary>
     /// <param name="lobby">Модель лобби.</param>

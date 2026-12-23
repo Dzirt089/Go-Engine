@@ -13,11 +13,12 @@ using GoPoint = GoEngine.Core.Point;
 
 namespace GoEngine.App.Controls;
 
-/// <summary>Элемент управления, рисующий доску и принимающий щелчки по точкам.</summary>
+/// <summary>Элемент управления, рисующий доску и принимающий ход перетаскиванием камня.</summary>
 /// <remarks>
-/// Рисование делегируется <see cref="BoardRenderer"/>, попадание щелчка в точку считает
+/// Рисование делегируется <see cref="BoardRenderer"/>, попадание указателя в точку считает
 /// <see cref="BoardGeometry"/>. Правил здесь нет: доска сообщает точку событием
-/// <see cref="MoveRequested"/>, а решает, можно ли туда ходить, партия в <c>Core</c>.
+/// <see cref="MoveRequested"/> на отпускании указателя, а решает, можно ли туда ходить,
+/// партия в <c>Core</c>.
 /// </remarks>
 public sealed class BoardControl : Control
 {
@@ -146,7 +147,7 @@ public sealed class BoardControl : Control
 
     private StoneAnimation _animation = StoneAnimation.None;
     private DateTimeOffset _lastFrame;
-    private int? _dragPointerId;
+    private IPointer? _dragPointer;
 
     /// <summary>Создаёт доску и запускает таймер кадров анимации.</summary>
     public BoardControl()
@@ -223,7 +224,11 @@ public sealed class BoardControl : Control
         set => SetValue(PreviewPointProperty, value);
     }
 
-    /// <summary>Цвет камня в руке: цвет стороны, которая сейчас ходит, или <c>null</c>.</summary>
+    /// <summary>Цвет камня в руке: цвет стороны, которая сейчас ходит, или <c>null</c>, если ход недоступен.</summary>
+    /// <remarks>
+    /// <c>null</c> — пауза, итог партии, решённая задача, объяснение урока или позиция вне вопроса:
+    /// предпросмотра нет и перетаскивание не начинается (A6).
+    /// </remarks>
     public StoneColor? PreviewColor
     {
         get => GetValue(PreviewColorProperty);
@@ -465,12 +470,19 @@ public sealed class BoardControl : Control
         // ЛКМ и касание «берут камень»: ход засчитывается только на отпускании (как в жизни).
         // Правая и средняя кнопки ход не делают (D-084), а второй палец во время перетаскивания
         // игнорируется, иначе два захвата указателя спорили бы за один камень.
-        if (_dragPointerId is not null)
+        if (_dragPointer is not null)
         {
             return;
         }
 
         if (e.Pointer.Type == PointerType.Mouse && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        // Без цвета камня в руке перетаскивание не начинается: предпросмотра не видно,
+        // а отпускание стало бы скрытым ходом в запрещённом состоянии (A6).
+        if (PreviewColor is null)
         {
             return;
         }
@@ -482,7 +494,7 @@ public sealed class BoardControl : Control
             return;
         }
 
-        _dragPointerId = e.Pointer.Id;
+        _dragPointer = e.Pointer;
         SetCurrentValue(PreviewPointProperty, point);
         SetCurrentValue(HoverPointProperty, null);
         e.Pointer.Capture(this);
@@ -496,14 +508,14 @@ public sealed class BoardControl : Control
 
         base.OnPointerMoved(e);
 
-        if (_dragPointerId == e.Pointer.Id)
+        if (ReferenceEquals(_dragPointer, e.Pointer))
         {
             UpdatePreview(e.GetPosition(this));
             e.Handled = true;
             return;
         }
 
-        if (_dragPointerId is not null)
+        if (_dragPointer is not null)
         {
             return;
         }
@@ -518,7 +530,15 @@ public sealed class BoardControl : Control
 
         base.OnPointerReleased(e);
 
-        if (_dragPointerId != e.Pointer.Id)
+        if (!ReferenceEquals(_dragPointer, e.Pointer))
+        {
+            return;
+        }
+
+        // Отпускание чужой кнопки (правой или средней) при удерживаемой левой — не конец
+        // перетаскивания: камень остаётся в руке и встаёт только на отпускании ЛКМ (A2).
+        if (e.Pointer.Type == PointerType.Mouse
+            && e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
         {
             return;
         }
@@ -526,7 +546,7 @@ public sealed class BoardControl : Control
         var position = e.GetPosition(this);
         var release = EmptyPointNear(position);
 
-        _dragPointerId = null;
+        _dragPointer = null;
         e.Pointer.Capture(null);
         SetCurrentValue(PreviewPointProperty, null);
         e.Handled = true;
@@ -551,8 +571,8 @@ public sealed class BoardControl : Control
 
         // Захват может пропасть и без отпускания: системный жест, прокрутка, уход приложения.
         // Это отмена, а не ход: камень возвращается «в руку», позиция не меняется. Чужой
-        // указатель (второй палец) захват не терял, поэтому проверяется номер своего.
-        if (_dragPointerId == e.Pointer.Id)
+        // указатель (второй палец) захват не терял, поэтому проверяется свой указатель по ссылке.
+        if (ReferenceEquals(_dragPointer, e.Pointer))
         {
             CancelDrag();
         }
@@ -567,16 +587,18 @@ public sealed class BoardControl : Control
 
         SetCurrentValue(HoverPointProperty, null);
 
-        if (_dragPointerId is not null)
+        if (ReferenceEquals(_dragPointer, e.Pointer))
         {
             SetCurrentValue(PreviewPointProperty, null);
         }
     }
 
-    /// <summary>Отменяет перетаскивание без хода: убирает камень в руке и забывает указатель.</summary>
+    /// <summary>Отменяет перетаскивание без хода: убирает камень в руке, снимает захват и забывает указатель.</summary>
     private void CancelDrag()
     {
-        _dragPointerId = null;
+        var pointer = _dragPointer;
+        _dragPointer = null;
+        pointer?.Capture(null);
         SetCurrentValue(PreviewPointProperty, null);
     }
 
@@ -607,10 +629,12 @@ public sealed class BoardControl : Control
 
     /// <summary>Возвращает пустую точку под указателем или <c>null</c>, если её нет.</summary>
     /// <param name="position">Координаты указателя внутри элемента.</param>
-    /// <returns>Ближайшая пустая точка доски в границах элемента или <c>null</c>.</returns>
+    /// <returns>Ближайшая пустая точка доски в границах сетки или <c>null</c>.</returns>
     /// <remarks>
     /// В отличие от нажатия, перетаскивание не требует допуска тапа: камень следует за пальцем
-    /// и в зазоре между зонами, но за пределами элемента и над занятой точкой он пропадает.
+    /// и в зазоре между зонами тапа, но за пределами сетки с половиной клетки (в поле вокруг неё),
+    /// за пределами элемента и над занятой точкой он пропадает. Поле вокруг сетки — пространство
+    /// подписей координат, и отпускание там отменяет ход (A5).
     /// </remarks>
     private GoPoint? EmptyPointNear(AvaloniaPoint position)
     {
@@ -623,6 +647,16 @@ public sealed class BoardControl : Control
         }
 
         var geometry = BoardGeometry.Fit(board.Size, (float)Bounds.Width, (float)Bounds.Height);
+        var half = geometry.Cell / 2f;
+        var first = geometry.Center(0);
+        var last = geometry.Center(board.Size.Value - 1);
+
+        if (position.X < first - half || position.Y < first - half
+            || position.X > last + half || position.Y > last + half)
+        {
+            return null;
+        }
+
         var point = geometry.NearestPoint((float)position.X, (float)position.Y);
 
         return board.IsEmpty(point) ? point : null;

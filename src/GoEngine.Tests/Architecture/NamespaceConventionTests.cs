@@ -2,6 +2,7 @@ using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.Core;
 using GoEngine.Multiplayer;
+using GoEngine.Problems;
 
 namespace GoEngine.Tests;
 
@@ -28,6 +29,14 @@ public sealed class NamespaceConventionTests
         var spaces = Namespaces(typeof(MctsMoveSelector).Assembly);
 
         Assert.Equal(["GoEngine.AI"], spaces);
+    }
+
+    [Fact]
+    public void Problems_Использует_Одно_Пространство_Имён()
+    {
+        var spaces = Namespaces(typeof(ProblemLibrary).Assembly);
+
+        Assert.Equal(["GoEngine.Problems"], spaces);
     }
 
     [Fact]

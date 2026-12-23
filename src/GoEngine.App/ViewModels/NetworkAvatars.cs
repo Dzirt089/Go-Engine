@@ -23,10 +23,15 @@ public static class NetworkAvatars
     /// <summary>Имя аватара по номеру; неизвестный номер — первый аватар.</summary>
     /// <param name="id">Номер аватара.</param>
     /// <returns>Короткое имя, например «Лиса».</returns>
-    public static string NameOf(int id) => id is >= 0 and < 8 ? All[id].Name : All[0].Name;
+    public static string NameOf(int id) => IsKnown(id) ? All[id].Name : All[0].Name;
 
     /// <summary>Значок аватара по номеру; неизвестный номер — первый аватар.</summary>
     /// <param name="id">Номер аватара.</param>
     /// <returns>Крупный значок.</returns>
-    public static string GlyphOf(int id) => id is >= 0 and < 8 ? All[id].Glyph : All[0].Glyph;
+    public static string GlyphOf(int id) => IsKnown(id) ? All[id].Glyph : All[0].Glyph;
+
+    /// <summary>Проверяет, что номер аватара есть в наборе.</summary>
+    /// <param name="id">Номер аватара.</param>
+    /// <returns><c>true</c>, если аватар с таким номером есть.</returns>
+    private static bool IsKnown(int id) => id >= 0 && id < All.Count;
 }

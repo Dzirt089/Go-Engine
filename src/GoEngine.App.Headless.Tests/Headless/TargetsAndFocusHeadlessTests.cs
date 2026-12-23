@@ -877,7 +877,7 @@ public sealed class TargetsAndFocusHeadlessTests
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(settings, game, new ProblemViewModel());
+        var shell = new ShellViewModel(settings, game, new ProblemViewModel(), new Random(TestViewModel.Seed));
 
         return (settings, shell);
     }

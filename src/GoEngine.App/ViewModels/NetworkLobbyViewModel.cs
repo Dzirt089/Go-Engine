@@ -92,22 +92,21 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
 
     /// <summary>Создаёт лобби для модели партии.</summary>
     /// <param name="game">Модель партии, которой после подключения передаются сессии.</param>
+    /// <param name="random">Источник случайности для зверя по умолчанию и номера комнаты.</param>
     /// <param name="options">Настройки сети; <c>null</c> — значения по умолчанию.</param>
-    /// <param name="random">
-    /// Источник случайности для зверя по умолчанию; <c>null</c> — общий генератор.
-    /// Шов для проверок: с фиксированным зерном выбор зверя детерминирован.
-    /// </param>
     /// <remarks>
     /// Зверь по умолчанию выбирается случайно при каждом открытии лобби: раньше все заходили
     /// «Лисой», и в комнате встречались два одинаковых аватара. Ручной выбор игрока
-    /// по-прежнему главнее и сохраняется, пока лобби открыто.
+    /// по-прежнему главнее и сохраняется, пока лобби открыто. Генератор приходит снаружи:
+    /// скрытого общего генератора у лобби нет, поэтому выбор детерминирован в проверках.
     /// </remarks>
-    public NetworkLobbyViewModel(MainViewModel game, MultiplayerOptions? options = null, Random? random = null)
+    public NetworkLobbyViewModel(MainViewModel game, Random random, MultiplayerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(random);
         _game = game;
         _options = options ?? new MultiplayerOptions();
-        _random = random ?? Random.Shared;
+        _random = random;
 
         // Новое открытие лобби — новый зверь; дальше его можно сменить вручную.
         _selectedAvatarId = NetworkAvatars.All[_random.Next(NetworkAvatars.All.Count)].Id;
@@ -135,7 +134,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         get => _selectedAvatarId;
         set
         {
-            if (value is < 0 or > 7 || value == _selectedAvatarId)
+            if (value < 0 || value >= NetworkAvatars.All.Count || value == _selectedAvatarId)
             {
                 return;
             }
@@ -246,7 +245,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             host.Failed += OnHostFailed;
             var result = await host.StartHostingAsync(
                 SelectedAvatarId,
-                Random.Shared.Next(1, 1000),
+                _random.Next(1, 1000),
                 SelectedBoardSize,
                 lifetime.Token).ConfigureAwait(true);
             if (!result.IsSuccess)
@@ -452,7 +451,19 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             return;
         }
 
-        var room = new RoomInfo(
+        var room = CreateManualRoom(hostAddress, port, gameId);
+        var card = new RoomCard(room, NetworkAvatars.All[SelectedAvatarId]);
+        await JoinAsync(card).ConfigureAwait(true);
+    }
+
+    /// <summary>Собирает описание комнаты для ручного подключения.</summary>
+    /// <param name="hostAddress">Адрес хозяина.</param>
+    /// <param name="port">TCP-порт хозяина.</param>
+    /// <param name="gameId">Код комнаты.</param>
+    /// <returns>Описание комнаты с текущим временем лобби.</returns>
+    /// <remarks>Internal — чтобы время комнаты проверялось без живого соединения.</remarks>
+    internal RoomInfo CreateManualRoom(string hostAddress, int port, string gameId) =>
+        new(
             gameId.Trim(),
             SelectedAvatarId,
             roomNumber: 1,
@@ -460,10 +471,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             port,
             hostAddress.Trim(),
             _options.ProtocolVersion,
-            DateTimeOffset.UtcNow);
-        var card = new RoomCard(room, NetworkAvatars.All[SelectedAvatarId]);
-        await JoinAsync(card).ConfigureAwait(true);
-    }
+            _options.TimeProvider.GetUtcNow());
 
     /// <summary>Закрыть лобби и освободить сетевые ресурсы.</summary>
     /// <returns>Задача закрытия.</returns>
@@ -578,7 +586,8 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
                 continue;
             }
 
-            var avatar = NetworkAvatars.All[room.HostAvatarId is >= 0 and < 8 ? room.HostAvatarId : 0];
+            var hostId = room.HostAvatarId >= 0 && room.HostAvatarId < NetworkAvatars.All.Count ? room.HostAvatarId : 0;
+            var avatar = NetworkAvatars.All[hostId];
             rooms.Add(new RoomCard(room, avatar));
         }
 
@@ -777,7 +786,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     private static string ColorName(StoneColor color) =>
         color == StoneColor.Black ? "чёрные" : "белые";
 
-    private static AvatarChoice AvatarOf(int id) => NetworkAvatars.All[id is >= 0 and < 8 ? id : 0];
+    private static AvatarChoice AvatarOf(int id) => NetworkAvatars.All[id >= 0 && id < NetworkAvatars.All.Count ? id : 0];
 
     private static BoardSize ToBoardSize(int value) => value switch
     {

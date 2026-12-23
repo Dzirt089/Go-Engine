@@ -109,7 +109,7 @@ GoEngine.AI.Onnx      ← Core, AI, ONNX Runtime
 - Тесты AI детерминированы (фиксированный seed), без «плавающих» порогов. Матч AI против AI — не меньше 10 партий на 9×9.
 - Тест, зависящий от среды, помечается своим атрибутом с причиной пропуска: `ModelFactAttribute` — нет файла модели, `TlsFactAttribute` — среда запретила хранилище ключей. Пропуск виден в отчёте, сборка остаётся зелёной, а молчаливого «прошло» нет.
 - Правила слоёв и имён держат `LayerBoundaryTests` и `NamespaceConventionTests`: архитектурное правило проверяется сборкой, а не памятью ревьюера.
-- Тесты вида не открывают окно: платформа Skia поднимается один раз в `[ModuleInitializer]`, вид измеряется и укладывается вручную. `Avalonia.Headless` в проект не добавлен, окно в среде одно на машину — проверяются состояние вида и разметки, а не пиксели.
+- Тесты вида не открывают окно: `GoEngine.App.Tests` проверяет состояние вида и разметку без платформы (Skia поднимается один раз в `[ModuleInitializer]`, вид измеряется и укладывается вручную), а UI-тесты без окна идут в отдельном проекте `GoEngine.App.Headless.Tests` на `Avalonia.Headless` и `Avalonia.Headless.XUnit` (D-147): headless-платформа подменяет процессные синглтоны, поэтому вынесена в отдельную сборку.
 - `dotnet test` — не весь гейт. Полная проверка — `./check.ps1` или `./check.sh`: сборка без предупреждений, оба набора тестов и проверочные режимы приложения без окна.
 
 ---
@@ -118,7 +118,7 @@ GoEngine.AI.Onnx      ← Core, AI, ONNX Runtime
 
 - Версия пакета объявляется только в `src/Directory.Packages.props` (Central Package Management), в проектах `PackageReference` идёт без `Version`: одно место, где видна вся зависимость проекта.
 - Новый пакет — правка `PROJECT.md` и решение `D-xxx` в `DECISIONS.md`. Проект офлайн и кроссплатформенный: пакет добавляет вес в APK, лицензию и риск, поэтому решение записывается, а не принимается по ходу.
-- Пакетов, которых нет в `PROJECT.md`, в проекте нет. `CommunityToolkit.Mvvm`, `Moq`, `Avalonia.Headless` — только по решению `D-xxx`. AutoMapper, MediatR, FluentValidation, Mapster и ORM запрещены (`AGENTS.md`, раздел 11).
+- Пакетов, которых нет в `PROJECT.md`, в проекте нет. `CommunityToolkit.Mvvm`, `Moq` — только по решению `D-xxx`; `Avalonia.Headless` и `Avalonia.Headless.XUnit` добавлены решением D-147. AutoMapper, MediatR, FluentValidation, Mapster и ORM запрещены (`AGENTS.md`, раздел 11).
 
 ---
 

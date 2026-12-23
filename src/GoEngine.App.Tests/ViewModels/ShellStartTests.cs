@@ -1042,7 +1042,7 @@ public sealed class ShellStartTests
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(settings, game, new ProblemViewModel());
+        var shell = new ShellViewModel(settings, game, new ProblemViewModel(), new Random(TestViewModel.Seed));
 
         return (new ShellView(shell), shell);
     }

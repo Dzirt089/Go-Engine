@@ -14,10 +14,10 @@ namespace GoEngine.App.Composition;
 /// <summary>Композиционный корень приложения: единственное место, где собираются зависимости.</summary>
 /// <remarks>
 /// <para>
-/// Модели представления получают зависимости конструктором и не знают про контейнер
-/// (<c>backend.md</c>, п. 6): провайдер строит только этот класс, а видовые конструкторы по
-/// умолчанию обращаются к <see cref="Resolve{T}"/> — это путь разметки, дизайнера и тестов,
-/// а не передача зависимостей через сервис-локатор.
+/// Модели представления и виды получают зависимости конструктором и не знают про контейнер
+/// (<c>backend.md</c>, п. 6): провайдер строит только этот класс, а виды регистрируются здесь
+/// фабриками с явными зависимостями. <see cref="Resolve{T}"/> нужен точке входа головы
+/// (окно и оболочка), а не конструкторам видов.
 /// </para>
 /// <para>
 /// Платформенные значения (<c>App.Evaluator</c>, <c>App.ModelSizes</c>, <c>App.Sound</c>,
@@ -196,12 +196,18 @@ public static class AppComposition
             sp.GetService<IPositionEvaluator>()));
         services.AddSingleton<ShellViewModel>();
 
-        services.AddTransient<GlossaryViewModel>();
-        services.AddTransient<ShellView>();
-        services.AddTransient<MainWindow>();
-        services.AddTransient<AboutWindow>();
+        services.AddTransient(_ => new GlossaryViewModel());
+        services.AddTransient(sp => new ShellView(sp.GetRequiredService<ShellViewModel>()));
+        services.AddTransient(sp => new MainWindow(sp.GetRequiredService<ShellViewModel>()));
+        services.AddTransient(_ => new AboutWindow());
         services.AddTransient(sp => new SettingsWindow(sp.GetRequiredService<AppSettings>()));
-        services.AddTransient(sp => new NetworkLobbyViewModel(sp.GetRequiredService<MainViewModel>()));
+        services.AddTransient(sp => new BoardView(
+            sp.GetRequiredService<AppSettings>(),
+            sp.GetRequiredService<MainViewModel>()));
+        services.AddTransient(sp => new NetworkLobbyViewModel(
+            sp.GetRequiredService<MainViewModel>(),
+            sp.GetRequiredService<Random>()));
+        services.AddTransient(sp => new NetworkLobbyView(sp.GetRequiredService<NetworkLobbyViewModel>()));
 
         return services;
     }

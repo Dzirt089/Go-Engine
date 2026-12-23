@@ -1420,7 +1420,7 @@ public sealed class BoardViewTests
         var time = new FakeTimeProvider();
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed), time: time);
-        var view = new BoardView(settings, null, model);
+        var view = new BoardView(settings, model);
         var client = StartNetworkGuest(model, StoneColor.White);
         client.RaiseMoveApplied(new GoEngine.Multiplayer.MoveAppliedEventArgs(
             1, Move.Play(new Point(2, 2), StoneColor.Black), autoPass: false, remainingMs: 90_000));
@@ -1502,7 +1502,7 @@ public sealed class BoardViewTests
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
-        return (new BoardView(settings, null, model), model);
+        return (new BoardView(settings, model), model);
     }
 
     /// <summary>Доводит партию до итога: два паса завершают её, подтверждать нечего.</summary>

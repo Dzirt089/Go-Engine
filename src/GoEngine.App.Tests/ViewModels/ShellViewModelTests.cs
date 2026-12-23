@@ -105,10 +105,23 @@ public sealed class ShellViewModelTests
         var settings = AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu30, StoneColor.Black, new Komi(5.5));
         var problems = ProblemLibrary.All.Take(3).ToArray();
 
-        var shell = ShellViewModel.Create(settings, evaluator: null, problems: problems);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), evaluator: null, problems: problems);
 
         Assert.Equal(3, shell.Problems.Problems.Count);
         Assert.Same(settings, shell.Settings);
+    }
+
+    [Fact]
+    public void Оболочка_Хранит_Переданный_Генератор()
+    {
+        // Генератор приходит снаружи (в продукте — из DI): скрытого Random.Shared в оболочке нет.
+        var settings = AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu30, StoneColor.Black, new Komi(5.5));
+        var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var random = new Random(4242);
+
+        var shell = new ShellViewModel(settings, game, new ProblemViewModel(), random);
+
+        Assert.Same(random, shell.Random);
     }
 
     /// <summary>Собирает оболочку с детерминированной партией и встроенной библиотекой задач.</summary>
@@ -118,7 +131,7 @@ public sealed class ShellViewModelTests
         var settings = AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu30, StoneColor.Black, new Komi(5.5));
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
-        return new ShellViewModel(settings, game, new ProblemViewModel());
+        return new ShellViewModel(settings, game, new ProblemViewModel(), new Random(TestViewModel.Seed));
     }
 
     /// <summary>Снимок позиции: камни по всем точкам.</summary>

@@ -10,6 +10,10 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
       <!-- XML-документация обязательна: публичный член без <summary> ломает сборку. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- AVLN3001: виды ShellView, BoardView, NetworkLobbyView и окно MainWindow создаются
+         фабриками композиционного корня с явными зависимостями, а не runtime loader'ом по URI;
+         предупреждение относится только к загрузке разметки по адресу. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

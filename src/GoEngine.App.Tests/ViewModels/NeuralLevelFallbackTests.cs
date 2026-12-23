@@ -44,12 +44,21 @@ public sealed class NeuralLevelFallbackTests
     [Fact]
     public void Уровень_Дан_На_Доске_9x9_Не_Срывает_Партию()
     {
+        // Модель есть только для 13×13 и 19×19: сохранённый 5 дан на 9×9 обязан
+        // откатиться на 10 кю до создания селектора, иначе партия падает с DomainException.
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.White, Komi.For9x9);
 
-        var model = new MainViewModel(settings, new Random(Seed), new FakeEvaluator());
-        model.StartGame();
+        WithModelsDirectory(() =>
+        {
+            var model = new MainViewModel(
+                settings,
+                new Random(Seed),
+                new SelectiveEvaluator(),
+                new HashSet<int> { 13, 19 });
+            model.StartGame();
 
-        Assert.Equal("1", model.MoveNumber);
+            Assert.Equal("1", model.MoveNumber);
+        });
     }
 
     [Fact]
@@ -57,10 +66,46 @@ public sealed class NeuralLevelFallbackTests
     {
         var settings = AppSettings.From(BoardSize.Size19, DifficultyLevel.Dan5, StoneColor.White, Komi.For19x19);
 
-        var model = new MainViewModel(settings, new Random(Seed), new FakeEvaluator());
-        model.StartGame();
+        WithModelsDirectory(() =>
+        {
+            var model = new MainViewModel(
+                settings,
+                new Random(Seed),
+                new FakeEvaluator(),
+                new HashSet<int> { 19 });
+            model.StartGame();
 
-        Assert.Equal("1", model.MoveNumber);
+            Assert.Equal("1", model.MoveNumber);
+            Assert.Equal("5 дан · нейросеть 19×19", model.LevelDescription);
+        });
+    }
+
+    [Fact]
+    public void Сохранённый_Дан5_На_9x9_Без_Модели_9x9_Показывает_10кю()
+    {
+        // A1: каталог моделей задан, но модели для 9×9 нет. Сохранённый 5 дан не должен
+        // ни срывать старт партии, ни оставаться в списке и подписи уровня.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.White, Komi.For9x9);
+
+        WithModelsDirectory(() =>
+        {
+            var model = new MainViewModel(
+                settings,
+                new Random(Seed),
+                new SelectiveEvaluator(),
+                new HashSet<int> { 13, 19 });
+
+            var exception = Record.Exception(() => model.StartGame());
+
+            Assert.Null(exception);
+            Assert.Equal("1", model.MoveNumber);
+            Assert.DoesNotContain(DifficultyLevel.Dan5, model.LevelOptions);
+            Assert.Equal(LevelChooser.Rank(DifficultyLevel.Kyu10), model.Level);
+            Assert.Equal(
+                LevelChooser.Describe(DifficultyLevel.Kyu10, BoardSize.Size9, false),
+                model.LevelDescription);
+            Assert.Equal(model.LevelOptions.ToList().IndexOf(DifficultyLevel.Kyu10), model.SelectedLevelIndex);
+        });
     }
 
     [Fact]
@@ -95,5 +140,35 @@ public sealed class NeuralLevelFallbackTests
         var model = new MainViewModel(settings, new Random(Seed));
 
         Assert.Contains(DifficultyLevel.Dan1, model.LevelOptions);
+    }
+
+    /// <summary>Временно задаёт каталог моделей и восстанавливает прежнее значение.</summary>
+    /// <param name="test">Проверка, которой нужен заданный каталог.</param>
+    private static void WithModelsDirectory(Action test)
+    {
+        var previous = global::GoEngine.App.App.ModelsDirectory;
+        global::GoEngine.App.App.ModelsDirectory = "models";
+
+        try
+        {
+            test();
+        }
+        finally
+        {
+            global::GoEngine.App.App.ModelsDirectory = previous;
+        }
+    }
+
+    /// <summary>Оценщик, у которого модель есть только для 13×13 и 19×19.</summary>
+    private sealed class SelectiveEvaluator : IPositionEvaluator
+    {
+        private readonly FakeEvaluator _inner = new();
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves) =>
+            _inner.Evaluate(board, toMove, komi, moves);
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => boardSize is 13 or 19;
     }
 }

@@ -24,6 +24,13 @@
 .PARAMETER Parallel
     Сколько процессов запускать одновременно.
 
+.PARAMETER ExePath
+    Необязательный путь к GoEngine.App.Desktop.exe. Без него скрипт ищет сборку Debug, затем
+    Release под net8.0 относительно корня репозитория.
+
+.PARAMETER WarmupTimeoutSeconds
+    Таймаут последовательного прогрева в секундах (по умолчанию 600).
+
 .EXAMPLE
     pwsh -NoProfile -File docs/tasks/T-088-data/run-strength-batch.ps1 -JobsPath jobs.csv -OutputDirectory artifacts/rank-calibration/out -LogDirectory artifacts/rank-calibration/logs -EigenThreads 8 -Parallel 2
 #>
@@ -33,7 +40,9 @@ param(
     [Parameter(Mandatory = $true)] [string] $OutputDirectory,
     [Parameter(Mandatory = $true)] [string] $LogDirectory,
     [int] $EigenThreads = 1,
-    [int] $Parallel = 1
+    [int] $Parallel = 1,
+    [string] $ExePath = '',
+    [int] $WarmupTimeoutSeconds = 600
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,11 +57,50 @@ if ($Parallel -lt 1) {
     exit 1
 }
 
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
-$exe = Join-Path $root 'src/GoEngine.App.Desktop/bin/Debug/net8.0/GoEngine.App.Desktop.exe'
+if ($WarmupTimeoutSeconds -lt 1) {
+    Write-Error "-WarmupTimeoutSeconds: ожидается число не меньше 1, получено «$WarmupTimeoutSeconds»"
+    exit 1
+}
 
-if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-    Write-Error "Не найден $exe. Соберите решение: dotnet build src/GoEngine.sln --nologo"
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+
+function Resolve-DesktopExe {
+    if (-not [string]::IsNullOrWhiteSpace($ExePath)) {
+        $candidate = $ExePath
+        if (-not [System.IO.Path]::IsPathRooted($candidate)) {
+            $candidate = Join-Path (Get-Location).Path $candidate
+        }
+
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            $candidateFromRoot = Join-Path $root $ExePath
+            if (Test-Path -LiteralPath $candidateFromRoot -PathType Leaf) {
+                $candidate = $candidateFromRoot
+            }
+            else {
+                return $null
+            }
+        }
+
+        return (Resolve-Path -LiteralPath $candidate).Path
+    }
+
+    $candidates = @(
+        (Join-Path $root 'src/GoEngine.App.Desktop/bin/Debug/net8.0/GoEngine.App.Desktop.exe'),
+        (Join-Path $root 'src/GoEngine.App.Desktop/bin/Release/net8.0/GoEngine.App.Desktop.exe')
+    )
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+$exe = Resolve-DesktopExe
+if ($null -eq $exe) {
+    Write-Error "Не найден GoEngine.App.Desktop.exe. Укажите -ExePath или соберите решение: dotnet build src/GoEngine.sln --nologo"
     exit 1
 }
 
@@ -86,33 +134,97 @@ if ($duplicates) {
     exit 1
 }
 
-Write-Host "Go Engine: прогрев стенда (последовательный, 1 партия 9×9 против rank_20k)"
-
-$warmupOut = Join-Path $OutputDirectory 'warmup.csv'
-$warmupLog = Join-Path $LogDirectory 'warmup.log'
-$warmupErr = Join-Path $LogDirectory 'warmup.err.log'
-$warmupArgs = @(
-    '--strength', '--size', '9', '--level', 'Kyu30', '--profile', 'rank_20k',
-    '--games', '1', '--seed', '20261218', '--eigen-threads', "$EigenThreads", '--out', $warmupOut
-)
-$warmup = Start-Process -FilePath $exe -ArgumentList $warmupArgs -PassThru -NoNewWindow `
-    -RedirectStandardOutput $warmupLog -RedirectStandardError $warmupErr
-$warmup.WaitForExit()
-
-if (Test-Path -LiteralPath $warmupErr) {
-    $warmupErrorText = Get-Content -LiteralPath $warmupErr -Raw -ErrorAction SilentlyContinue
-    if (-not [string]::IsNullOrWhiteSpace($warmupErrorText)) {
-        Add-Content -LiteralPath $warmupLog -Value $warmupErrorText
-    }
-    Remove-Item -LiteralPath $warmupErr -ErrorAction SilentlyContinue
-}
-
-if ($warmup.ExitCode -ne 0) {
-    Write-Host "WARMUP: FAIL (код $($warmup.ExitCode)); см. $warmupLog" -ForegroundColor Red
+$reserved = @($jobs | Where-Object { $_.outName.Trim() -ieq 'warmup.csv' })
+if ($reserved.Count -gt 0) {
+    Write-Error "Имя outName «warmup.csv» зарезервировано для прогрева"
     exit 1
 }
 
-Write-Host 'WARMUP: OK'
+function ConvertTo-ProcessArgument {
+    param([Parameter(Mandatory = $true)] [string] $Value)
+
+    if ($Value -notmatch '[\s"]') {
+        return $Value
+    }
+
+    $escaped = $Value -replace '(\\*)"', '$1$1\"'
+    $escaped = $escaped -replace '(\\+)$', '$1$1'
+
+    return '"' + $escaped + '"'
+}
+
+function Start-StrengthProcess {
+    param(
+        [Parameter(Mandatory = $true)] [string[]] $Arguments,
+        [Parameter(Mandatory = $true)] [string] $StdOut,
+        [Parameter(Mandatory = $true)] [string] $StdErr
+    )
+
+    $quoted = @($Arguments | ForEach-Object { ConvertTo-ProcessArgument -Value $_ })
+
+    return Start-Process -FilePath $exe -ArgumentList ($quoted -join ' ') -PassThru -NoNewWindow `
+        -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr
+}
+
+function Stop-ProcessTree {
+    param([System.Diagnostics.Process] $Process)
+
+    if ($null -eq $Process) {
+        return
+    }
+
+    try {
+        if ($Process.HasExited) {
+            return
+        }
+    }
+    catch {
+        return
+    }
+
+    if ($env:OS -eq 'Windows_NT') {
+        try {
+            & taskkill.exe /PID $Process.Id /T /F 2>$null | Out-Null
+        }
+        catch {
+            # Нет taskkill или процесс уже завершился — ниже пробуем Stop-Process.
+        }
+    }
+
+    try {
+        if (-not $Process.HasExited) {
+            Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+    catch {
+        # Процесс мог завершиться между проверкой и остановкой.
+    }
+}
+
+function Merge-ErrorLog {
+    param([string] $LogPath, [string] $ErrPath)
+
+    if (-not (Test-Path -LiteralPath $ErrPath -PathType Leaf)) {
+        return
+    }
+
+    $errorText = Get-Content -LiteralPath $ErrPath -Raw -ErrorAction SilentlyContinue
+    if (-not [string]::IsNullOrWhiteSpace($errorText)) {
+        Add-Content -LiteralPath $LogPath -Value $errorText
+    }
+
+    Remove-Item -LiteralPath $ErrPath -ErrorAction SilentlyContinue
+}
+
+function Test-ResultCsv {
+    param([string] $Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $false
+    }
+
+    return ((Get-Item -LiteralPath $Path).Length -gt 0)
+}
 
 function Start-StrengthJob {
     param([pscustomobject] $Job)
@@ -124,8 +236,7 @@ function Start-StrengthJob {
         '--strength', '--size', $Job.size, '--level', $Job.level, '--profile', $Job.profile,
         '--games', $Job.games, '--seed', $Job.seed, '--eigen-threads', "$EigenThreads", '--out', $outPath
     )
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -NoNewWindow `
-        -RedirectStandardOutput $logPath -RedirectStandardError $errPath
+    $process = Start-StrengthProcess -Arguments $arguments -StdOut $logPath -StdErr $errPath
 
     return [pscustomobject]@{
         Job = $Job
@@ -136,50 +247,107 @@ function Start-StrengthJob {
     }
 }
 
-$pending = [System.Collections.Generic.Queue[object]]::new()
-foreach ($job in $jobs) {
-    $pending.Enqueue($job)
-}
+function Invoke-Batch {
+    $warmup = $null
+    $running = @()
 
-$running = @()
-$results = @()
+    try {
+        Write-Host "Go Engine: прогрев стенда (последовательный, 1 партия 9×9 против rank_20k)"
 
-while ($pending.Count -gt 0 -or $running.Count -gt 0) {
-    while ($running.Count -lt $Parallel -and $pending.Count -gt 0) {
-        $job = $pending.Dequeue()
-        $entry = Start-StrengthJob -Job $job
-        $running += $entry
-        Write-Host "START $($job.outName) (size=$($job.size) level=$($job.level) profile=$($job.profile) games=$($job.games) seed=$($job.seed))"
-    }
+        $warmupOut = Join-Path $OutputDirectory 'warmup.csv'
+        $warmupLog = Join-Path $LogDirectory 'warmup.log'
+        $warmupErr = Join-Path $LogDirectory 'warmup.err.log'
+        $warmupArgs = @(
+            '--strength', '--size', '9', '--level', 'Kyu30', '--profile', 'rank_20k',
+            '--games', '1', '--seed', '20261218', '--eigen-threads', "$EigenThreads", '--out', $warmupOut
+        )
+        $warmup = Start-StrengthProcess -Arguments $warmupArgs -StdOut $warmupLog -StdErr $warmupErr
 
-    Start-Sleep -Milliseconds 250
-
-    foreach ($entry in @($running)) {
-        if (-not $entry.Process.HasExited) {
-            continue
+        if (-not $warmup.WaitForExit($WarmupTimeoutSeconds * 1000)) {
+            Stop-ProcessTree -Process $warmup
+            Write-Host "WARMUP: FAIL (таймаут $WarmupTimeoutSeconds с); см. $warmupLog" -ForegroundColor Red
+            return 1
         }
 
-        $code = $entry.Process.ExitCode
-        if (Test-Path -LiteralPath $entry.Err) {
-            $errorText = Get-Content -LiteralPath $entry.Err -Raw -ErrorAction SilentlyContinue
-            if (-not [string]::IsNullOrWhiteSpace($errorText)) {
-                Add-Content -LiteralPath $entry.Log -Value $errorText
+        Merge-ErrorLog -LogPath $warmupLog -ErrPath $warmupErr
+
+        if ($warmup.ExitCode -ne 0) {
+            Write-Host "WARMUP: FAIL (код $($warmup.ExitCode)); см. $warmupLog" -ForegroundColor Red
+            return 1
+        }
+
+        if (-not (Test-ResultCsv -Path $warmupOut)) {
+            Write-Host "WARMUP: FAIL (CSV не создан или пуст: $warmupOut); см. $warmupLog" -ForegroundColor Red
+            return 1
+        }
+
+        Write-Host 'WARMUP: OK'
+
+        $pending = [System.Collections.Generic.Queue[object]]::new()
+        foreach ($job in $jobs) {
+            $pending.Enqueue($job)
+        }
+
+        $results = @()
+
+        while ($pending.Count -gt 0 -or $running.Count -gt 0) {
+            while ($running.Count -lt $Parallel -and $pending.Count -gt 0) {
+                $job = $pending.Dequeue()
+                $entry = Start-StrengthJob -Job $job
+                $running += $entry
+                Write-Host "START $($job.outName) (size=$($job.size) level=$($job.level) profile=$($job.profile) games=$($job.games) seed=$($job.seed))"
             }
-            Remove-Item -LiteralPath $entry.Err -ErrorAction SilentlyContinue
+
+            Start-Sleep -Milliseconds 250
+
+            foreach ($entry in @($running)) {
+                if (-not $entry.Process.HasExited) {
+                    continue
+                }
+
+                $code = $entry.Process.ExitCode
+                Merge-ErrorLog -LogPath $entry.Log -ErrPath $entry.Err
+
+                $status = 'OK'
+                $reason = ''
+                if ($code -ne 0) {
+                    $status = 'FAIL'
+                    $reason = "код $code"
+                }
+                elseif (-not (Test-ResultCsv -Path $entry.Out)) {
+                    $status = 'FAIL'
+                    $reason = "CSV не создан или пуст: $($entry.Out)"
+                }
+
+                if ($status -eq 'OK') {
+                    Write-Host "$status $($entry.Job.outName) (код $code)"
+                }
+                else {
+                    Write-Host "$status $($entry.Job.outName) ($reason)" -ForegroundColor Red
+                }
+
+                $results += [pscustomobject]@{ Name = $entry.Job.outName; Code = $code; Status = $status; Reason = $reason }
+                $running = @($running | Where-Object { $_ -ne $entry })
+            }
         }
 
-        $status = if ($code -eq 0) { 'OK' } else { 'FAIL' }
-        Write-Host "$status $($entry.Job.outName) (код $code)"
-        $results += [pscustomobject]@{ Name = $entry.Job.outName; Code = $code; Status = $status }
-        $running = @($running | Where-Object { $_ -ne $entry })
+        $failed = @($results | Where-Object { $_.Status -ne 'OK' })
+        Write-Host "Go Engine: заданий $($results.Count), OK $($results.Count - $failed.Count), FAIL $($failed.Count)."
+
+        if ($failed.Count -gt 0) {
+            return 1
+        }
+
+        return 0
+    }
+    finally {
+        foreach ($entry in @($running)) {
+            Stop-ProcessTree -Process $entry.Process
+        }
+
+        Stop-ProcessTree -Process $warmup
     }
 }
 
-$failed = @($results | Where-Object { $_.Code -ne 0 })
-Write-Host "Go Engine: заданий $($results.Count), OK $($results.Count - $failed.Count), FAIL $($failed.Count)."
-
-if ($failed.Count -gt 0) {
-    exit 1
-}
-
-exit 0
+$exitCode = Invoke-Batch
+exit $exitCode

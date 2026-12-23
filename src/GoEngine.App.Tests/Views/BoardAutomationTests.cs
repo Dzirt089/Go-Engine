@@ -46,7 +46,7 @@ public sealed class BoardAutomationTests
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
-        return (new BoardView(settings, null, model), model);
+        return (new BoardView(settings, model), model);
     }
 
     /// <summary>Партия, оконченная двумя пасами: имя доски обязано назвать и это.</summary>

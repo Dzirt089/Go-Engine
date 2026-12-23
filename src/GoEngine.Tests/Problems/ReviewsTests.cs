@@ -441,6 +441,24 @@ public sealed class ReviewsTests
         Assert.False(parsed.IsSuccess);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    [InlineData("pass")]
+    [InlineData("пас")]
+    public void Пас_В_Записи_Партии_Принимается_В_ЧетырёхФормах(string token)
+    {
+        // Разбор паса закреплён до выноса магических строк в константы: все четыре записи
+        // встречаются в данных и обязаны читаться одинаково.
+        var parsed = ReviewJson.Parse($$"""
+            {"id":"p","title":"Пас","summary":"s","source":"YouTube","players":"вы","result":"ничья","size":9,
+             "moves":["ee","{{token}}"]}
+            """);
+
+        Assert.True(parsed.IsSuccess, parsed.Error);
+        Assert.Equal(MoveType.Pass, parsed.Value!.Moves[1].Type);
+    }
+
     [Fact]
     public void Партия_С_Невозможным_Ходом_Отклоняется()
     {

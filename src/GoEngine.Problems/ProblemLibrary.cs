@@ -3,7 +3,7 @@ namespace GoEngine.Problems;
 using System.Reflection;
 using GoEngine.Core;
 
-/// <summary>Библиотека задач проекта: встроенный набор и внешние файлы.</summary>
+/// <summary>Библиотека задач проекта: встроенный набор.</summary>
 /// <remarks>
 /// <para>
 /// Встроенный набор лежит ресурсами сборки (файлы <c>Problems/*.sgf</c>), поэтому доступен на всех
@@ -11,8 +11,9 @@ using GoEngine.Core;
 /// игровой <c>SgfReader</c> варианты не поддерживает и слоем задач не используется.
 /// </para>
 /// <para>
-/// Свои задачи можно положить рядом с приложением: <see cref="LoadFrom"/> читает каталог, переданный
-/// вызывающим, — магических путей в слое нет.
+/// Свои задачи можно положить рядом с приложением: каталог с файлами читает слой <c>App</c>
+/// (<c>LocalContentLoader</c>), а разбор текста остаётся здесь — файлового ввода-вывода у слоя
+/// задач нет.
 /// </para>
 /// </remarks>
 public static class ProblemLibrary
@@ -42,45 +43,6 @@ public static class ProblemLibrary
         }
 
         return null;
-    }
-
-    /// <summary>Читает задачи из каталога с файлами <c>*.sgf</c>.</summary>
-    /// <param name="directory">Каталог с файлами задач.</param>
-    /// <returns>Задачи или причина отказа на русском языке.</returns>
-    /// <remarks>
-    /// Отказ возвращается, если каталога нет или хотя бы один файл не разбирается: молча пропускать
-    /// битый файл нельзя — игрок решит, что задача просто исчезла.
-    /// </remarks>
-    public static Result<IReadOnlyList<Problem>> LoadFrom(string directory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-
-        if (!Directory.Exists(directory))
-        {
-            return Result<IReadOnlyList<Problem>>.Fail($"Каталог задач не найден: {directory}");
-        }
-
-        List<Problem> problems = [];
-        List<string> issues = [];
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*.sgf").OrderBy(path => path, StringComparer.Ordinal))
-        {
-            var id = Path.GetFileNameWithoutExtension(file);
-            var parsed = ProblemSgf.Parse(File.ReadAllText(file), id);
-
-            if (parsed.IsSuccess)
-            {
-                problems.Add(parsed.Value!);
-            }
-            else
-            {
-                issues.Add($"{Path.GetFileName(file)}: {parsed.Error}");
-            }
-        }
-
-        return issues.Count == 0
-            ? Result<IReadOnlyList<Problem>>.Ok(problems.AsReadOnly())
-            : Result<IReadOnlyList<Problem>>.Fail(string.Join("; ", issues));
     }
 
     private static IReadOnlyList<Problem> LoadEmbedded()

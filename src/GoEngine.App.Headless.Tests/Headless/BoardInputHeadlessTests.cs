@@ -115,6 +115,57 @@ public sealed class BoardInputHeadlessTests
     }
 
     [Fact]
+    public void Отпускание_Правой_Кнопки_Во_Время_Перетаскивания_Не_Ставит_Камень()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var start = new GoPoint(4, 4);
+        var target = new GoPoint(5, 5);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+                HeadlessScreen.MoveTo(window, board, Pixel(board, target));
+
+                Assert.Equal(target, board.PreviewPoint);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, target), MouseButton.Right, RawInputModifiers.LeftMouseButton);
+                Assert.Equal(target, board.PreviewPoint);
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, target), MouseButton.Right, RawInputModifiers.LeftMouseButton);
+
+                Assert.True(model.Board.IsEmpty(target), "отпускание правой кнопки не должно ставить камень");
+                Assert.Equal("0", model.MoveNumber);
+                Assert.Equal(target, board.PreviewPoint);
+
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, target));
+
+                await HeadlessScreen.WaitAsync(
+                    () => !model.Board.IsEmpty(target),
+                    "после отпускания ЛКМ камень не появился");
+
+                Assert.Equal(StoneColor.Black, model.Board.At(target));
+                Assert.Null(board.PreviewPoint);
+
+                model.CancelThinking();
+                await HeadlessScreen.WaitAsync(() => !model.IsThinking, "поиск хода соперника не остановился");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Отпускание_Вне_Доски_Отменяет_Перетаскивание()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
@@ -143,6 +194,163 @@ public sealed class BoardInputHeadlessTests
                 Assert.True(model.Board.IsEmpty(start), "отпускание вне доски не должно ставить камень");
                 Assert.Equal("0", model.MoveNumber);
                 Assert.Null(board.PreviewPoint);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Смена_Доски_Во_Время_Перетаскивания_Отменяет_Его_И_Не_Ломает_Следующее()
+    {
+        // A3: смена Board во время drag обязана отменить перетаскивание без хода,
+        // а следующий drag — снова работать. Сам сброс захвата в headless не наблюдается:
+        // платформа даёт один указатель и не отдаёт состояние capture наружу.
+        var board = new BoardControl
+        {
+            Board = new Board(BoardSize.Size9),
+            PreviewColor = StoneColor.Black
+        };
+        var requested = new List<GoPoint>();
+        board.MoveRequested += (_, e) => requested.Add(e.Point);
+        var start = new GoPoint(4, 4);
+        var target = new GoPoint(3, 3);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = HeadlessScreen.Show(board, 400, 400);
+
+            try
+            {
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+                Assert.Equal(start, board.PreviewPoint);
+
+                board.Board = new Board(BoardSize.Size9);
+                Assert.Null(board.PreviewPoint);
+
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, start));
+                Assert.Empty(requested);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, target));
+                Assert.Equal(target, board.PreviewPoint);
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, target));
+
+                Assert.Equal([target], requested);
+                Assert.Null(board.PreviewPoint);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Отпускание_В_Поле_Вокруг_Сетки_Отменяет_Перетаскивание()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var start = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+                var margin = Math.Min(board.Bounds.Width, board.Bounds.Height) * BoardGeometry.MarginRatio;
+                var gap = new AvaloniaPoint(margin / 4, board.Bounds.Height / 2);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+                HeadlessScreen.MoveTo(window, board, gap);
+
+                Assert.Null(board.PreviewPoint);
+
+                HeadlessScreen.ReleaseAt(window, board, gap);
+
+                Assert.True(model.Board.IsEmpty(start), "отпускание в поле вокруг сетки не должно ставить камень");
+                Assert.Equal("0", model.MoveNumber);
+                Assert.Null(board.PreviewPoint);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void На_Паузе_Перетаскивание_Не_Начинается()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        model.StartGame();
+        model.PauseGame();
+        var point = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+
+                Assert.Null(board.PreviewColor);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, point));
+                Assert.Null(board.PreviewPoint);
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, point));
+
+                Assert.True(model.Board.IsEmpty(point), "на паузе камень ставиться не должен");
+                Assert.Equal("0", model.MoveNumber);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void После_Итога_Перетаскивание_Не_Начинается()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        model.StartGame();
+        Assert.True(model.FinishGame());
+        var point = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+
+                Assert.Null(board.PreviewColor);
+
+                HeadlessScreen.PressAt(window, board, Pixel(board, point));
+                Assert.Null(board.PreviewPoint);
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, point));
+
+                Assert.True(model.Board.IsEmpty(point), "после итога камень ставиться не должен");
+                Assert.Equal("0", model.MoveNumber);
             }
             finally
             {

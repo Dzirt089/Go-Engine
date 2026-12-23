@@ -5,7 +5,6 @@ using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
-using GoEngine.App.Composition;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
@@ -61,17 +60,6 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Применённая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layout;
-
-    /// <summary>Создаёт оболочку, беря модель из композиционного корня приложения.</summary>
-    /// <remarks>
-    /// Это путь разметки и дизайнера: <c>MainWindow.axaml</c> создаёт оболочку без параметров.
-    /// В продукте модель уже собрана контейнером и приходит явным конструктором; повторная
-    /// сборка здесь не нужна, поэтому настройки и оценка сети не читаются статически.
-    /// </remarks>
-    public ShellView()
-        : this(AppComposition.Resolve<ShellViewModel>())
-    {
-    }
 
     /// <summary>Создаёт оболочку с готовой моделью.</summary>
     /// <param name="shell">Модель оболочки: модели режимов, настройки партии и модель обновления.</param>
@@ -987,7 +975,8 @@ public sealed partial class ShellView : UserControl
 
         if (_networkHostPanel is not null)
         {
-            _networkArea = new NetworkLobbyView(new NetworkLobbyViewModel(Shell.Game));
+            // Зависимости явные: модель партии и генератор оболочки, без скрытого общего генератора.
+            _networkArea = new NetworkLobbyView(new NetworkLobbyViewModel(Shell.Game, Shell.Random));
             _networkArea.Closed += OnNetworkClosed;
             _networkHostPanel.Children.Add(_networkArea);
         }
