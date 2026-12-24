@@ -37,6 +37,18 @@ public readonly record struct BoardSize
     /// <summary>Сторона доски.</summary>
     public byte Value { get; }
 
+    /// <summary>Проверяет, что размер доски инициализирован и допустим.</summary>
+    /// <param name="size">Размер доски.</param>
+    /// <exception cref="DomainException">Размер не входит в набор допустимых (включая <c>default</c>).</exception>
+    internal static void EnsureValid(BoardSize size)
+    {
+        if (size.Value != SmallValue && size.Value != MediumValue && size.Value != LargeValue)
+        {
+            throw new DomainException(
+                $"Размер доски не задан или недопустим: {size.Value}. Разрешены только {SmallValue}, {MediumValue} и {LargeValue}.");
+        }
+    }
+
     /// <summary>Размер 9×9.</summary>
     public static BoardSize Size9 { get; } = new(SmallValue);
 

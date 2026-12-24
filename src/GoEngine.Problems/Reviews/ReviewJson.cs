@@ -115,6 +115,13 @@ public static class ReviewJson
                 return Result<ReviewGame>.Fail($"Партия {gameId}: размер доски (size) должен быть 9, 13 или 19.");
             }
 
+            var komi = KomiOf(root, size.Value);
+
+            if (!komi.IsSuccess)
+            {
+                return Result<ReviewGame>.Fail($"Партия {gameId}: {komi.Error}");
+            }
+
             if (!root.TryGetProperty("moves", out var moves)
                 || moves.ValueKind != JsonValueKind.Array
                 || moves.GetArrayLength() == 0)
@@ -135,6 +142,12 @@ public static class ReviewJson
 
                 foreach (var element in handicapElement.EnumerateArray())
                 {
+                    if (element.ValueKind != JsonValueKind.String)
+                    {
+                        return Result<ReviewGame>.Fail(
+                            $"Партия {gameId}: камень форы (handicap) должен быть строкой точки.");
+                    }
+
                     var point = MoveOf(element.GetString(), size.Value, StoneColor.Black, gameId!, handicap.Count + 1);
 
                     if (!point.IsSuccess)
@@ -152,6 +165,11 @@ public static class ReviewJson
 
             foreach (var element in moves.EnumerateArray())
             {
+                if (element.ValueKind != JsonValueKind.String)
+                {
+                    return Result<ReviewGame>.Fail($"Партия {gameId}, ход {index + 1}: ход должен быть строкой.");
+                }
+
                 var color = index % 2 == 0 ? firstColor : firstColor.Opponent();
                 var move = MoveOf(element.GetString(), size.Value, color, gameId!, index + 1);
 
@@ -186,8 +204,6 @@ public static class ReviewJson
                 }
             }
 
-            var komi = KomiOf(root, size.Value);
-
             try
             {
                 return Result<ReviewGame>.Ok(new ReviewGame(
@@ -198,7 +214,7 @@ public static class ReviewJson
                     players!,
                     result!,
                     size.Value,
-                    komi,
+                    komi.Value,
                     parsedMoves.AsReadOnly(),
                     notes.AsReadOnly(),
                     handicap.AsReadOnly()));
@@ -228,7 +244,9 @@ public static class ReviewJson
             return Result<ReviewNote>.Fail($"{where}: у заметки нет заголовка (title) или текста (text).");
         }
 
-        if (!element.TryGetProperty("before", out var beforeElement) || !beforeElement.TryGetInt32(out var before))
+        if (!element.TryGetProperty("before", out var beforeElement)
+            || beforeElement.ValueKind != JsonValueKind.Number
+            || !beforeElement.TryGetInt32(out var before))
         {
             return Result<ReviewNote>.Fail($"{where}: не указано, перед каким ходом стоит разбор (before).");
         }
@@ -278,14 +296,31 @@ public static class ReviewJson
         // Цвет хода задаёт позиция: в записи партии цвета чередуются от первого цвета, поэтому
         // в файле его указывают только там, где вопрос задан не первому ходившему.
         List<Move> parsed = [];
-        var color = element.TryGetProperty("toMove", out var toMove) && toMove.GetString() is { Length: > 0 } name
-            ? StoneColor.FromName<StoneColor>(name == WhiteMoveToken ? nameof(StoneColor.White) : nameof(StoneColor.Black))
-            : firstColor;
+        var color = firstColor;
+
+        if (element.TryGetProperty("toMove", out var toMove))
+        {
+            if (toMove.ValueKind != JsonValueKind.String)
+            {
+                return Result<ReviewQuiz>.Fail($"{where}: свойство toMove должно быть строкой B или W.");
+            }
+
+            if (toMove.GetString() is { Length: > 0 } name)
+            {
+                color = StoneColor.FromName<StoneColor>(
+                    name == WhiteMoveToken ? nameof(StoneColor.White) : nameof(StoneColor.Black));
+            }
+        }
 
         var number = 0;
 
         foreach (var answer in answers.EnumerateArray())
         {
+            if (answer.ValueKind != JsonValueKind.String)
+            {
+                return Result<ReviewQuiz>.Fail($"{where}, ответ {number + 1}: принимаемый ход должен быть строкой.");
+            }
+
             number++;
             var move = MoveOf(answer.GetString(), size, color, where, number);
 
@@ -347,7 +382,9 @@ public static class ReviewJson
 
     /// <summary>Читает размер доски.</summary>
     private static BoardSize? Size(JsonElement root) =>
-        root.TryGetProperty("size", out var element) && element.TryGetInt32(out var value)
+        root.TryGetProperty("size", out var element)
+        && element.ValueKind == JsonValueKind.Number
+        && element.TryGetInt32(out var value)
             ? value switch
             {
                 9 => BoardSize.Size9,
@@ -358,10 +395,25 @@ public static class ReviewJson
             : null;
 
     /// <summary>Читает коми партии; без него — коми по размеру доски.</summary>
-    private static Komi KomiOf(JsonElement root, BoardSize size) =>
-        root.TryGetProperty("komi", out var element) && element.TryGetDouble(out var value)
-            ? new Komi(value)
-            : Komi.For(size);
+    private static Result<Komi> KomiOf(JsonElement root, BoardSize size)
+    {
+        if (!root.TryGetProperty("komi", out var element))
+        {
+            return Result<Komi>.Ok(Komi.For(size));
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value))
+        {
+            return Result<Komi>.Fail("Коми (komi) должно быть числом.");
+        }
+
+        if (!double.IsFinite(value) || value < 0)
+        {
+            return Result<Komi>.Fail($"Недопустимое коми: {value}.");
+        }
+
+        return Result<Komi>.Ok(new Komi(value));
+    }
 
     /// <summary>Читает строковое свойство.</summary>
     private static string? Text(JsonElement element, string name) =>

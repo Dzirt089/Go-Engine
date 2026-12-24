@@ -85,7 +85,7 @@ public sealed class LanGameClientTerminalErrorTests
     {
         private readonly LanGameClient _client;
         private readonly Task _receiveLoop;
-        private readonly TaskCompletionSource<bool> _connectedInsideFailed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _connectedInsideFailed;
         private int _failed;
         private int _disconnected;
         private int _reconnected;
@@ -98,7 +98,7 @@ public sealed class LanGameClientTerminalErrorTests
             _receiveLoop = Assert.IsAssignableFrom<Task>(GetField(client, "_receiveLoop"));
             client.Failed += (_, args) =>
             {
-                _connectedInsideFailed.TrySetResult(client.IsConnected);
+                Volatile.Write(ref _connectedInsideFailed, client.IsConnected ? 1 : 0);
                 Interlocked.Increment(ref _failed);
                 Failed.TrySetResult(args);
             };
@@ -122,9 +122,8 @@ public sealed class LanGameClientTerminalErrorTests
         /// <summary>Проверяет, что соединение снято до события и обрыв с переподключением не подняты.</summary>
         public void AssertTerminal()
         {
-            Assert.True(_connectedInsideFailed.Task.IsCompleted, "событие Failed не поднято");
-            Assert.False(_connectedInsideFailed.Task.Result, "соединение ещё живо во время Failed");
             Assert.Equal(1, Volatile.Read(ref _failed));
+            Assert.Equal(0, Volatile.Read(ref _connectedInsideFailed));
             Assert.False(_client.IsConnected);
             Assert.Equal(0, Volatile.Read(ref _disconnected));
             Assert.Equal(0, Volatile.Read(ref _reconnected));

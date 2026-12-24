@@ -26,7 +26,7 @@ on:
         required: false
         default: ''
       ref:
-        description: 'Коммит или тег, который собирать (например, v0.2.138). Пусто — ref вызывающего workflow'
+        description: 'Коммит или тег, который собирать (например, v0.2.138). Пусто — github.sha вызывающего workflow'
         type: string
         required: false
         default: ''
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
       - name: Наличие, размер и SHA-256 обоих файлов
         run: |
           declare -A sizes=(
@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
@@ -202,7 +202,9 @@ jobs:
         if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
-          choco install innosetup -y --no-progress
+          # Версия закреплена: плавающий innosetup мог бы обновить синтаксис/поведение
+          # ISCC между прогонами и сломать установщик без изменения репозитория.
+          choco install innosetup --version=6.7.1 -y --no-progress
           $iscc = (Get-ChildItem 'C:\Program Files (x86)\Inno Setup*\ISCC.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           if (-not $iscc) { throw 'ISCC.exe не найден: Inno Setup не установился' }
 
@@ -261,7 +263,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}

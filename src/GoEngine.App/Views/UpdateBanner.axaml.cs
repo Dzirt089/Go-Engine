@@ -2,7 +2,9 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -29,6 +31,9 @@ public sealed partial class UpdateBanner : UserControl
 
     /// <summary>Подключённая модель; <c>null</c>, пока владелец вида не подключил карточку.</summary>
     private UpdateViewModel? _viewModel;
+
+    /// <summary>Логгер карточки: сбой фоновой загрузки остаётся в логе.</summary>
+    private readonly ILogger _log = AppLog.For<UpdateBanner>();
 
     /// <summary>Создаёт карточку без модели: так её создаёт разметка.</summary>
     public UpdateBanner() => AvaloniaXamlLoader.Load(this);
@@ -153,7 +158,21 @@ public sealed partial class UpdateBanner : UserControl
     /// Обработчик не <c>async void</c> (<c>AGENTS.md</c>, п. 11): задача запускается отдельно,
     /// а ход дела виден на самой карточке.
     /// </remarks>
-    private void OnUpdateNowClick(object? sender, RoutedEventArgs e) => _ = _viewModel?.DownloadAndInstallAsync();
+    private void OnUpdateNowClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        _ = ViewTasks.RunAsync(
+            async () =>
+            {
+                _ = await viewModel.DownloadAndInstallAsync().ConfigureAwait(true);
+            },
+            _log,
+            "Загрузка обновления");
+    }
 
     /// <summary>Убирает приглашение до следующего запуска.</summary>
     /// <param name="sender">Кнопка «Позже» или «Скрыть».</param>

@@ -12,6 +12,9 @@ namespace GoEngine.Multiplayer;
 /// </remarks>
 public sealed class RoomWatcher : IAsyncDisposable
 {
+    private const int MaxRateWindows = 1024;
+    private static readonly TimeSpan RateWindowDuration = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RateWindowIdle = TimeSpan.FromSeconds(2);
     private readonly MultiplayerOptions _options;
     private readonly UdpClient _udp;
     private readonly CancellationTokenSource _lifetime = new();
@@ -113,6 +116,7 @@ public sealed class RoomWatcher : IAsyncDisposable
                         continue;
                     }
 
+                    var store = true;
                     if (_rooms.TryGetValue(room.GameId, out var previous))
                     {
                         // Подмена комнаты с другого адреса, порта или ключа не должна
@@ -130,15 +134,31 @@ public sealed class RoomWatcher : IAsyncDisposable
                     }
                     else
                     {
-                        if (_rooms.Count >= Math.Max(1, _options.MaxRooms))
+                        var limit = Math.Max(1, _options.MaxRooms);
+                        if (_rooms.Count >= limit)
                         {
-                            EvictOldestNoLock();
+                            // Освобождаем только просроченные записи: поток новых gameId
+                            // не должен вытеснять живые комнаты (W2).
+                            EvictExpiredNoLock(now);
                         }
 
-                        changed = true;
+                        if (_rooms.Count >= limit)
+                        {
+                            // Все места заняты живыми комнатами: новое объявление отклоняем,
+                            // но сообщаем о разборе пакета, не меняя список.
+                            store = false;
+                            changed = true;
+                        }
+                        else
+                        {
+                            changed = true;
+                        }
                     }
 
-                    _rooms[room.GameId] = room;
+                    if (store)
+                    {
+                        _rooms[room.GameId] = room;
+                    }
                 }
 
                 if (changed)
@@ -181,13 +201,7 @@ public sealed class RoomWatcher : IAsyncDisposable
                         changed = true;
                     }
 
-                    foreach (var address in _rateWindows
-                                 .Where(pair => now - pair.Value.Start > TimeSpan.FromSeconds(2))
-                                 .Select(static pair => pair.Key)
-                                 .ToArray())
-                    {
-                        _ = _rateWindows.Remove(address);
-                    }
+                    PruneRateWindowsNoLock(now);
                 }
 
                 if (changed)
@@ -205,8 +219,17 @@ public sealed class RoomWatcher : IAsyncDisposable
     private bool AllowAnnouncementNoLock(IPAddress address, DateTimeOffset now)
     {
         var limit = Math.Max(1, _options.MaxAnnouncementsPerAddressPerSecond);
-        if (!_rateWindows.TryGetValue(address, out var window) || now - window.Start >= TimeSpan.FromSeconds(1))
+        if (!_rateWindows.TryGetValue(address, out var window) || now - window.Start >= RateWindowDuration)
         {
+            if (!_rateWindows.ContainsKey(address) && _rateWindows.Count >= MaxRateWindows)
+            {
+                PruneRateWindowsNoLock(now);
+                if (_rateWindows.Count >= MaxRateWindows)
+                {
+                    EvictOldestRateWindowNoLock();
+                }
+            }
+
             _rateWindows[address] = new RateWindow(now);
             return true;
         }
@@ -220,22 +243,44 @@ public sealed class RoomWatcher : IAsyncDisposable
         return true;
     }
 
-    private void EvictOldestNoLock()
+    private void PruneRateWindowsNoLock(DateTimeOffset now)
     {
-        string? oldestId = null;
-        var oldestSeen = DateTimeOffset.MaxValue;
-        foreach (var pair in _rooms)
+        foreach (var address in _rateWindows
+                     .Where(pair => now - pair.Value.Start > RateWindowIdle)
+                     .Select(static pair => pair.Key)
+                     .ToArray())
         {
-            if (pair.Value.LastSeen < oldestSeen)
+            _ = _rateWindows.Remove(address);
+        }
+    }
+
+    private void EvictOldestRateWindowNoLock()
+    {
+        IPAddress? oldest = null;
+        var oldestStart = DateTimeOffset.MaxValue;
+        foreach (var pair in _rateWindows)
+        {
+            if (pair.Value.Start < oldestStart)
             {
-                oldestSeen = pair.Value.LastSeen;
-                oldestId = pair.Key;
+                oldestStart = pair.Value.Start;
+                oldest = pair.Key;
             }
         }
 
-        if (oldestId is not null)
+        if (oldest is not null)
         {
-            _ = _rooms.Remove(oldestId);
+            _ = _rateWindows.Remove(oldest);
+        }
+    }
+
+    private void EvictExpiredNoLock(DateTimeOffset now)
+    {
+        foreach (var gameId in _rooms
+                     .Where(pair => now - pair.Value.LastSeen > _options.RoomLifetime)
+                     .Select(static pair => pair.Key)
+                     .ToArray())
+        {
+            _ = _rooms.Remove(gameId);
         }
     }
 

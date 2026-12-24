@@ -149,31 +149,34 @@ public sealed class LanGameClient : INetworkGameClient
             return Result<GuestSessionStarted>.Fail("Номер аватара гостя должен быть от 0 до 7.");
         }
 
+        var join = new CancellationTokenSource();
         lock (_sync)
         {
+            // Проверка остановки и регистрация ожидания — под одним замком: LeaveAsync
+            // не может проскочить между ними и оставить JoinAsync без отмены (W2).
             if (_disposed)
             {
+                join.Dispose();
                 return Result<GuestSessionStarted>.Fail("Клиент уже остановлен.");
             }
 
             if (_started)
             {
+                join.Dispose();
                 return Result<GuestSessionStarted>.Fail("Подключение уже выполнено.");
             }
-        }
 
-        var lifetime = new CancellationTokenSource();
-        lock (_sync)
-        {
             // Пока хозяин думает, LeaveAsync/DisposeAsync должны уметь отменить ожидание
             // и закрыть уже открытое соединение — иначе заявка висит до двух минут.
-            _joinLifetime = lifetime;
+            _joinLifetime = join;
         }
 
+        var joinToken = join.Token;
         LanTlsConnection? connection = null;
+        var published = false;
         try
         {
-            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, joinToken);
             handshake.CancelAfter(_options.HandshakeTimeout);
             connection = await LanTlsConnection.ConnectAsync(
                 room.HostAddress,
@@ -184,6 +187,12 @@ public sealed class LanGameClient : INetworkGameClient
 
             lock (_sync)
             {
+                if (_disposed)
+                {
+                    // Leave/Dispose пришёл во время рукопожатия: соединение не публикуем.
+                    return Result<GuestSessionStarted>.Fail("Клиент уже остановлен.");
+                }
+
                 _joinConnection = connection;
             }
 
@@ -197,12 +206,11 @@ public sealed class LanGameClient : INetworkGameClient
 
             // Соединение и отправка join уложились в HandshakeTimeout. Дальше ждём решения
             // человека: у хозяина есть JoinDecisionTimeout, а не 15 секунд сетевого таймаута.
-            using var decision = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+            using var decision = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, joinToken);
             decision.CancelAfter(_options.JoinDecisionTimeout);
             var response = await connection.ReceiveAsync(decision.Token).ConfigureAwait(false);
             if (response.Type != LanMessageTypes.JoinResult || response.Accepted != true)
             {
-                await connection.DisposeAsync().ConfigureAwait(false);
                 return Result<GuestSessionStarted>.Fail(response.Message ?? "Хозяин не пустил в комнату.");
             }
 
@@ -214,7 +222,6 @@ public sealed class LanGameClient : INetworkGameClient
                 || string.IsNullOrWhiteSpace(response.GameId)
                 || response.AvatarId is null)
             {
-                await connection.DisposeAsync().ConfigureAwait(false);
                 return Result<GuestSessionStarted>.Fail("Хозяин прислал некорректные данные партии.");
             }
 
@@ -226,8 +233,17 @@ public sealed class LanGameClient : INetworkGameClient
                 response.AvatarId.Value,
                 response.RemainingMs is > 0 ? (int)response.RemainingMs.Value : (int)_options.MoveTimeout.TotalMilliseconds);
 
+            // Время берём до замка: подменённый TimeProvider может вернуть управление в
+            // LeaveAsync, и повторная проверка _disposed ниже не даст опубликовать соединение (W2).
+            var now = _options.TimeProvider.GetUtcNow();
+
             lock (_sync)
             {
+                if (_disposed)
+                {
+                    return Result<GuestSessionStarted>.Fail("Клиент уже остановлен.");
+                }
+
                 _room = room;
                 _avatarId = avatarId;
                 _gameId = response.GameId;
@@ -238,20 +254,22 @@ public sealed class LanGameClient : INetworkGameClient
                 _hostAvatarId = response.AvatarId.Value;
                 _remainingMs = started.RemainingMs;
                 _connection = connection;
-                _lifetime = lifetime;
-                _lastServerActivity = _options.TimeProvider.GetUtcNow();
+                _lifetime = join;
+                _joinLifetime = null;
+                _joinConnection = null;
+                _lastServerActivity = now;
                 _started = true;
 
-                // Лямбды захватывают значения локальных переменных: ниже connection и lifetime
-                // обнуляются, чтобы finally не закрыл переданное модели соединение.
+                // Локальный токен захвачен до выхода из замка: LeaveAsync может успеть
+                // освободить CTS сразу после публикации.
                 var receiveConnection = connection;
-                var receiveLifetime = lifetime;
-                _receiveLoop = Task.Run(() => ReceiveLoopAsync(receiveConnection, receiveLifetime.Token), CancellationToken.None);
-                _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(receiveConnection, receiveLifetime.Token), CancellationToken.None);
+                var receiveToken = joinToken;
+                _receiveLoop = Task.Run(() => ReceiveLoopAsync(receiveConnection, receiveToken), CancellationToken.None);
+                _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(receiveConnection, receiveToken), CancellationToken.None);
+                published = true;
             }
 
             connection = null;
-            lifetime = null;
             return Result<GuestSessionStarted>.Ok(started);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -268,18 +286,41 @@ public sealed class LanGameClient : INetworkGameClient
         }
         finally
         {
+            LanTlsConnection? orphan = null;
             lock (_sync)
             {
-                _joinLifetime = null;
-                _joinConnection = null;
+                if (!published)
+                {
+                    if (ReferenceEquals(_joinLifetime, join))
+                    {
+                        _joinLifetime = null;
+                    }
+
+                    if (connection is not null && ReferenceEquals(_joinConnection, connection))
+                    {
+                        _joinConnection = null;
+                    }
+
+                    // LeaveAsync только отменяет join CTS и не освобождает его: Dispose
+                    // принадлежит JoinAsync, иначе Cancel в Leave попал бы в ObjectDisposedException.
+                    join.Dispose();
+                    orphan = connection;
+                    connection = null;
+                }
             }
 
-            if (connection is not null)
+            if (orphan is not null)
             {
-                await connection.DisposeAsync().ConfigureAwait(false);
+                try
+                {
+                    await orphan.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
+                {
+                    // LeaveAsync мог закрыть соединение раньше: повторное закрытие не меняет итог.
+                    _ = exception;
+                }
             }
-
-            lifetime?.Dispose();
         }
     }
 
@@ -376,10 +417,11 @@ public sealed class LanGameClient : INetworkGameClient
             pendingJoin = _joinConnection;
             _joinLifetime = null;
             _joinConnection = null;
-        }
 
-        joinLifetime?.Cancel();
-        joinLifetime?.Dispose();
+            // JoinAsync освобождает join CTS в своём finally; отмена под тем же замком
+            // исключает ObjectDisposedException при гонке (W2).
+            joinLifetime?.Cancel();
+        }
 
         if (pendingJoin is not null)
         {
@@ -516,7 +558,7 @@ public sealed class LanGameClient : INetworkGameClient
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanProtocolException or LanConnectionClosedException or ObjectDisposedException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
         }
     }
 
@@ -590,7 +632,7 @@ public sealed class LanGameClient : INetworkGameClient
                 }
                 catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
                 {
-                    OnConnectionLost(connection);
+                    await OnConnectionLostAsync(connection).ConfigureAwait(false);
                     return;
                 }
 
@@ -602,8 +644,7 @@ public sealed class LanGameClient : INetworkGameClient
 
                 if (stale)
                 {
-                    await connection.DisposeAsync().ConfigureAwait(false);
-                    OnConnectionLost(connection);
+                    await OnConnectionLostAsync(connection).ConfigureAwait(false);
                     return;
                 }
             }
@@ -617,7 +658,7 @@ public sealed class LanGameClient : INetworkGameClient
     /// <summary>Снимает соединение с учётом терминального исхода до поднятия события.</summary>
     /// <param name="connection">Соединение, по которому пришла терминальная ошибка или прощание.</param>
     /// <remarks>
-    /// Пока <c>_connection</c> указывает на это соединение, <see cref="OnConnectionLost"/> считает
+    /// Пока <c>_connection</c> указывает на это соединение, <see cref="OnConnectionLostAsync"/> считает
     /// обрыв обычным и поднимает <c>Disconnected</c> с переподключением. Снятие под замком до
     /// <c>Failed</c> закрывает это окно и для обработчика события, и для фонового heartbeat (G6#9).
     /// </remarks>
@@ -647,7 +688,7 @@ public sealed class LanGameClient : INetworkGameClient
         }
     }
 
-    private void OnConnectionLost(LanTlsConnection connection, bool allowReconnect = true)
+    private async Task OnConnectionLostAsync(LanTlsConnection connection, bool allowReconnect = true)
     {
         bool lost;
         lock (_sync)
@@ -657,6 +698,18 @@ public sealed class LanGameClient : INetworkGameClient
             {
                 _connection = null;
             }
+        }
+
+        // Освобождаем соединение до события обрыва: иначе LeaveAsync уже не найдёт
+        // ссылку в _connection, и сокет с TLS останутся открытыми (W2).
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
+        {
+            // Соединение уже могло закрыться: это не меняет исход обрыва.
+            _ = exception;
         }
 
         if (!lost)
@@ -798,7 +851,7 @@ public sealed class LanGameClient : INetworkGameClient
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
             return Result.Fail($"Не удалось отправить сообщение: {exception.Message}");
         }
     }
@@ -811,7 +864,7 @@ public sealed class LanGameClient : INetworkGameClient
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
         }
     }
 

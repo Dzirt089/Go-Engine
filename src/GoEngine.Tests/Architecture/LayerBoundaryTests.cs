@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.Core;
@@ -50,14 +52,20 @@ public sealed class LayerBoundaryTests
         .Select(static field => (OpCode)field.GetValue(null)!)
         .ToDictionary(static opCode => unchecked((ushort)opCode.Value));
 
-    /// <summary>Проверяет, что сборка не ссылается на другие проекты Go Engine, кроме названных.</summary>
+    /// <summary>Core ссылается только на BCL (System.*, mscorlib, netstandard, System.Private.CoreLib).</summary>
     [Fact]
     public void Core_Ссылается_Только_На_Базовую_Библиотеку()
     {
-        var engine = Referenced(typeof(Board).Assembly)
-            .Where(static name => name.StartsWith("GoEngine.", StringComparison.Ordinal));
+        Assert.Empty(UnexpectedReferences(typeof(Board).Assembly));
+    }
 
-        Assert.Empty(engine);
+    /// <summary>Проверка белого списка ловит ссылку на сборку вне разрешённых.</summary>
+    [Fact]
+    public void Проверка_Ссылок_Ловит_Сборку_Вне_Белого_Списка()
+    {
+        var violations = UnexpectedReferences(typeof(LayerBoundaryTests).Assembly, "GoEngine.Core");
+
+        Assert.Contains(violations, static name => name.StartsWith("xunit", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -71,11 +79,7 @@ public sealed class LayerBoundaryTests
     [Fact]
     public void AI_Ссылается_Только_На_Core()
     {
-        var engine = Referenced(typeof(MctsMoveSelector).Assembly)
-            .Where(static name => name.StartsWith("GoEngine.", StringComparison.Ordinal))
-            .Where(static name => name != "GoEngine.Core");
-
-        Assert.Empty(engine);
+        Assert.Empty(UnexpectedReferences(typeof(MctsMoveSelector).Assembly, "GoEngine.Core"));
     }
 
     [Fact]
@@ -89,11 +93,7 @@ public sealed class LayerBoundaryTests
     [Fact]
     public void Problems_Ссылается_Только_На_Core_И_AI()
     {
-        var engine = Referenced(typeof(ProblemLibrary).Assembly)
-            .Where(static name => name.StartsWith("GoEngine.", StringComparison.Ordinal))
-            .Where(static name => name is not ("GoEngine.Core" or "GoEngine.AI"));
-
-        Assert.Empty(engine);
+        Assert.Empty(UnexpectedReferences(typeof(ProblemLibrary).Assembly, "GoEngine.Core", "GoEngine.AI"));
     }
 
     [Fact]
@@ -105,23 +105,19 @@ public sealed class LayerBoundaryTests
     }
 
     [Fact]
-    public void AI_Onnx_Ссылается_Только_На_Core_И_AI()
+    public void AI_Onnx_Ссылается_Только_На_Core_AI_И_ONNX_Runtime()
     {
-        var engine = Referenced(typeof(OnnxEvaluator).Assembly)
-            .Where(static name => name.StartsWith("GoEngine.", StringComparison.Ordinal))
-            .Where(static name => name is not ("GoEngine.Core" or "GoEngine.AI"));
-
-        Assert.Empty(engine);
+        Assert.Empty(UnexpectedReferences(
+            typeof(OnnxEvaluator).Assembly,
+            "GoEngine.Core",
+            "GoEngine.AI",
+            "Microsoft.ML.OnnxRuntime"));
     }
 
     [Fact]
     public void Multiplayer_Ссылается_Только_На_Core()
     {
-        var engine = Referenced(typeof(MultiplayerOptions).Assembly)
-            .Where(static name => name.StartsWith("GoEngine.", StringComparison.Ordinal))
-            .Where(static name => name != "GoEngine.Core");
-
-        Assert.Empty(engine);
+        Assert.Empty(UnexpectedReferences(typeof(MultiplayerOptions).Assembly, "GoEngine.Core"));
     }
 
     [Fact]
@@ -292,6 +288,24 @@ public sealed class LayerBoundaryTests
         Assert.Empty(violations);
     }
 
+    /// <summary>Problems не пишет логи и не тянет логирующие сборки.</summary>
+    [Fact]
+    public void Problems_Не_Пишет_Логи_И_Не_Ссылается_На_Логгеры()
+    {
+        var violations = LoggingViolations(typeof(ProblemLibrary).Assembly);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>Multiplayer не пишет логи и не тянет логирующие сборки.</summary>
+    [Fact]
+    public void Multiplayer_Не_Пишет_Логи_И_Не_Ссылается_На_Логгеры()
+    {
+        var violations = LoggingViolations(typeof(MultiplayerOptions).Assembly);
+
+        Assert.Empty(violations);
+    }
+
     /// <summary>Core не читает время напрямую и не создаёт Random в обход инъекции.</summary>
     [Fact]
     public void Core_Не_Читает_Время_И_Не_Создаёт_Random()
@@ -306,6 +320,54 @@ public sealed class LayerBoundaryTests
     public void AI_Не_Читает_Время_И_Не_Создаёт_Random()
     {
         var violations = TimeAndRandomViolations(typeof(MctsMoveSelector).Assembly);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>Problems не читает время напрямую и не создаёт Random в обход инъекции.</summary>
+    [Fact]
+    public void Problems_Не_Читает_Время_И_Не_Создаёт_Random()
+    {
+        var violations = TimeAndRandomViolations(typeof(ProblemLibrary).Assembly);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>Multiplayer не читает время напрямую и не создаёт Random в обход инъекции.</summary>
+    [Fact]
+    public void Multiplayer_Не_Читает_Время_И_Не_Создаёт_Random()
+    {
+        var violations = TimeAndRandomViolations(typeof(MultiplayerOptions).Assembly);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>AI.Onnx не читает время напрямую и не создаёт Random в обход инъекции.</summary>
+    [Fact]
+    public void AI_Onnx_Не_Читает_Время_И_Не_Создаёт_Random()
+    {
+        var violations = TimeAndRandomViolations(typeof(OnnxEvaluator).Assembly);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>Сканер нативного кода ловит P/Invoke и InternalCall без IL-тела.</summary>
+    [Fact]
+    public void Проверка_Нативного_Кода_Ловит_PInvoke_И_InternalCall()
+    {
+        var violations = NativeViolations([typeof(PInvokeProbe), typeof(InternalCallProbe)]);
+
+        Assert.Contains(violations, static violation => violation.Contains("PInvokeProbe.GetCurrentProcessId", StringComparison.Ordinal));
+        Assert.Contains(violations, static violation => violation.Contains("InternalCallProbe.NativeCall", StringComparison.Ordinal));
+    }
+
+    /// <summary>В слоях движка нет нативного кода: платформенные вызовы живут в головах.</summary>
+    [Fact]
+    public void Слои_Движка_Не_Содержат_Нативного_Кода()
+    {
+        var violations = EngineAssemblies
+            .SelectMany(static assembly => NativeViolations(assembly.GetTypes()))
+            .ToArray();
 
         Assert.Empty(violations);
     }
@@ -473,6 +535,28 @@ public sealed class LayerBoundaryTests
     private static bool IsUiAssembly(string name) =>
         UiAssemblies.Any(prefix => string.Equals(name, prefix, StringComparison.Ordinal)
             || name.StartsWith(prefix + ".", StringComparison.Ordinal));
+
+    /// <summary>Проверяет, что сборка относится к базовой библиотеке .NET.</summary>
+    /// <param name="name">Простое имя сборки.</param>
+    /// <returns><c>true</c> для System.*, mscorlib, netstandard и System.Private.CoreLib.</returns>
+    private static bool IsBaseLibraryAssembly(string name) =>
+        name is "mscorlib" or "netstandard" or "System.Private.CoreLib"
+        || name == "System"
+        || name.StartsWith("System.", StringComparison.Ordinal);
+
+    /// <summary>Собирает ссылки на сборки вне белого списка слоя.</summary>
+    /// <param name="assembly">Проверяемая сборка.</param>
+    /// <param name="allowed">Разрешённые сборки помимо базовой библиотеки.</param>
+    /// <returns>Имена запрещённых ссылок.</returns>
+    private static string[] UnexpectedReferences(Assembly assembly, params string[] allowed)
+    {
+        HashSet<string> allowedSet = [.. allowed];
+
+        return [.. Referenced(assembly)
+            .Where(name => !IsBaseLibraryAssembly(name) && !allowedSet.Contains(name))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+    }
 
     private static string[] Referenced(Assembly assembly) =>
         assembly.GetReferencedAssemblies()
@@ -1266,6 +1350,49 @@ public sealed class LayerBoundaryTests
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
 
+    /// <summary>Собирает методы с нативной реализацией (P/Invoke, InternalCall, Native).</summary>
+    /// <param name="types">Проверяемые типы.</param>
+    /// <returns>Полные имена типов и методов.</returns>
+    /// <remarks>
+    /// У таких методов нет IL-тела, поэтому сканер вызовов по IL их не видел; проверка идёт
+    /// по метаданным метода. В слоях движка платформенный код запрещён: он живёт в головах.
+    /// </remarks>
+    private static string[] NativeViolations(IEnumerable<Type> types)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        List<string> violations = [];
+
+        foreach (var type in types)
+        {
+            foreach (var method in type.GetMethods(flags))
+            {
+                if (IsNativeMethod(method))
+                {
+                    violations.Add($"{type.FullName}.{method.Name}");
+                }
+            }
+
+            foreach (var constructor in type.GetConstructors(flags))
+            {
+                if (IsNativeMethod(constructor))
+                {
+                    violations.Add($"{type.FullName}.{constructor.Name}");
+                }
+            }
+        }
+
+        return [.. violations.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Проверяет, что метод реализован нативно, без IL-тела.</summary>
+    /// <param name="method">Метод или конструктор.</param>
+    /// <returns><c>true</c> для P/Invoke, InternalCall или Native.</returns>
+    private static bool IsNativeMethod(MethodBase method) =>
+        (method.Attributes & MethodAttributes.PinvokeImpl) != 0
+        || (method.MethodImplementationFlags & MethodImplAttributes.InternalCall) != 0
+        || (method.MethodImplementationFlags & MethodImplAttributes.Native) != 0;
+
     /// <summary>Собирает многомерные массивы в полях и сигнатурах, кроме таблицы Zobrist.</summary>
     /// <param name="types">Проверяемые типы.</param>
     /// <returns>Список нарушений или пустой массив.</returns>
@@ -1467,6 +1594,26 @@ public sealed class LayerBoundaryTests
         /// <summary>Читает общий генератор.</summary>
         /// <returns>Общий экземпляр.</returns>
         public static Random Shared() => Random.Shared;
+    }
+
+    /// <summary>Образец нарушения: P/Invoke без IL-тела.</summary>
+    private sealed class PInvokeProbe
+    {
+        /// <summary>Нативный вызов, который архитектурный тест обязан увидеть без тела метода.</summary>
+        /// <returns>Идентификатор процесса.</returns>
+#pragma warning disable SYSLIB1054
+        [DllImport("kernel32.dll", EntryPoint = "GetCurrentProcessId")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern uint GetCurrentProcessId();
+#pragma warning restore SYSLIB1054
+    }
+
+    /// <summary>Образец нарушения: extern-метод без DllImport (InternalCall).</summary>
+    private sealed class InternalCallProbe
+    {
+        /// <summary>Внутренний вызов среды выполнения.</summary>
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void NativeCall();
     }
 
     /// <summary>Образец нарушения: <c>List&lt;T&gt;</c> в публичной сигнатуре.</summary>

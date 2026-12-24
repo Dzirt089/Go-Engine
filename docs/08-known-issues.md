@@ -161,9 +161,10 @@
 - **Подписи поставки:** Windows exe/установщик не подписаны Authenticode; macOS отдаётся tar.gz без
   `.app`-бандла, подписи Developer ID и нотаризации. Нужны сертификаты, секреты и macOS-агент.
 - **Google Play:** targetSdk 34, собирается только APK (не AAB), в манифесте `REQUEST_INSTALL_PACKAGES`,
-  нет runtime-запроса `ACCESS_LOCAL_NETWORK` для Android 16+, `allowBackup` не задан, политика
-  конфиденциальности и Data Safety не заполнены. Нужны аккаунт Play Console, Android SDK 36, домен и
-  юридическая проверка; самообновление APK вне Play с политикой магазина может не сочетаться.
+  нет runtime-запроса `ACCESS_LOCAL_NETWORK` для Android 16+, `android:allowBackup="false"` задан
+  (нужна сверка merged-манифеста в собранном APK), политика конфиденциальности и Data Safety не
+  заполнены. Нужны аккаунт Play Console, Android SDK 36, домен и юридическая проверка; самообновление
+  APK вне Play с политикой магазина может не сочетаться.
 - **Лицензии и уведомления:** `THIRD-PARTY-NOTICES.md` добавлен и кладётся в настольные архивы/установщик;
   в APK и экране «О программе» уведомлений пока нет. В `models/reference/` лежат GNU Go (GPLv3) и
   производные ONNX-модели KataGo — ассеты dev-only, в релизные архивы/установщик/APK не упаковываются

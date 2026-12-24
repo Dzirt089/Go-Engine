@@ -797,17 +797,18 @@ public sealed class LanGameHost : INetworkGameHost
         }
         catch (OperationCanceledException)
         {
-            // Истёк таймаут рукопожатия: комната продолжает ждать гостя.
-            RaiseFailed(LanErrorCodes.ConnectionLost, "Гость не успел подключиться.");
+            // Истёк таймаут рукопожатия: комната продолжает ждать гостя. Во время активной
+            // партии это постороннее подключение — его провал не должен поднимать общий Failed (W2).
+            RaiseFailedIfRoomIdle(LanErrorCodes.ConnectionLost, "Гость не успел подключиться.");
         }
         catch (Exception exception) when (exception is IOException or SocketException or AuthenticationException or LanProtocolException or LanConnectionClosedException)
         {
-            RaiseFailed(LanErrorCodes.ConnectionLost, $"Не удалось подключить гостя: {exception.Message}");
+            RaiseFailedIfRoomIdle(LanErrorCodes.ConnectionLost, $"Не удалось подключить гостя: {exception.Message}");
         }
         catch (Exception exception)
         {
             // Любая ошибка одного подключения не должна останавливать комнату.
-            RaiseFailed(LanErrorCodes.ProtocolError, $"Ошибка подключения гостя: {exception.Message}");
+            RaiseFailedIfRoomIdle(LanErrorCodes.ProtocolError, $"Ошибка подключения гостя: {exception.Message}");
         }
         finally
         {
@@ -1226,7 +1227,7 @@ public sealed class LanGameHost : INetworkGameHost
 
                     case LanMessageTypes.Bye:
                         GuestLeft?.Invoke(this, EventArgs.Empty);
-                        OnConnectionLost(connection);
+                        await OnConnectionLostAsync(connection).ConfigureAwait(false);
                         return;
                 }
             }
@@ -1237,7 +1238,7 @@ public sealed class LanGameHost : INetworkGameHost
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanProtocolException or LanConnectionClosedException or ObjectDisposedException or AuthenticationException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
         }
     }
 
@@ -1259,6 +1260,26 @@ public sealed class LanGameHost : INetworkGameHost
                 GameId = _gameId,
                 Code = LanErrorCodes.ProtocolError,
                 Message = error
+            }, CancellationToken.None);
+            return;
+        }
+
+        StoneColor guestColor;
+        lock (_sync)
+        {
+            guestColor = _guestColor;
+        }
+
+        // Регрессия W2: ход обязан быть цветом гостя — хозяин знает его с момента входа.
+        if (move.Color != guestColor)
+        {
+            _ = SendToAsync(connection, new LanMessage
+            {
+                Type = LanMessageTypes.MoveRejected,
+                ProtocolVersion = _options.ProtocolVersion,
+                GameId = _gameId,
+                Code = LanErrorCodes.ProtocolError,
+                Message = "Ход сделан чужим цветом."
             }, CancellationToken.None);
             return;
         }
@@ -1297,7 +1318,7 @@ public sealed class LanGameHost : INetworkGameHost
         }
     }
 
-    private void OnConnectionLost(LanTlsConnection connection)
+    private async Task OnConnectionLostAsync(LanTlsConnection connection)
     {
         var lost = false;
         lock (_sync)
@@ -1307,6 +1328,18 @@ public sealed class LanGameHost : INetworkGameHost
                 _connection = null;
                 lost = true;
             }
+        }
+
+        // Освобождаем соединение до события обрыва: после Bye/ошибки StopAsync уже не
+        // найдёт ссылку, и сокет с TLS остались бы открытыми (W2).
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or LanConnectionClosedException)
+        {
+            // Соединение уже могло быть закрыто другим путём.
+            _ = exception;
         }
 
         if (lost)
@@ -1335,7 +1368,7 @@ public sealed class LanGameHost : INetworkGameHost
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
             return Result.Fail($"Не удалось отправить сообщение: {exception.Message}");
         }
     }
@@ -1373,7 +1406,7 @@ public sealed class LanGameHost : INetworkGameHost
         }
         catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
         {
-            OnConnectionLost(connection);
+            await OnConnectionLostAsync(connection).ConfigureAwait(false);
         }
     }
 
@@ -1410,6 +1443,27 @@ public sealed class LanGameHost : INetworkGameHost
             && decision.TrySetResult(new JoinDecision(false, StoneColor.White, 0, reason)))
         {
             RaiseJoinCancelled();
+        }
+    }
+
+    /// <summary>Поднимает комнатный <see cref="Failed"/>, только когда гость ещё не в партии.</summary>
+    /// <param name="code">Код ошибки.</param>
+    /// <param name="message">Текст для игрока.</param>
+    /// <remarks>
+    /// Сбой рукопожатия постороннего TCP-соединения во время уже идущей партии или
+    /// ожидания решения — не ошибка комнаты: игрок не должен получить терминальный обрыв (W2).
+    /// </remarks>
+    private void RaiseFailedIfRoomIdle(string code, string message)
+    {
+        bool active;
+        lock (_sync)
+        {
+            active = _inGame || _connection is not null || _pendingDecision is not null;
+        }
+
+        if (!active)
+        {
+            RaiseFailed(code, message);
         }
     }
 

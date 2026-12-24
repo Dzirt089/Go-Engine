@@ -22,6 +22,9 @@ public static class ThemeStore
     /// <summary>Имя файла оформления.</summary>
     private const string FileName = "theme.json";
 
+    /// <summary>Предельный размер файла оформления: больше — повреждение, а не тема.</summary>
+    internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
+
     /// <summary>Параметры записи: отступы, чтобы файл читался человеком.</summary>
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -41,44 +44,27 @@ public static class ThemeStore
             return ThemeChoice.System;
         }
 
+        var read = LimitedTextFile.Read(file, MaxFileBytes);
+
+        if (!read.IsSuccess)
+        {
+            var fileName = Path.GetFileName(file);
+
+            AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), $"файл не прочитан: {fileName}; {read.Error}");
+            recovery?.Report(new DataRecovery(fileName, BackupSaved: false));
+
+            return ThemeChoice.System;
+        }
+
+        var text = read.Value!;
+        ThemeDocument? document;
+
         try
         {
-            var text = File.ReadAllText(file);
-            ThemeDocument? document;
-
-            try
-            {
-                document = JsonSerializer.Deserialize<ThemeDocument>(text);
-            }
-            catch (JsonException)
-            {
-                CorruptFileBackup.Preserve(
-                    file,
-                    text,
-                    recovery,
-                    reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
-
-                return ThemeChoice.System;
-            }
-
-            if (document?.Theme is not { } name)
-            {
-                CorruptFileBackup.Preserve(
-                    file,
-                    text,
-                    recovery,
-                    reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
-
-                return ThemeChoice.System;
-            }
-
-            // Неизвестное, пустое или пробельное имя — испорченные данные, а не нарушение
-            // инварианта: файл правлен человеком, и запуск из-за него падать не должен.
-            if (ThemeChoice.TryFromName<ThemeChoice>(name) is { } choice)
-            {
-                return choice;
-            }
-
+            document = JsonSerializer.Deserialize<ThemeDocument>(text);
+        }
+        catch (JsonException)
+        {
             CorruptFileBackup.Preserve(
                 file,
                 text,
@@ -87,14 +73,32 @@ public static class ThemeStore
 
             return ThemeChoice.System;
         }
-        catch (IOException)
+
+        if (document?.Theme is not { } name)
         {
+            CorruptFileBackup.Preserve(
+                file,
+                text,
+                recovery,
+                reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
+
             return ThemeChoice.System;
         }
-        catch (UnauthorizedAccessException)
+
+        // Неизвестное, пустое или пробельное имя — испорченные данные, а не нарушение
+        // инварианта: файл правлен человеком, и запуск из-за него падать не должен.
+        if (ThemeChoice.TryFromName<ThemeChoice>(name) is { } choice)
         {
-            return ThemeChoice.System;
+            return choice;
         }
+
+        CorruptFileBackup.Preserve(
+            file,
+            text,
+            recovery,
+            reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
+
+        return ThemeChoice.System;
     }
 
     /// <summary>Записывает оформление в файл.</summary>

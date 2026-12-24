@@ -242,8 +242,10 @@ dotnet run --project src/GoEngine.Tools.TestRunner/TestRunner.csproj --no-build 
 
 Логи пишутся в файл в каталоге пользователя, по одному на сутки (`goengine-ГГГГММДД.log`), части
 при превышении размера — `…-2.log`, хранение — 7 дней. Каталог: Windows `%AppData%\GoEngine\logs`,
-Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android — личные файлы
-приложения. Путь и кнопка «Открыть папку с логами» есть в настройках.
+Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android — внешний каталог
+приложения `Android/data/com.goengine.app/files/logs/` (`MainActivity.cs`, `GetExternalFilesDir`;
+если он недоступен — личные файлы или кэш приложения). Путь и кнопка «Открыть папку с логами»
+есть в настройках.
 
 Провайдер записи — свой (`Services/Logging`), поверх `Microsoft.Extensions.Logging`; внешние
 провайдеры вроде Serilog не добавляются. Логирование не имеет права уронить игру: ошибки записи

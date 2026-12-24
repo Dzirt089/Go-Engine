@@ -20,13 +20,14 @@ public readonly record struct Komi
     private const double SmallValue = 5.5;
 
     /// <summary>Создаёт коми.</summary>
-    /// <param name="value">Значение коми: неотрицательное число, обычно с половиной очка.</param>
-    /// <exception cref="DomainException">Значение отрицательное или не является числом.</exception>
+    /// <param name="value">Значение коми: конечное неотрицательное число, обычно с половиной очка.</param>
+    /// <exception cref="DomainException">Значение отрицательное или не является конечным числом.</exception>
     public Komi(double value)
     {
-        if (double.IsNaN(value) || value < 0)
+        if (!double.IsFinite(value) || value < 0)
         {
-            throw new DomainException($"Недопустимое коми: {value}. Коми не может быть отрицательным.");
+            throw new DomainException(
+                $"Недопустимое коми: {value}. Коми должно быть конечным неотрицательным числом.");
         }
 
         Value = value;
@@ -47,12 +48,23 @@ public readonly record struct Komi
     /// <summary>Возвращает коми стандартным для доски значением.</summary>
     /// <param name="size">Размер доски.</param>
     /// <returns>7.5 для 19×19, 5.5 для 13×13 и 9×9.</returns>
-    public static Komi For(BoardSize size) => size.Value switch
+    /// <exception cref="DomainException">Размер доски не инициализирован.</exception>
+    public static Komi For(BoardSize size)
     {
-        var value when value == BoardSize.Size19.Value => For19x19,
-        var value when value == BoardSize.Size13.Value => For13x13,
-        _ => For9x9
-    };
+        // default(BoardSize) не является доской: молча подставлять 9×9 значило бы выдать
+        // неизвестный размер за осознанный выбор (BoardSize, <remarks>).
+        if (size.Value == 0)
+        {
+            throw new DomainException("Коми не определено: размер доски не задан.");
+        }
+
+        return size.Value switch
+        {
+            var value when value == BoardSize.Size19.Value => For19x19,
+            var value when value == BoardSize.Size13.Value => For13x13,
+            _ => For9x9
+        };
+    }
 
     /// <summary>Возвращает значение коми в инвариантном формате «7.5».</summary>
     /// <returns>Значение без учёта текущей культуры: разделитель — точка.</returns>

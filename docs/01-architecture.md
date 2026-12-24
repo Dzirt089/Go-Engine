@@ -18,8 +18,9 @@ Core  ←  AI  ←  AI.Onnx
             ↑
           App.Android (голова, + AI.Onnx)
 
-Tests     → Core, AI, AI.Onnx, Problems, Multiplayer
-App.Tests → App
+Tests              → Core, AI, AI.Onnx, Problems, Multiplayer
+App.Tests          → App
+App.Headless.Tests → App, Avalonia.Headless, Avalonia.Headless.XUnit
 ```
 
 | Проект | Назначение | Ссылается на | Ключевой пакет |
@@ -34,6 +35,7 @@ App.Tests → App
 | `GoEngine.App.Android` | точка входа Android | App, AI.Onnx | Avalonia.Android |
 | `GoEngine.Tests` | доменные тесты | Core, AI, AI.Onnx, Problems, Multiplayer | xUnit |
 | `GoEngine.App.Tests` | тесты вида и модели | App | xUnit, SkiaSharp |
+| `GoEngine.App.Headless.Tests` | headless-тесты UI без окна | App | xUnit, Avalonia.Headless, Avalonia.Headless.XUnit |
 | `GoEngine.Tools.TestRunner` | запасной прогон тестов без vstest | — | — |
 
 Правило: **слой не ссылается на слой выше себя**. Нарушение — критический дефект архитектуры.

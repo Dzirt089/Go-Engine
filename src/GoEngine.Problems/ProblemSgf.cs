@@ -56,13 +56,17 @@ public static class ProblemSgf
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-        if (text.Length > MaxTextLength)
+        // Метка порядка байтов приходит из файлов UTF-8 с BOM: это не часть SGF, и без
+        // пропуска разбор отказывал бы на первом же символе.
+        var content = text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
+
+        if (content.Length > MaxTextLength)
         {
             return Result<Problem>.Fail(
-                $"Файл задачи слишком большой: {text.Length} символов при пределе {MaxTextLength}.");
+                $"Файл задачи слишком большой: {content.Length} символов при пределе {MaxTextLength}.");
         }
 
-        var parsed = ParseTree(text);
+        var parsed = ParseTree(content);
 
         if (!parsed.IsSuccess)
         {
@@ -131,10 +135,22 @@ public static class ProblemSgf
         var rank = int.TryParse(Property(root, "GD"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedRank)
             ? parsedRank
             : 30;
-        // GX — заявленный горизонт проверки в полуходах.
-        var checkDepth = int.TryParse(Property(root, "GX"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDepth)
-            ? parsedDepth
-            : 0;
+        // GX — заявленный горизонт проверки в полуходах. Без предела он уходит в рекурсию
+        // решателей, поэтому диапазон проверяется здесь и в конструкторе Problem.
+        var checkDepth = 0;
+        var depthProperty = Property(root, "GX");
+
+        if (depthProperty is not null)
+        {
+            if (!int.TryParse(depthProperty, NumberStyles.Integer, CultureInfo.InvariantCulture, out checkDepth)
+                || checkDepth < 0
+                || checkDepth > Problem.MaxCheckDepth)
+            {
+                return Result<Problem>.Fail(
+                    $"Свойство GX должно быть целым числом от 0 до {Problem.MaxCheckDepth}: «{Visible(depthProperty)}».");
+            }
+        }
+
         // GW — объявленный радиус окна поиска; без свойства берётся объявленный по умолчанию.
         var windowRadius = int.TryParse(Property(root, "GW"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedWindow)
             ? parsedWindow
@@ -170,13 +186,20 @@ public static class ProblemSgf
             return Result<Problem>.Fail(solution.Error!);
         }
 
+        var komi = KomiOf(root, size);
+
+        if (!komi.IsSuccess)
+        {
+            return Result<Problem>.Fail(komi.Error!);
+        }
+
         try
         {
             return Result<Problem>.Ok(new Problem(
                 identifier,
                 name,
                 size,
-                KomiOf(root, size),
+                komi.Value,
                 solver,
                 goal,
                 stones.Value!,
@@ -397,10 +420,24 @@ public static class ProblemSgf
         return true;
     }
 
-    private static Komi KomiOf(SgfNode root, BoardSize size) =>
-        double.TryParse(Property(root, "KM"), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            ? new Komi(value)
-            : Komi.For(size);
+    private static Result<Komi> KomiOf(SgfNode root, BoardSize size)
+    {
+        var property = Property(root, "KM");
+
+        if (property is null)
+        {
+            return Result<Komi>.Ok(Komi.For(size));
+        }
+
+        if (!double.TryParse(property, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            || !double.IsFinite(value)
+            || value < 0)
+        {
+            return Result<Komi>.Fail($"Свойство KM не разобрано: «{Visible(property)}».");
+        }
+
+        return Result<Komi>.Ok(new Komi(value));
+    }
 
     /// <summary>Переводит точку доски в координаты SGF.</summary>
     /// <param name="point">Точка доски.</param>
@@ -450,9 +487,21 @@ public static class ProblemSgf
         var context = new ParseContext();
         var node = ParseNode(text, ref index, 1, context);
 
+        if (context.Error is not null)
+        {
+            return Result<SgfNode>.Fail(context.Error);
+        }
+
         if (node is null)
         {
-            return Result<SgfNode>.Fail(context.Error ?? "Не удалось разобрать дерево задачи.");
+            return Result<SgfNode>.Fail("Не удалось разобрать дерево задачи.");
+        }
+
+        Skip(text, ref index);
+
+        if (index < text.Length)
+        {
+            return Result<SgfNode>.Fail("После дерева задачи есть лишние данные.");
         }
 
         return Result<SgfNode>.Ok(node);
@@ -470,15 +519,22 @@ public static class ProblemSgf
 
         if (index >= text.Length || text[index] != '(')
         {
+            context.Error ??= "В дереве задачи ожидалась открывающая «(».";
             return null;
         }
 
         index++;
 
-        var root = ParseSingleNode(text, ref index);
+        var root = ParseSingleNode(text, ref index, context);
+
+        if (context.Error is not null)
+        {
+            return null;
+        }
 
         if (root is null || !context.TryAddNode())
         {
+            context.Error ??= "После «(» ожидается узел «;».";
             return null;
         }
 
@@ -494,15 +550,15 @@ public static class ProblemSgf
                 break;
             }
 
-            var next = ParseSingleNode(text, ref index);
+            var next = ParseSingleNode(text, ref index, context);
+
+            if (context.Error is not null)
+            {
+                return null;
+            }
 
             if (next is null)
             {
-                if (context.Error is not null)
-                {
-                    return null;
-                }
-
                 break;
             }
 
@@ -521,7 +577,10 @@ public static class ProblemSgf
 
             if (index >= text.Length)
             {
-                break;
+                // Обрезанное дерево нельзя принимать как целое: задача без закрывающей «)»
+                // разбиралась бы успешно, а её хвост мог бы потеряться молча.
+                context.Error ??= "Дерево задачи не закрыто: не хватает «)».";
+                return null;
             }
 
             if (text[index] == '(')
@@ -530,12 +589,7 @@ public static class ProblemSgf
 
                 if (child is null)
                 {
-                    if (context.Error is not null)
-                    {
-                        return null;
-                    }
-
-                    break;
+                    return null;
                 }
 
                 tail.Children.Add(child);
@@ -550,7 +604,8 @@ public static class ProblemSgf
                 break;
             }
 
-            break;
+            context.Error ??= $"Неожиданный символ «{text[index]}» в дереве задачи.";
+            return null;
         }
 
         return root;
@@ -580,7 +635,7 @@ public static class ProblemSgf
         }
     }
 
-    private static SgfNode? ParseSingleNode(string text, ref int index)
+    private static SgfNode? ParseSingleNode(string text, ref int index, ParseContext context)
     {
         Skip(text, ref index);
 
@@ -591,14 +646,14 @@ public static class ProblemSgf
 
         index++;
         var node = new SgfNode();
-        ParseProperties(text, ref index, node);
+        ParseProperties(text, ref index, node, context);
 
-        return node;
+        return context.Error is null ? node : null;
     }
 
-    private static void ParseProperties(string text, ref int index, SgfNode node)
+    private static void ParseProperties(string text, ref int index, SgfNode node, ParseContext context)
     {
-        while (index < text.Length)
+        while (index < text.Length && context.Error is null)
         {
             Skip(text, ref index);
 
@@ -632,19 +687,31 @@ public static class ProblemSgf
 
                 index++;
                 StringBuilder value = new();
+                var closed = false;
 
-                while (index < text.Length && text[index] != ']')
+                while (index < text.Length)
                 {
                     if (text[index] == '\\' && index + 1 < text.Length)
                     {
                         index++;
+                    }
+                    else if (text[index] == ']')
+                    {
+                        closed = true;
+                        index++;
+                        break;
                     }
 
                     value.Append(text[index]);
                     index++;
                 }
 
-                index++;
+                if (!closed)
+                {
+                    context.Error ??= $"Не закрыто значение свойства {name}.";
+                    return;
+                }
+
                 values.Add(value.ToString());
             }
 

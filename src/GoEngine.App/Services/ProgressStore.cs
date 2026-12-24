@@ -13,6 +13,9 @@ public static class ProgressStore
     /// <summary>Имя файла прогресса.</summary>
     private const string FileName = "progress.json";
 
+    /// <summary>Предельный размер файла прогресса: больше — повреждение, а не отметки.</summary>
+    internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
+
     /// <summary>Возвращает путь к файлу прогресса в профиле пользователя.</summary>
     public static string DefaultPath => Path.Combine(AppDataPaths.Root, FileName);
 
@@ -34,31 +37,32 @@ public static class ProgressStore
             return StudyProgress.Empty;
         }
 
-        try
+        var read = LimitedTextFile.Read(file, MaxFileBytes);
+
+        if (!read.IsSuccess)
         {
-            var text = File.ReadAllText(file);
+            var name = Path.GetFileName(file);
 
-            if (StudyProgress.TryParse(text, out var progress))
-            {
-                return progress;
-            }
+            AppLogMessages.ProgressLoadFailed(AppLog.For(nameof(ProgressStore)), $"файл не прочитан: {name}; {read.Error}");
+            recovery?.Report(new DataRecovery(name, BackupSaved: false));
 
-            CorruptFileBackup.Preserve(
-                file,
-                text,
-                recovery,
-                reason => AppLogMessages.ProgressLoadFailed(AppLog.For(nameof(ProgressStore)), reason));
+            return StudyProgress.Empty;
+        }
 
+        var text = read.Value!;
+
+        if (StudyProgress.TryParse(text, out var progress))
+        {
             return progress;
         }
-        catch (IOException)
-        {
-            return StudyProgress.Empty;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return StudyProgress.Empty;
-        }
+
+        CorruptFileBackup.Preserve(
+            file,
+            text,
+            recovery,
+            reason => AppLogMessages.ProgressLoadFailed(AppLog.For(nameof(ProgressStore)), reason));
+
+        return progress;
     }
 
     /// <summary>Записывает прогресс в файл.</summary>

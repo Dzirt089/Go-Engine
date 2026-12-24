@@ -214,7 +214,7 @@ public static class SgfReader
 
                 case SgfPropertyNames.Komi:
                     if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedKomi)
-                        || double.IsNaN(parsedKomi)
+                        || !double.IsFinite(parsedKomi)
                         || parsedKomi < 0)
                     {
                         return Result<SgfGame>.Fail($"Свойство KM не разобрано: «{Visible(value)}».");
@@ -268,7 +268,7 @@ public static class SgfReader
 
         var komiValue = komi ?? Komi.For(size).Value;
 
-        if (double.IsNaN(komiValue) || komiValue < 0)
+        if (!double.IsFinite(komiValue) || komiValue < 0)
         {
             return Result<SgfGame>.Fail($"Недопустимое коми в SGF: {komiValue}.");
         }
@@ -534,7 +534,7 @@ public static class SgfReader
 
                 case SgfPropertyNames.Komi:
                     if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var komi)
-                        || double.IsNaN(komi)
+                        || !double.IsFinite(komi)
                         || komi < 0)
                     {
                         return $"Свойство KM не разобрано: «{Visible(value)}».";

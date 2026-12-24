@@ -221,8 +221,17 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
             // Проверка идёт в фоне и при запуске: её непредвиденный отказ некому показать, поэтому
             // он остаётся в логе, а не падает необработанной задачей. Отказы сети приходят
             // значением Result и разбираются ниже — этот catch для того, чего не ждали.
+            // Тихая проверка при запуске не показывает баннер ошибки (см. remarks).
             AppLogMessages.UpdateFailed(_log, exception.Message);
-            SetFailure(exception.Message);
+
+            if (silent)
+            {
+                SetStage(UpdateStage.Idle, string.Empty);
+            }
+            else
+            {
+                SetFailure(exception.Message);
+            }
 
             return Result<UpdateCheck>.Fail($"Не удалось проверить обновление: {exception.Message}");
         }

@@ -28,6 +28,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly IPositionEvaluator? _evaluator;
     private readonly IReadOnlySet<int> _modelSizes;
 
+    /// <summary>Пары «размер доски + каталог», для которых модель уже не загрузилась.</summary>
+    /// <remarks>
+    /// Наличие файла ещё не значит, что модель загрузится: повреждённый файл должен откатывать
+    /// уровень после отказа, а не давать <see cref="DomainException"/> на каждом ходу. Каталог
+    /// входит в ключ: тесты и переезд могут поменять его в живом процессе, и для нового каталога
+    /// модель снова проверяется ходом. Успешная загрузка не кэшируется: проверка наличия модели
+    /// обязана оставаться дешёвой и не запускать ONNX-сессию из геттеров интерфейса.
+    /// </remarks>
+    private readonly HashSet<(int Size, string Directory)> _unavailableModels = [];
+
+    /// <summary>Замок кэша недоступности модели: его читают вид и расчёт хода.</summary>
+    private readonly object _modelGate = new();
+
     /// <summary>Логгер партии: по нему после сбоя видно, что происходило перед ним.</summary>
     private readonly ILogger _log;
     /// <summary>Первый символ координатной буквы SGF.</summary>
@@ -105,6 +118,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Поиск хода соперника идёт прямо сейчас.</summary>
     private bool _isThinking;
+
+    /// <summary>Серийный номер сделанных ходов для анимации и звука вида.</summary>
+    private int _moveRevision;
 
     /// <summary>Сообщение об отказе соперника сделать ход; <c>null</c> — отказа не было.</summary>
     /// <remarks>
@@ -190,6 +206,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Кто ходит: «Чёрные» или «Белые».</summary>
     public string ToMove => StoneColorLabels.Label(_game.ToMove);
 
+    /// <summary>Очередь хода за чёрными.</summary>
+    /// <remarks>Типизированный признак для вида: без сравнения локализованной подписи очереди.</remarks>
+    public bool IsBlackTurn => _game.ToMove == StoneColor.Black;
+
+    /// <summary>Партия идёт: не завершена пасами, сдачей, лимитом ходов или согласием.</summary>
+    /// <remarks>Типизированный признак для вида: без сравнения строки состояния с «Идёт».</remarks>
+    public bool IsGameInProgress => _game.Status == GameStatus.InProgress;
+
     /// <summary>Цвет стороны, которая сейчас ходит: им рисуется камень в руке, или <c>null</c>, если ход недоступен.</summary>
     /// <remarks>
     /// В сетевой партии, пока ход не мой, на паузе и после итога партии камень в руке
@@ -211,6 +235,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Номер последнего хода.</summary>
     public string MoveNumber => _game.MoveNumber.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Серийный номер фактически сделанных ходов: растёт только в <c>TryPlay</c>.</summary>
+    /// <remarks>
+    /// Вид анимирует камень и играет звук только по этому номеру, а не по <see cref="LastMove"/>:
+    /// <see cref="NotifyAll"/> поднимает <see cref="LastMove"/> и после отмены, возврата, новой партии
+    /// и загрузки SGF, когда хода на самом деле не было. Номер не сбрасывается между партиями:
+    /// новая партия не должна выглядеть новым ходом.
+    /// </remarks>
+    public int MoveRevision => _moveRevision;
 
     /// <summary>Коми партии.</summary>
     public string Komi => _game.Komi.ToString();
@@ -821,17 +854,39 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Показывать ли подсказку об уровнях.</summary>
     public bool HasLevelHint => LevelHint is not null;
 
-    /// <summary>Есть ли модель для этой доски.</summary>
+    /// <summary>Есть ли загружаемая модель для этой доски.</summary>
     /// <param name="size">Сторона доски.</param>
-    /// <returns><c>true</c>, если нейросеть загружена и для размера есть файл модели.</returns>
+    /// <returns><c>true</c>, если для доски есть оценщик, размер модели и каталог.</returns>
     /// <remarks>
     /// Открыт видам: экран настроек получает этот ответ вместо собственного чтения статических
-    /// данных приложения, чтобы наличие модели считалось в одном месте.
+    /// данных приложения, чтобы наличие модели считалось в одном месте. Проверка намеренно
+    /// дешёвая — без создания ONNX-сессии: геттеры уровня зовут её на каждый ход и на потоке
+    /// интерфейса. Повреждённый файл запоминается после фактического отказа загрузки в
+    /// <see cref="ComputeAiMove"/>, и тогда пара «размер + каталог» считается недоступной.
     /// </remarks>
-    public bool HasModelFor(BoardSize size) =>
-        _evaluator is not null
-        && _modelSizes.Contains(size.Value)
-        && global::GoEngine.App.App.ModelsDirectory is not null;
+    public bool HasModelFor(BoardSize size)
+    {
+        var directory = global::GoEngine.App.App.ModelsDirectory;
+
+        return IsModelUsable(size.Value, directory);
+    }
+
+    /// <summary>Проверяет по дешёвым признакам, можно ли пробовать модель для доски.</summary>
+    /// <param name="size">Сторона доски.</param>
+    /// <param name="directory">Каталог моделей на момент проверки.</param>
+    /// <returns><c>false</c>, если модель нечем загрузить или эта пара уже отказывала.</returns>
+    private bool IsModelUsable(int size, string? directory)
+    {
+        if (_evaluator is null || !_modelSizes.Contains(size) || string.IsNullOrEmpty(directory))
+        {
+            return false;
+        }
+
+        lock (_modelGate)
+        {
+            return !_unavailableModels.Contains((size, directory));
+        }
+    }
 
     /// <summary>Соперник думает: поиск идёт в фоне, интерфейс в это время живой.</summary>
     /// <remarks>
@@ -1784,6 +1839,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         return false;
     }
 
+    /// <summary>Приводит партию в соответствие с настройками и считает ответ соперника в фоне.</summary>
+    /// <param name="settings">Выбранные настройки партии.</param>
+    /// <returns><c>true</c>, если начата новая партия; <c>false</c> — партия продолжается.</returns>
+    /// <remarks>Путь интерфейса: синхронный <see cref="ApplyChosenSettings"/> оставлен тестам и API.</remarks>
+    public async Task<bool> ApplyChosenSettingsAsync(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (settings.BoardSize != _settings.BoardSize
+            || settings.PlayerColor != _settings.PlayerColor
+            || settings.Komi != _settings.Komi)
+        {
+            await ApplySettingsAsync(settings).ConfigureAwait(true);
+
+            return true;
+        }
+
+        RememberSettings(settings);
+        NotifyAll();
+
+        return false;
+    }
+
     /// <summary>Запоминает настройки для следующей партии, не пересоздавая текущую.</summary>
     /// <param name="settings">Выбранные настройки партии.</param>
     /// <remarks>
@@ -1979,7 +2057,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         while (_game.Status == GameStatus.InProgress && _game.ToMove != playerColor)
         {
             var from = AppLog.Time.GetTimestamp();
-            var move = ComputeAiMove();
+            var move = ComputeAiMove(CaptureAiPosition());
             var milliseconds = AppLog.Time.GetElapsedTime(from).TotalMilliseconds;
 
             if (TryPlay(move, milliseconds) || TryPlay(Move.Pass(_game.ToMove)))
@@ -2033,8 +2111,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             while (_game.Status == GameStatus.InProgress && _game.ToMove != playerColor && !_clock.IsPaused)
             {
                 moveNumber = _game.MoveNumber;
+
+                // Снимок берётся в потоке интерфейса до Task.Run: пока фон считает ход, партия
+                // может быть отменена или пересоздана, и фон не имеет права читать живой _game.
+                var position = CaptureAiPosition();
                 var from = AppLog.Time.GetTimestamp();
-                var move = await Task.Run(ComputeAiMove, cancellation.Token).ConfigureAwait(true);
+                var move = await Task.Run(() => ComputeAiMove(position), cancellation.Token).ConfigureAwait(true);
                 var milliseconds = AppLog.Time.GetElapsedTime(from).TotalMilliseconds;
 
                 if (cancellation.IsCancellationRequested || _game.MoveNumber != moveNumber)
@@ -2148,21 +2230,117 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public void CancelThinking() => _aiCancellation?.Cancel();
 
-    /// <summary>Считает ход соперника; вызывается и из фона, поэтому поиски сериализуются.</summary>
-    /// <returns>Ход селектора для текущей позиции.</returns>
-    private Move ComputeAiMove()
+    /// <summary>Снимает неизменяемую копию позиции для расчёта хода, пока поток владеет партией.</summary>
+    /// <returns>Копия доски с историей суперко, очередь, коми, ходы, уровень и каталог моделей.</returns>
+    /// <remarks>
+    /// Вызывается только в потоке интерфейса (или в синхронном пути под тем же владением):
+    /// <see cref="GameState.Moves"/> — представление изменяемого списка, а доска делит с партией
+    /// историю суперко. Копия отвязывает фоновый поиск от последующих ходов, отмены и новой партии.
+    /// </remarks>
+    private AiPositionSnapshot CaptureAiPosition()
+    {
+        Move[] moves = [.. _game.Moves];
+
+        return new AiPositionSnapshot(
+            _game.Board.WithHistory(_game.History.CreateCopy()),
+            _game.ToMove,
+            _game.Komi,
+            Array.AsReadOnly(moves),
+            EffectiveLevel(),
+            _settings.ToBoardSize(),
+            global::GoEngine.App.App.ModelsDirectory);
+    }
+
+    /// <summary>Считает ход соперника по снимку позиции; вызывается и из фона, поэтому поиски сериализуются.</summary>
+    /// <param name="position">Неизменяемый снимок позиции, снятый до ухода в фон.</param>
+    /// <returns>Ход селектора для позиции снимка.</returns>
+    /// <remarks>
+    /// Загрузка модели — тяжёлая операция (создание ONNX-сессии), поэтому она живёт здесь, а не
+    /// в <see cref="HasModelFor"/>. Если модель для пары «размер + каталог» не загрузилась, пара
+    /// запоминается недоступной, а ход для этой партии делает 10 кю без сети: игрок не должен
+    /// получать пас на каждом ходу из-за повреждённого файла.
+    /// </remarks>
+    private Move ComputeAiMove(AiPositionSnapshot position)
     {
         // Random не потокобезопасен, а синхронный и фоновый пути не должны пересекаться.
         lock (_aiLock)
         {
-            var selector = AiFactory.Create(
-                EffectiveLevel(),
-                _random,
-                _settings.ToBoardSize(),
-                _evaluator,
-                global::GoEngine.App.App.ModelsDirectory);
+            var evaluator = _evaluator;
+            var modelsDirectory = position.ModelsDirectory;
 
-            return selector.SelectMove(_game);
+            if (!IsModelUsable(position.BoardSize.Value, modelsDirectory))
+            {
+                evaluator = null;
+                modelsDirectory = null;
+            }
+
+            IMoveSelector selector;
+
+            try
+            {
+                selector = AiFactory.Create(
+                    position.Level,
+                    _random,
+                    position.BoardSize,
+                    evaluator,
+                    modelsDirectory);
+
+                // Уровни с необязательной сетью (кю и 1 дан) при отказе загрузки молча играют
+                // перебором: AiFactory не бросает исключение, поэтому запоминаем отказ здесь.
+                if (evaluator is not null
+                    && modelsDirectory is not null
+                    && selector is MctsMoveSelector { UsesNetwork: false })
+                {
+                    RememberModelUnavailable(position.BoardSize.Value, modelsDirectory, "загрузка вернула false");
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                if (evaluator is null || modelsDirectory is null)
+                {
+                    // Отказ без попытки загрузки — не про повреждённую модель: пусть его
+                    // обработает PlayAiTurnAsync с сообщением игроку и безопасным пасом.
+                    throw;
+                }
+
+                RememberModelUnavailable(position.BoardSize.Value, modelsDirectory, exception.GetType().Name);
+
+                // Откат на уровень без сети для этого хода: 10 кю играет перебором и модель не просит.
+                selector = AiFactory.Create(
+                    DifficultyLevel.Kyu10,
+                    _random,
+                    position.BoardSize,
+                    evaluator: null,
+                    modelsDirectory: null);
+            }
+
+            if (selector is not MctsMoveSelector mcts)
+            {
+                throw new AiException($"Селектор {selector.Name} не поддерживает выбор хода по снимку позиции.");
+            }
+
+            return mcts.SelectMove(position.Board, position.ToMove, position.Komi, position.Moves);
+        }
+    }
+
+    /// <summary>Запоминает, что модель для пары «размер + каталог» не загрузилась.</summary>
+    /// <param name="size">Сторона доски.</param>
+    /// <param name="directory">Каталог, из которого грузили модель.</param>
+    /// <param name="reason">Краткая причина отказа без машинного пути.</param>
+    private void RememberModelUnavailable(int size, string directory, string reason)
+    {
+        bool added;
+
+        lock (_modelGate)
+        {
+            added = _unavailableModels.Add((size, directory));
+        }
+
+        if (added)
+        {
+            AppLogMessages.ModelsUnavailable(
+                _log,
+                $"модель для доски {size} не загружена ({reason})");
         }
     }
 
@@ -2230,6 +2408,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             return false;
         }
+
+        // Серийный номер растёт и уведомляет вид только здесь: так вид отличает настоящий ход
+        // от отмены, возврата, новой партии и загрузки SGF (регрессия аудита W3 со звуком без хода).
+        _moveRevision++;
+        OnPropertyChanged(nameof(MoveRevision));
 
         // Пленных ведёт партия (GameState), а пометки мёртвых относятся к прежней позиции: после
         // любого принятого хода согласование начинается заново. Заодно партия сама сообщает,
@@ -2416,6 +2599,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(LastMove),
             nameof(LastCaptured),
             nameof(ToMove),
+            nameof(IsBlackTurn),
+            nameof(IsGameInProgress),
             nameof(ToMoveColor),
             nameof(MoveNumber),
             nameof(Komi),
@@ -2520,4 +2705,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="exceptionType">Тип исключения.</param>
     [LoggerMessage(EventId = 1094, Level = LogLevel.Error, Message = "Ход соперника не выполнен: не хватило памяти ({ExceptionType})")]
     private static partial void LogAiTurnOutOfMemory(ILogger logger, string exceptionType);
+
+    /// <summary>Неизменяемый снимок позиции для фонового расчёта хода соперника.</summary>
+    /// <param name="Board">Копия доски с копией истории суперко.</param>
+    /// <param name="ToMove">Цвет, который ходит.</param>
+    /// <param name="Komi">Коми партии.</param>
+    /// <param name="Moves">Копия сделанных ходов для плоскостей истории сети.</param>
+    /// <param name="Level">Уровень соперника на момент снимка.</param>
+    /// <param name="BoardSize">Сторона доски на момент снимка.</param>
+    /// <param name="ModelsDirectory">Каталог моделей на момент снимка.</param>
+    private sealed record AiPositionSnapshot(
+        Board Board,
+        StoneColor ToMove,
+        Komi Komi,
+        IReadOnlyList<Move> Moves,
+        DifficultyLevel Level,
+        BoardSize BoardSize,
+        string? ModelsDirectory);
 }

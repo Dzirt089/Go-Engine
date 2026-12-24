@@ -31,6 +31,9 @@ public static class AppComposition
     /// <summary>Защита от одновременной сборки провайдера: он один на процесс.</summary>
     private static readonly object Gate = new();
 
+    /// <summary>Событие для проверки синхронизации: вызывается в начале <see cref="Dispose"/> до ожидания замка.</summary>
+    internal static event Action? DisposeWaiting;
+
     /// <summary>Регистрации: создаются при первом обращении и дополняются головами.</summary>
     private static IServiceCollection? _services;
 
@@ -124,6 +127,8 @@ public static class AppComposition
     /// </remarks>
     public static void Dispose()
     {
+        DisposeWaiting?.Invoke();
+
         lock (Gate)
         {
             _provider?.Dispose();
@@ -181,7 +186,10 @@ public static class AppComposition
         services.AddSingleton<ILoggerFactory, AppLogLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(AppLogLogger<>));
 
-        services.AddSingleton(Random.Shared);
+        // Генератор случайности — явный экземпляр композиционного корня, а не Random.Shared:
+        // скрытый глобальный источник должен быть виден в композиции и подменяться в тестах
+        // (backend.md, п. 7). Экземпляр один на процесс и передаётся моделям через DI.
+        services.AddSingleton(new Random());
 
         // Платформенные значения читаются здесь и сейчас: голова могла задать их после
         // Configure, но до первого разрешения модели (подготовка сети идёт в фоне).

@@ -100,7 +100,7 @@ git remote -v
 
 ```bash
 dotnet build src/GoEngine.sln                       # сборка решения
-dotnet test src/GoEngine.sln                        # тесты обоих проектов
+dotnet test src/GoEngine.sln                        # тесты трёх тестовых проектов
 dotnet run --project src/GoEngine.App.Desktop       # приложение с окном
 ```
 
@@ -225,8 +225,8 @@ dotnet build GoEngine.App.Android.csproj -c Debug
   `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`;
 - сборка запускается с `-p:AndroidKeyStore=true` и путём к p12 во временном каталоге агента;
 - версия и `versionCode` приходят извне: у плавающего релиза — `0.2.<run_number>` и
-  `run_number`, у вехи — числа из тега `vX.Y.N`. `versionCode` обязан расти, иначе обновление
-  не встанет поверх установленного приложения.
+  `run_number`, у вехи — `X.Y.N` и `X*1_000_000 + Y*10_000 + N` из тега `vX.Y.N`.
+  `versionCode` обязан расти, иначе обновление не встанет поверх установленного приложения.
 
 Эмулятор для живых проверок — AVD `Android_Emulator_35` (см. `docs/05`). Правило «эмулятор —
 один на агента»: чужой прогон на том же экране делает проверку невалидной.
@@ -250,8 +250,8 @@ dotnet build GoEngine.App.Android.csproj -c Debug
 - `update.json` — в обоих каналах (`latest` и версионный релиз);
 - у вехи к именам добавляется суффикс `-vX.Y.N`.
 
-Установщик Windows собирается только в CI на `windows-latest`: workflow сам ставит Inno Setup
-(`choco install innosetup`) и компилирует `installer/goengine.iss`. Локально Inno Setup 6 нужен,
+Установщик Windows собирается только в CI на `windows-latest`: workflow сам ставит закреплённую
+версию Inno Setup (`choco install innosetup --version=6.7.1`) и компилирует `installer/goengine.iss`. Локально Inno Setup 6 нужен,
 только если установщик собирают на своей машине; для сборки и проверок проекта он не требуется.
 
 Плавающий `latest` — постоянные адреса: приложение знает заранее, где искать манифест

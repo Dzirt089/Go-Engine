@@ -10,9 +10,17 @@ namespace GoEngine.App.Services.Updates;
 /// </remarks>
 public sealed class UpdateChecker
 {
+    /// <summary>Предельное время всей операции: заголовки ответа и чтение тела.</summary>
+    /// <remarks>
+    /// Таймаут <see cref="HttpClient"/> после <c>ResponseHeadersRead</c> заканчивается на заголовках,
+    /// поэтому чтение тела ограничивается своим связанным токеном на всю проверку.
+    /// </remarks>
+    public static TimeSpan OperationTimeout { get; } = TimeSpan.FromSeconds(30);
+
     private readonly HttpClient _http;
     private readonly AppVersion _current;
     private readonly bool _localBuild;
+    private readonly TimeProvider _time;
 
     /// <summary>Создаёт проверку обновлений.</summary>
     /// <param name="http">Клиент HTTP; время ожидания задаёт вызывающий.</param>
@@ -21,12 +29,18 @@ public sealed class UpdateChecker
     /// <param name="localBuild">
     /// Сборка без номера версии; <c>null</c> — определить по версии запущенной сборки.
     /// </param>
+    /// <param name="timeProvider">Часы для ограничения времени операции; <c>null</c> — системные.</param>
     /// <remarks>
     /// Локальная сборка получает заводской номер <c>1.0.0</c>, и сравнивать его с выпусками
     /// бессмысленно: она всегда «новее» любого выпуска. Поэтому такая сборка честно сообщает,
     /// что сравнивать не с чем, а не показывает ложное «обновлений нет».
     /// </remarks>
-    public UpdateChecker(HttpClient http, Uri? manifestUrl = null, AppVersion? current = null, bool? localBuild = null)
+    public UpdateChecker(
+        HttpClient http,
+        Uri? manifestUrl = null,
+        AppVersion? current = null,
+        bool? localBuild = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(http);
 
@@ -34,6 +48,7 @@ public sealed class UpdateChecker
         ManifestUrl = manifestUrl ?? DefaultManifestUrl;
         _current = current ?? AppVersion.Current;
         _localBuild = localBuild ?? (current is null && AppVersion.IsLocalBuild);
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Сборка без номера версии: сравнивать её с выпусками нечем.</summary>
@@ -64,12 +79,16 @@ public sealed class UpdateChecker
                 $"Это локальная сборка ({_current}): её собирали не для выпуска, сравнивать версии нечем.");
         }
 
+        using var timeout = new CancellationTokenSource(OperationTimeout, _time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var operationToken = linked.Token;
+
         try
         {
             // Тело читается только после проверок статуса, конечного адреса и Content-Length:
             // иначе HttpClient буферизует ответ целиком ещё до возврата из GetAsync (регрессия F6).
             using var response = await _http
-                .GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, operationToken)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
@@ -88,7 +107,7 @@ public sealed class UpdateChecker
                 return Result<UpdateCheck>.Fail("Манифест обновления слишком большой.");
             }
 
-            var body = await ReadBodyLimitedAsync(response.Content, cancellationToken).ConfigureAwait(false);
+            var body = await ReadBodyLimitedAsync(response.Content, operationToken).ConfigureAwait(false);
 
             if (!body.IsSuccess)
             {
@@ -115,7 +134,11 @@ public sealed class UpdateChecker
         {
             return Result<UpdateCheck>.Fail($"Нет связи с сервером обновлений: {exception.Message}");
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Result<UpdateCheck>.Fail("Проверка обновления отменена.");
+        }
+        catch (OperationCanceledException)
         {
             return Result<UpdateCheck>.Fail("Сервер обновлений не ответил вовремя.");
         }

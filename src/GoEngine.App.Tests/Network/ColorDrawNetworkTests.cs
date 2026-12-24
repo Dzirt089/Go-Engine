@@ -316,6 +316,35 @@ public sealed class ColorDrawNetworkTests
         Assert.Contains("не завершился", model.NetworkBannerText, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task Гость_Не_Может_Выбрать_Цвет_После_Проигрыша_Нигири()
+    {
+        // Регрессия W2: общий _colorDrawChoiceSource позволял проигравшему гостю
+        // навязать цвет хозяину до его собственного выбора.
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time);
+        var host = new FakeNetworkHost();
+        _ = await model.StartNetworkHostAsync(host, 9, 5.5, StoneColor.Black, 1, Cancel);
+        var draw = model.BeginColorDrawAsync(Cancel);
+        await WaitUntilAsync(() => host.ColorDrawOffers.Count == 1, "нет предложения");
+
+        // Гость не ответил — проиграл, цвет выбирает хозяин.
+        time.Advance(TimeSpan.FromSeconds(15));
+        await WaitUntilAsync(() => host.ColorDrawReveals.Count == 1, "нет раскрытия");
+        Assert.False(host.ColorDrawReveals[0].WinnerIsGuest);
+        await WaitUntilAsync(() => model.ColorDrawShowChoice, "нет выбора хозяина");
+
+        host.RaiseColorDrawChoice(StoneColor.White);
+        await Task.Delay(50);
+
+        await model.ChooseColorDrawColorAsync(StoneColor.Black);
+        await draw.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var (hostColor, guestColor) = Assert.Single(host.ColorDrawDones);
+        Assert.Equal(StoneColor.Black, hostColor);
+        Assert.Equal(StoneColor.White, guestColor);
+    }
+
     private static MainViewModel CreateModel(FakeTimeProvider time)
     {
         SynchronizationContext.SetSynchronizationContext(null);

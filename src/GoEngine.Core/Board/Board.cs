@@ -24,8 +24,11 @@ public sealed class Board
 
     /// <summary>Создаёт пустую доску указанного размера.</summary>
     /// <param name="size">Размер доски.</param>
+    /// <exception cref="DomainException">Размер доски не инициализирован или недопустим.</exception>
     public Board(BoardSize size)
     {
+        BoardSize.EnsureValid(size);
+
         Size = size;
         _stones = new StoneColor[size.Area];
         Array.Fill(_stones, StoneColor.Empty);

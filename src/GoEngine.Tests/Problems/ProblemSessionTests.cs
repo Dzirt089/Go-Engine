@@ -83,7 +83,14 @@ public sealed class ProblemSessionTests
 
         Assert.Equal(ProblemState.InProgress, session.State);
         Assert.Equal(1, session.SolverMoveCount);
-        Assert.False(session.Back() && session.SolverMoveCount == 1);
+        Assert.True(session.CanBack);
+
+        // Вторая отмена снимает оставшийся ход решающего и возвращает начало задачи.
+        Assert.True(session.Back());
+        Assert.Equal(0, session.SolverMoveCount);
+        Assert.False(session.CanBack);
+        Assert.Equal(ProblemState.InProgress, session.State);
+        Assert.False(session.Back());
     }
 
     [Fact]

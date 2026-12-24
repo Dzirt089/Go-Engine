@@ -24,6 +24,12 @@ on:
 permissions:
   contents: write
 
+# Два push подряд не должны одновременно переписывать latest и update.json:
+# более новый запуск встаёт в очередь, а не стартует поверх идущего.
+concurrency:
+  group: latest-publication
+  cancel-in-progress: false
+
 env:
   DOTNET_VERSION: '8.0.427'
 
@@ -69,6 +75,8 @@ jobs:
     # и без этого ключ подписи Android не доезжал до сборки.
     secrets: inherit
     with:
+      # Ровно коммит этого запуска: build.yml не должен уехать на ветку или чужой ref.
+      ref: ${{ github.sha }}
       version: ${{ needs.version.outputs.version }}
       version_code: ${{ needs.version.outputs.code }}
 
@@ -80,7 +88,10 @@ jobs:
     steps:
       # gh определяет репозиторий по git-каталогу, поэтому checkout здесь обязателен:
       # без него команды gh падают с «not a git repository», хотя файлы уже собраны.
+      # Коммит явно тот же, что собирали и описывали в манифесте.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
 
       - name: Сбор файлов
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -131,15 +142,22 @@ jobs:
         run: |
           title="Свежая сборка (main), версия ${{ needs.version.outputs.version }}"
           notes="Версия ${{ needs.version.outputs.version }}, коммит ${{ github.sha }}. Прогон: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          mapfile -t files < <(find dist -type f | sort)
-          printf 'файлов в релизе: %s\n' "${#files[@]}"
+          # update.json уходит последним: пока он не заменён, приложение видит старую
+          # версию и старые ссылки, а не полуобновлённый набор файлов без манифеста.
+          manifest="dist/update.json"
+          mapfile -t files < <(find dist -type f ! -name 'update.json' | sort)
+          printf 'файлов в релизе: %s\n' "$(( ${#files[@]} + 1 ))"
           if gh release view latest >/dev/null 2>&1; then
-            # Релиз latest уже есть: обновляем файлы и заметки, чтобы ссылка осталась прежней.
-            for path in "${files[@]}"; do
-              gh release delete-asset latest "$(basename "$path")" --yes >/dev/null 2>&1 || true
-            done
-            gh release upload latest "${files[@]}"
+            # Релиз latest уже есть: заменяем файлы на месте (постоянные имена и ссылки),
+            # затем переключаем update.json и только после этого убираем лишние старые ассеты.
+            gh release upload latest "${files[@]}" "$manifest" --clobber
+            desired=$(printf '%s\n' "${files[@]}" "$manifest" | while IFS= read -r path; do basename "$path"; done | sort)
+            while IFS= read -r name; do
+              if [ -n "${name}" ] && ! printf '%s\n' "${desired}" | grep -Fxq "${name}"; then
+                gh release delete-asset latest "${name}" --yes >/dev/null 2>&1 || true
+              fi
+            done < <(gh release view latest --json assets --jq '.assets[].name')
             gh release edit latest --title "$title" --notes "$notes" --latest
           else
-            gh release create latest "${files[@]}" --title "$title" --notes "$notes" --latest
+            gh release create latest "${files[@]}" "$manifest" --title "$title" --notes "$notes" --latest
           fi

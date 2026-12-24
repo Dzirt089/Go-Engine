@@ -96,13 +96,22 @@ public sealed class MainViewModelAsyncTests
     [Fact]
     public async Task Отмена_Хода_Во_Время_Раздумий_Возвращает_Очередь_Игроку()
     {
-        var model = Model(color: StoneColor.White);
+        // Игрок чёрными: его ход запускает фоновый поиск ответа соперника.
+        var model = Model();
         var turn = model.PlayMoveAsync(new Point(4, 4));
 
+        Assert.True(model.IsThinking);
         model.CancelThinking();
         _ = await turn;
 
-        Assert.True(model.Undo() || model.MoveNumber is "0" or "1");
+        Assert.False(model.IsThinking);
+        Assert.Equal("1", model.MoveNumber);
+        Assert.Equal("Белые", model.ToMove);
+        Assert.True(model.CanUndo);
+
+        Assert.True(model.Undo());
+        Assert.Equal("0", model.MoveNumber);
+        Assert.Equal("Чёрные", model.ToMove);
         Assert.False(model.IsThinking);
     }
 

@@ -69,6 +69,16 @@ public readonly record struct MctsConfig
         Ucb1C = ucb1C;
     }
 
+    /// <summary>Проверяет, что задан ровно один бюджет поиска.</summary>
+    /// <exception cref="DomainException">Заданы оба бюджета или ни одного (в том числе <c>default(MctsConfig)</c>).</exception>
+    internal void EnsureValidBudget()
+    {
+        if ((PlayoutBudget is null) == (TimeBudget is null))
+        {
+            throw new DomainException("У MCTS задаётся ровно один бюджет: число playout'ов или время на ход.");
+        }
+    }
+
     /// <summary>Бюджет по числу playout'ов или <c>null</c>, если бюджет задан временем.</summary>
     public int? PlayoutBudget { get; }
 

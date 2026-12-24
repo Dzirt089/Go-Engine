@@ -2,7 +2,9 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -14,6 +16,7 @@ namespace GoEngine.App.Views;
 public sealed partial class NetworkLobbyView : UserControl
 {
     private readonly NetworkLobbyViewModel _lobby;
+    private readonly ILogger _log = AppLog.For<NetworkLobbyView>();
     private readonly ComboBox? _avatarBox;
     private readonly ComboBox? _boardBox;
     private readonly Button? _createButton;
@@ -128,13 +131,17 @@ public sealed partial class NetworkLobbyView : UserControl
         };
     }
 
-    private void OnCreateClick(object? sender, RoutedEventArgs e) => _ = _lobby.CreateRoomAsync();
+    private void OnCreateClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(_lobby.CreateRoomAsync, _log, "Создание комнаты");
 
-    private void OnCancelHostClick(object? sender, RoutedEventArgs e) => _ = _lobby.CancelHostRoomAsync();
+    private void OnCancelHostClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(_lobby.CancelHostRoomAsync, _log, "Отмена комнаты");
 
-    private void OnAcceptGuestClick(object? sender, RoutedEventArgs e) => _ = _lobby.AcceptGuestAsync();
+    private void OnAcceptGuestClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(_lobby.AcceptGuestAsync, _log, "Приём гостя");
 
-    private void OnRejectGuestClick(object? sender, RoutedEventArgs e) => _ = _lobby.RejectGuestAsync();
+    private void OnRejectGuestClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(_lobby.RejectGuestAsync, _log, "Отказ гостю");
 
     private void OnManualToggleClick(object? sender, RoutedEventArgs e)
     {
@@ -149,14 +156,17 @@ public sealed partial class NetworkLobbyView : UserControl
         var address = _manualAddressBox?.Text ?? string.Empty;
         var port = _manualPortBox?.Text ?? string.Empty;
         var code = _manualCodeBox?.Text ?? string.Empty;
-        _ = _lobby.JoinManualAsync(address, port, code);
+        _ = ViewTasks.RunAsync(
+            () => _lobby.JoinManualAsync(address, port, code),
+            _log,
+            "Ручное подключение к комнате");
     }
 
     private void OnJoinRoomClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: RoomCard room })
         {
-            _ = _lobby.JoinAsync(room);
+            _ = ViewTasks.RunAsync(() => _lobby.JoinAsync(room), _log, "Подключение к комнате");
         }
     }
 

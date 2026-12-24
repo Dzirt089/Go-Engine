@@ -12,7 +12,9 @@
   <!-- Установка скачанного APK: без этого разрешения система отклоняет установку обновления. -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-  <application android:label="Go Engine">
+  <!-- Автобэкап Android выключен: личные данные (настройки, прогресс, логи) не должны
+       уходить в облачный бэкап и переноситься на другое устройство без ведома игрока. -->
+  <application android:label="Go Engine" android:allowBackup="false">
     <!--
       Скачанный APK отдаётся системному установщику, а лог — меню «Поделиться» через FileProvider:
       прямая ссылка file:// запрещена с Android 7. Authority собирается из applicationId

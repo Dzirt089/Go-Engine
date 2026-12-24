@@ -48,6 +48,7 @@ public sealed class MctsMoveSelector : IMoveSelector
     {
         ArgumentNullException.ThrowIfNull(random);
         ArgumentNullException.ThrowIfNull(playoutPolicy);
+        config.EnsureValidBudget();
         ArgumentOutOfRangeException.ThrowIfNegative(config.Ucb1C);
         ArgumentOutOfRangeException.ThrowIfNegative(randomnessPercent);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(randomnessPercent, PercentScale);
@@ -70,6 +71,14 @@ public sealed class MctsMoveSelector : IMoveSelector
         : this(random, playoutPolicy, new MctsConfig(playoutBudget, MctsConfig.DefaultUcb1C), 0, null)
     {
     }
+
+    /// <summary>Играет ли селектор с оценкой нейросети.</summary>
+    /// <remarks>
+    /// Нужен вызывающему, чтобы отличить отказ загрузки модели от обычного перебора:
+    /// для уровней с необязательной сетью <see cref="AiFactory"/> молча создаёт селектор
+    /// без сети, и результат загрузки иначе не виден.
+    /// </remarks>
+    public bool UsesNetwork => _usesNetwork;
 
     /// <inheritdoc />
     public string Name
@@ -99,22 +108,27 @@ public sealed class MctsMoveSelector : IMoveSelector
     /// <param name="board">Позиция.</param>
     /// <param name="color">Цвет, который ходит.</param>
     /// <param name="komi">Коми, по которому считаются playout'ы.</param>
-    /// <param name="history">Ходы партии до этой позиции: нужны сети для плоскостей истории.</param>
+    /// <param name="history">Ходы партии до этой позиции: нужны сети для плоскостей истории;
+    /// по ним же проверяется суперко, даже если у доски нет собственной истории.</param>
     /// <returns>Легальный ход или пас, если легальных ходов нет.</returns>
     public Move SelectMove(Board board, StoneColor color, Komi komi, IReadOnlyList<Move>? history = null)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(color);
 
+        // Доска могла прийти без истории позиций, но переданные ходы партии её задают:
+        // тогда суперко обязан учитывать повторение позиций из history.
+        var effectiveBoard = BoardWithHistory(board, history);
+
         // Пас соперника меняет правило отбора: играем только то, что приносит очки.
         var opponentPassed = EndgamePolicy.OpponentPassed(history);
 
         if (Blunders())
         {
-            return RandomMove(board, color, opponentPassed);
+            return RandomMove(effectiveBoard, color, opponentPassed);
         }
 
-        var root = Search(board, color, komi, history);
+        var root = Search(effectiveBoard, color, komi, history);
         List<MctsNode> candidates = [];
 
         var children = root.Children;
@@ -125,14 +139,14 @@ public sealed class MctsMoveSelector : IMoveSelector
 
             // Поиск идёт по доске без истории, поэтому суперко проверяется здесь, на настоящей доске:
             // ход, повторяющий позицию партии, играть нельзя (GO_RULES.md, п. 6).
-            if (board.IsLegal(child.Move).IsSuccess)
+            if (effectiveBoard.IsLegal(child.Move).IsSuccess)
             {
                 candidates.Add(child);
             }
         }
 
-        candidates = Allowed(candidates, board);
-        candidates = Policies(candidates, board, color, opponentPassed);
+        candidates = Allowed(candidates, effectiveBoard);
+        candidates = Policies(candidates, effectiveBoard, color, opponentPassed);
 
         MctsNode? best = null;
 
@@ -251,6 +265,54 @@ public sealed class MctsMoveSelector : IMoveSelector
         var pool = PolicyPool(board, color, safe, opponentPassed);
 
         return pool.Count == 0 ? Move.Pass(color) : pool[_random.Next(pool.Count)];
+    }
+
+    /// <summary>Привязывает к доске историю позиций, восстановленную по ходам партии.</summary>
+    /// <param name="board">Позиция.</param>
+    /// <param name="history">Ходы партии до позиции или <c>null</c>.</param>
+    /// <returns>Доска с историей, если её удалось восстановить; иначе исходная доска.</returns>
+    /// <remarks>
+    /// Дерево MCTS работает без истории, поэтому при доске без <see cref="Board.History"/>
+    /// суперко не проверялся даже при переданных ходах партии. История восстанавливается
+    /// повторным проигрыванием ходов с пустой доски; если ходы не воспроизводят позицию
+    /// (например, доска собрана расстановкой), запрет не выдумывается.
+    /// </remarks>
+    private static Board BoardWithHistory(Board board, IReadOnlyList<Move>? history)
+    {
+        if (board.History is not null || history is null || history.Count == 0)
+        {
+            return board;
+        }
+
+        var replay = new Board(board.Size);
+        var positions = new PositionHistory();
+        positions.Add(replay);
+
+        foreach (var move in history)
+        {
+            if (move.Type == MoveType.Resign)
+            {
+                continue;
+            }
+
+            if (move.Type != MoveType.Pass && !replay.IsLegal(move).IsSuccess)
+            {
+                return board;
+            }
+
+            replay = replay.ApplyMove(move);
+            positions.Add(replay);
+        }
+
+        foreach (var point in board.AllPoints())
+        {
+            if (replay.At(point) != board.At(point))
+            {
+                return board;
+            }
+        }
+
+        return board.WithHistory(positions);
     }
 
     /// <summary>Сравнивает ходы: сначала по числу посещений, при равенстве — по доле побед.</summary>

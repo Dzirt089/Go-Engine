@@ -176,6 +176,9 @@ public sealed class BoardControl : Control
     /// <summary>Игрок отпустил камень на пустой точке доски (или подтвердил ход с клавиатуры).</summary>
     public event EventHandler<MoveRequestedEventArgs>? MoveRequested;
 
+    /// <summary>Идёт ли сейчас анимация хода: признак для проверок вида без окна.</summary>
+    internal bool HasActiveAnimation => _animation.IsActive;
+
     /// <summary>Запускает анимацию хода: появление камня и исчезновение снятых.</summary>
     /// <param name="appearing">Точка поставленного камня или <c>null</c>.</param>
     /// <param name="disappearing">Точки снятых камней.</param>
@@ -271,11 +274,6 @@ public sealed class BoardControl : Control
         set => SetValue(HintPointProperty, value);
     }
 
-    /// <summary>Точки, подсвеченные уроком: на них смотрит объяснение.</summary>
-    /// <remarks>
-    /// Отдельно от <see cref="HintPoint"/>: подсказка — предлагаемый ход, а подсветка объясняет,
-    /// куда смотреть. Рисуются они одинаково, но живут в разных шагах урока.
-    /// </remarks>
     /// <summary>Камни формы: под ними рисуется неоновая подсветка.</summary>
     public IReadOnlyList<GoPoint>? ShapePoints
     {

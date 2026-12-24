@@ -158,6 +158,7 @@ public static class ProblemLife
         ArgumentNullException.ThrowIfNull(color);
         ArgumentNullException.ThrowIfNull(group);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(depth);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(depth, Problem.MaxCheckDepth, nameof(depth));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(radius);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNodes);
 
@@ -193,6 +194,7 @@ public static class ProblemLife
         ArgumentNullException.ThrowIfNull(color);
         ArgumentNullException.ThrowIfNull(group);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(depth);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(depth, Problem.MaxCheckDepth, nameof(depth));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(radius);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNodes);
 

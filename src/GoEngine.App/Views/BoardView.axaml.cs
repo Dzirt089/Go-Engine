@@ -1586,7 +1586,7 @@ public sealed partial class BoardView : UserControl
         // её называть нельзя (жалоба 2026-10-02). Недоигранный счёт закрытой партии — тоже
         // не окончательный: победитель не назван, и игроку предложено доиграть
         // (N2 отчёта QA 2026-10-17).
-        var provisional = ViewModel.Status == "Идёт" || unfinished;
+        var provisional = ViewModel.IsGameInProgress || unfinished;
         var score = GameStatusLines.ScoreLine(provisional, ViewModel.Score);
         var breakdown = ViewModel.ScoreBreakdown;
         var stats = GameStatusLines.StatsLine(
@@ -1881,10 +1881,10 @@ public sealed partial class BoardView : UserControl
     /// <summary>Ходят ли чёрные.</summary>
     /// <returns><c>true</c>, если очередь чёрных.</returns>
     /// <remarks>
-    /// Подпись очереди берётся из того же источника, что и в модели представления: своей
-    /// копии слов «Чёрные» и «Белые» здесь быть не должно.
+    /// Признак типизированный и живёт в модели представления: сравнивать локализованную подпись
+    /// очереди в виде нельзя — при смене языка или формулировки вид ошибался бы молча.
     /// </remarks>
-    private bool IsBlackTurn() => ViewModel.ToMove == StoneColorLabels.Label(StoneColor.Black);
+    private bool IsBlackTurn() => ViewModel.IsBlackTurn;
 
     /// <summary>Применяет выбор кнопки «Сохранить» и убирает экран настроек.</summary>
     /// <param name="sender">Вид настроек.</param>
@@ -1917,7 +1917,7 @@ public sealed partial class BoardView : UserControl
         else
         {
             // Обычный вход: модель сама решает, продолжать партию или начать новую.
-            _ = ViewModel.ApplyChosenSettings(chosen);
+            _ = ViewTasks.RunAsync(() => ViewModel.ApplyChosenSettingsAsync(chosen), _log, "Применение настроек");
         }
 
         // Неудачная запись настроек не мешает играть: значения уже применены к партии,
@@ -1997,11 +1997,12 @@ public sealed partial class BoardView : UserControl
             return;
         }
 
-        if (e.PropertyName == nameof(MainViewModel.LastMove))
+        if (e.PropertyName == nameof(MainViewModel.MoveRevision))
         {
             _boardControl?.Animate(ViewModel.LastMove, ViewModel.LastCaptured, ViewModel.LastCapturedColor);
 
             // Звук — там же, где анимация: он её сопровождает, а не живёт отдельно.
+            // Серийный номер меняется только настоящим ходом, а не отменой или загрузкой SGF.
             _ = StoneSoundPlayer.Shared.OnMove(ViewModel.MoveNumber, ViewModel.LastCaptured);
             RefreshSummary();
             return;

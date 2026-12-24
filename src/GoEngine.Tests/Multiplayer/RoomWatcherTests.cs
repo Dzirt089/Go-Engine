@@ -186,6 +186,71 @@ public sealed class RoomWatcherTests
         Assert.True(expiry.IsCompleted);
     }
 
+    [Fact]
+    public async Task Поток_Новых_Кодов_Не_Вытесняет_Живую_Комнату()
+    {
+        // Регрессия W2: каждый новый fake gameId вытеснял старейшую живую комнату.
+        var options = new MultiplayerOptions
+        {
+            DiscoveryPort = 0,
+            MaxRooms = 2,
+            MaxAnnouncementsPerAddressPerSecond = 100,
+            TimeProvider = new FakeTimeProvider()
+        };
+        var started = RoomWatcher.Start(options);
+        Assert.True(started.IsSuccess, started.Error);
+        await using var watcher = started.Value!;
+        using var sender = new UdpClient(AddressFamily.InterNetwork);
+        var endpoint = new IPEndPoint(IPAddress.Loopback, watcher.BoundPort);
+
+        _ = await sender.SendAsync(RoomDiscoveryProtocol.Encode(new RoomAnnouncement(
+            "100001", 1, 7, 9, 47810, 1, FingerprintA)), endpoint);
+        _ = await sender.SendAsync(RoomDiscoveryProtocol.Encode(new RoomAnnouncement(
+            "100002", 2, 8, 9, 47811, 1, FingerprintB)), endpoint);
+        await WaitForAsync(watcher, static rooms => rooms.Count == 2, "начальные комнаты появились");
+
+        for (var index = 0; index < 10; index++)
+        {
+            _ = await sender.SendAsync(RoomDiscoveryProtocol.Encode(new RoomAnnouncement(
+                $"20000{index}", 3, index + 1, 9, 47820, 1, FingerprintA)), endpoint);
+        }
+
+        _ = await sender.SendAsync(RoomDiscoveryProtocol.Encode(new RoomAnnouncement(
+            "100002", 2, 9, 9, 47811, 1, FingerprintB)), endpoint);
+        await WaitForAsync(
+            watcher,
+            static rooms => rooms.Any(static room => room.GameId == "100002" && room.RoomNumber == 9),
+            "сентинел обновился после потока fake-кодов");
+
+        Assert.Contains(watcher.Rooms, static room => room.GameId == "100001");
+        Assert.True(watcher.Rooms.Count <= 2, $"ожидали не больше 2 комнат, получили {watcher.Rooms.Count}");
+    }
+
+    [Fact]
+    public async Task Таблица_Частоты_Объявлений_Ограничена_По_Размеру()
+    {
+        // Регрессия W2: словарь _rateWindows рос на каждый новый IP без предела.
+        var options = new MultiplayerOptions { DiscoveryPort = 0, TimeProvider = new FakeTimeProvider() };
+        var started = RoomWatcher.Start(options);
+        Assert.True(started.IsSuccess, started.Error);
+        await using var watcher = started.Value!;
+        var method = typeof(RoomWatcher).GetMethod("AllowAnnouncementNoLock", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        const int Limit = 1024;
+        var now = options.TimeProvider.GetUtcNow();
+        var total = Limit * 2;
+        for (var index = 0; index < total; index++)
+        {
+            var address = new IPAddress(new byte[] { 10, (byte)(index >> 16), (byte)(index >> 8), (byte)index });
+            _ = method.Invoke(watcher, [address, now]);
+        }
+
+        var field = typeof(RoomWatcher).GetField("_rateWindows", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        var windows = Assert.IsAssignableFrom<System.Collections.ICollection>(field.GetValue(watcher));
+        Assert.True(windows.Count <= Limit, $"таблица выросла до {windows.Count}");
+    }
+
     private static async Task WaitForAsync(
         RoomWatcher watcher,
         Func<IReadOnlyList<RoomInfo>, bool> condition,

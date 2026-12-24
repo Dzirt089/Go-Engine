@@ -34,6 +34,15 @@ public sealed class Problem
     /// </remarks>
     public const int DefaultWindowRadius = 3;
 
+    /// <summary>Наибольший допустимый горизонт проверки задачи в полуходах.</summary>
+    /// <remarks>
+    /// Горизонт задаётся свойством <c>GX</c> и уходит в рекурсию перебора
+    /// <see cref="ProblemSolver"/> и <see cref="ProblemLife"/>: без предела значение
+    /// <c>GX[1000000]</c> ронял процесс переполнением стека. Настоящим задачам хватает
+    /// нескольких полуходов; предел оставляет запас и держит рекурсию безопасной.
+    /// </remarks>
+    public const int MaxCheckDepth = 64;
+
     private readonly IReadOnlyList<Point> _targetPoints;
     private readonly IReadOnlyList<Move> _acceptedFirstMoves;
     private readonly StoneColor _targetColor;
@@ -77,6 +86,12 @@ public sealed class Problem
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentNullException.ThrowIfNull(stones);
         ArgumentNullException.ThrowIfNull(solution);
+
+        if (checkDepth < 0 || checkDepth > MaxCheckDepth)
+        {
+            throw new DomainException(
+                $"Задача {id}: горизонт проверки {checkDepth} вне диапазона 0…{MaxCheckDepth}.");
+        }
 
         if (stones.Count == 0)
         {

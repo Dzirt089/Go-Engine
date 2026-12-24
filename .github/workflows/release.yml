@@ -25,6 +25,13 @@ on:
 permissions:
   contents: write
 
+# Один тег не публикуется двумя запусками одновременно: иначе оба проверят
+# отсутствие релиза и начнут создавать его наперегонки. Идущую публикацию
+# не отменяем — канал версий неизменяем.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   DOTNET_VERSION: '8.0.427'
   # Тег вехи: при запуске вручную он приходит из inputs, при push тега — из ref_name.
@@ -44,33 +51,19 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       code: ${{ steps.v.outputs.code }}
     steps:
+      # Скрипт расчёта версии лежит в репозитории: без checkout его не запустить.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Версия из тега
         id: v
         run: |
-          # Формат вехи — vX.Y.N: версия X.Y.N, versionCode N. Только целые числа без ведущих
-          # нулей: по версии приложение сравнивает себя с выпуском, а versionCode обязан быть
-          # положительным и расти от выпуска к выпуску, иначе Android откажется ставить пакет.
-          if [[ ! "${TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Тег должен быть в формате vX.Y.N (например v0.2.138), получен: '${TAG}'." >&2
-            echo "Для ручного запуска укажите тег в поле tag: пустое поле подставляет имя ветки." >&2
-            exit 1
-          fi
-          version="${TAG#v}"
-          code="${BASH_REMATCH[3]}"
-          if [ "${code}" = "0" ]; then
-            echo "versionCode должен быть положительным: тег ${TAG} даёт 0. Возьмите тег с номером выпуска, например v0.2.138." >&2
-            exit 1
-          fi
-          if [ "${code}" -gt 2147483647 ]; then
-            echo "versionCode не помещается в int Android (максимум 2147483647): тег ${TAG}." >&2
-            exit 1
-          fi
-          {
-            echo "version=${version}"
-            echo "tag=${TAG}"
-            echo "code=${code}"
-          } >> "$GITHUB_OUTPUT"
-          echo "выпуск: ${TAG} → version=${version}, versionCode=${code}"
+          # Формат вехи — vX.Y.N: версия X.Y.N, versionCode = X*1_000_000 + Y*10_000 + N.
+          # Только третье число раньше давало откат при смене старшей версии (v0.2.138 → v0.3.1),
+          # а Android не ставит пакет с меньшим versionCode. Проверки формата, границ
+          # (0 <= Y <= 99, 1 <= N <= 9999) и int Android живут в скрипте и покрыты тестами.
+          output="$(python3 .github/scripts/android_version_code.py "${TAG}")"
+          printf '%s\n' "${output}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${output}"
+          echo "выпуск: ${TAG} рассчитан"
 
   # Проверка идёт после разбора тега: на неверном теге не нужно тратить сорок минут на check.sh.
   verify:

@@ -96,6 +96,7 @@ public sealed class ProblemSolver
     public SolutionSearch Search(int depth = 5)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(depth);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(depth, Problem.MaxCheckDepth, nameof(depth));
 
         Board? start = _board;
 

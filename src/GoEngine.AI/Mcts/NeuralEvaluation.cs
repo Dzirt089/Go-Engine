@@ -84,6 +84,10 @@ public sealed class NeuralEvaluation : IMctsEvaluation
     /// <param name="move">Ход.</param>
     /// <param name="size">Размер доски.</param>
     /// <returns>Вероятность хода от 0 до 1.</returns>
+    /// <remarks>
+    /// В дереве поиска пас из <see cref="LegalMoves"/> не появляется, но ветка оставлена
+    /// для узлов, собранных с пасом через публичный конструктор <see cref="MctsNode"/>.
+    /// </remarks>
     private static double PriorOf(PositionEvaluation evaluation, Move move, BoardSize size) =>
         move.Type == MoveType.Pass
             ? evaluation.ProbabilityOf(evaluation.PassIndex)

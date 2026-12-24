@@ -166,7 +166,8 @@ public sealed partial class MainWindow : Window
     /// <summary>Начинает новую партию по текущим настройкам.</summary>
     /// <param name="sender">Пункт меню.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnNewGameClick(object? sender, RoutedEventArgs e) => ViewModel.StartNewGame();
+    private void OnNewGameClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ViewModel.StartNewGameAsync, _log, "Новая партия");
 
     /// <summary>Открывает настройки и начинает партию с новыми значениями.</summary>
     /// <param name="sender">Пункт меню.</param>
@@ -254,7 +255,8 @@ public sealed partial class MainWindow : Window
         // начинает играть со следующего хода соперника, а новый размер доски, цвет или коми
         // начинают новую партию. Иначе панель и настройки снова разошлись бы (жалоба 2026-10-03).
         SaveChosenSettings(chosen);
-        _ = ViewModel.ApplyChosenSettings(chosen);
+        await ViewTasks.RunAsync(() => ViewModel.ApplyChosenSettingsAsync(chosen), _log, "Применение настроек")
+            .ConfigureAwait(true);
     }
 
     /// <summary>Сохраняет выбранные настройки и сообщает игроку об отказе записи.</summary>

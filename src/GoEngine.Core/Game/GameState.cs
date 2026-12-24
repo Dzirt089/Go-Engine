@@ -127,8 +127,10 @@ public sealed class GameState
     /// <param name="moveLimit">Лимит ходов; 0 — взять <see cref="BoardSize.DefaultMoveLimit"/>.</param>
     /// <returns>Партия, в которой ходят чёрные, а история уже содержит начальную позицию.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Лимит ходов отрицательный.</exception>
+    /// <exception cref="DomainException">Размер доски не инициализирован или недопустим.</exception>
     public static GameState NewGame(BoardSize size, Komi komi, int moveLimit = 0)
     {
+        BoardSize.EnsureValid(size);
         ArgumentOutOfRangeException.ThrowIfNegative(moveLimit);
 
         var limit = moveLimit == 0 ? size.DefaultMoveLimit : moveLimit;
@@ -263,7 +265,10 @@ public sealed class GameState
     /// <returns>Итог партии: способ завершения, счёт и победитель.</returns>
     /// <remarks>
     /// Если партия ещё идёт, текущая позиция считается окончательной и подсчитывается
-    /// по китайским правилам (<c>GO_RULES.md</c>, п. 9). Мёртвые камни при этом не снимаются.
+    /// по китайским правилам (<c>GO_RULES.md</c>, п. 9): это площадной <see cref="Score"/>.
+    /// Мёртвые камни при этом не снимаются. Основной японский счёт (территория плюс пленные
+    /// и согласованные мёртвые) считается отдельно — <see cref="FinalScore(IReadOnlyCollection{Point})"/>
+    /// и <see cref="FinalScore(IReadOnlyCollection{Point}, ScoringRule)"/>.
     /// </remarks>
     public Result<GameResult> Finish()
     {
@@ -282,8 +287,9 @@ public sealed class GameState
     /// </para>
     /// <para>
     /// Позиция не меняется и ход не записывается: это не пас, а согласие закончить. Счёт считается
-    /// по текущей позиции той же функцией, что и при двух пасах (<see cref="FinishByScore"/>);
-    /// мёртвые камни, как и там, не снимаются — их учитывает подсчёт слоя приложения.
+    /// по текущей позиции той же функцией, что и при двух пасах (<see cref="FinishByScore"/>),
+    /// и остаётся площадным <see cref="Score"/>, как в <see cref="Finish"/>; мёртвые камни, как
+    /// и там, не снимаются — их и японскую систему учитывает <see cref="FinalScore(IReadOnlyCollection{Point}, ScoringRule)"/>.
     /// </para>
     /// </remarks>
     public Result<GameResult> FinishByAgreement()

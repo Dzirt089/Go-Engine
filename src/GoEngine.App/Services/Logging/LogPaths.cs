@@ -28,8 +28,31 @@ public static class LogPaths
             : Path.Combine(AppDataPaths.RootFor(userProfile, applicationData, isWindows, isMacOs), FolderName);
     }
 
+    /// <summary>Возвращает каталог логов с учётом своего каталога данных.</summary>
+    /// <param name="dataDirectory">Свой каталог данных; пусто — каталог профиля пользователя.</param>
+    /// <param name="userProfile">Домашний каталог пользователя.</param>
+    /// <param name="applicationData">Каталог данных приложений (используется в Windows).</param>
+    /// <param name="isWindows">Система — Windows.</param>
+    /// <param name="isMacOs">Система — macOS.</param>
+    /// <returns>Полный путь к каталогу логов.</returns>
+    /// <exception cref="ArgumentException">Домашний каталог не задан, а своего каталога нет.</exception>
+    /// <remarks>
+    /// Свой каталог из <see cref="AppDataPaths.DataDirectoryVariable"/> важнее профиля и на macOS:
+    /// переносимая установка и проверки держат логи рядом с настройками, в <c>logs</c>.
+    /// </remarks>
+    public static string DirectoryOf(
+        string? dataDirectory,
+        string userProfile,
+        string applicationData,
+        bool isWindows,
+        bool isMacOs) =>
+        string.IsNullOrWhiteSpace(dataDirectory)
+            ? DirectoryFor(userProfile, applicationData, isWindows, isMacOs)
+            : Path.Combine(dataDirectory, FolderName);
+
     /// <summary>Каталог логов для текущей системы.</summary>
-    public static string DefaultDirectory => DirectoryFor(
+    public static string DefaultDirectory => DirectoryOf(
+        Environment.GetEnvironmentVariable(AppDataPaths.DataDirectoryVariable),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         OperatingSystem.IsWindows(),

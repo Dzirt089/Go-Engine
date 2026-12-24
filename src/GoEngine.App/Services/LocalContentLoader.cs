@@ -20,6 +20,9 @@ public static class LocalContentLoader
     /// <summary>Маска файлов уроков и разборов.</summary>
     private const string JsonPattern = "*.json";
 
+    /// <summary>Предельный размер файла материала: больше — отказ, а не чтение в память целиком.</summary>
+    internal const long MaxFileBytes = 4 * 1024 * 1024;
+
     /// <summary>Читает задачи из каталога с файлами <c>*.sgf</c>.</summary>
     /// <param name="directory">Каталог с файлами задач.</param>
     /// <returns>Задачи или причина отказа на русском языке.</returns>
@@ -195,24 +198,16 @@ public static class LocalContentLoader
     /// <returns>Текст файла или <c>null</c>, если файл пропущен.</returns>
     private static string? ReadText(string file, List<string> issues)
     {
-        string text;
+        var read = LimitedTextFile.Read(file, MaxFileBytes);
 
-        try
+        if (!read.IsSuccess)
         {
-            text = File.ReadAllText(file);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            issues.Add($"{Path.GetFileName(file)}: не удалось прочитать файл — {exception.Message}");
+            issues.Add($"{Path.GetFileName(file)}: {read.Error}");
 
             return null;
         }
-        catch (IOException exception)
-        {
-            issues.Add($"{Path.GetFileName(file)}: не удалось прочитать файл — {exception.Message}");
 
-            return null;
-        }
+        var text = read.Value!;
 
         if (string.IsNullOrWhiteSpace(text))
         {

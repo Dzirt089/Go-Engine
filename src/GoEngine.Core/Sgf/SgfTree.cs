@@ -249,7 +249,7 @@ public sealed class SgfTree
         foreach (var value in Root.GetValues(SgfPropertyNames.Komi))
         {
             if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-                || double.IsNaN(parsed)
+                || !double.IsFinite(parsed)
                 || parsed < 0)
             {
                 return Result<double>.Fail($"Свойство KM не разобрано: «{value}».");

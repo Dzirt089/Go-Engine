@@ -69,6 +69,7 @@ public sealed partial class MainViewModel : IDisposable
     private bool _colorDrawShowGuess;
     private bool _colorDrawShowChoice;
     private bool _colorDrawGuestWins;
+    private bool _colorDrawAwaitingGuestChoice;
     private string? _colorDrawCommitment;
     private string _colorDrawStateText = string.Empty;
     private int _colorDrawCount;
@@ -573,7 +574,13 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
-        if (request.MoveNumber != _game.MoveNumber + 1 || request.Move.Color != _game.ToMove)
+        // Регрессия W2: гость не может ходить цветом хозяина — сейчас должен быть его ход
+        // и цвет присланного хода обязан совпадать с цветом гостя.
+        var wrongTurn = request.MoveNumber != _game.MoveNumber + 1
+                        || _game.ToMove == _networkPlayerColor
+                        || request.Move.Color != _game.ToMove
+                        || request.Move.Color == _networkPlayerColor;
+        if (wrongTurn)
         {
             _networkError = "Соперник прислал ход вне очереди.";
             _ = _networkHost?.SendMoveRejectedAsync(LanErrorCodes.ProtocolError, _networkError, CancellationToken.None);
@@ -1059,6 +1066,7 @@ public sealed partial class MainViewModel : IDisposable
             _colorDrawShowGuess = false;
             _colorDrawShowChoice = false;
             _colorDrawGuestWins = false;
+            _colorDrawAwaitingGuestChoice = false;
             _colorDrawCount = ColorDraw.CreateCount();
             _colorDrawNonce = ColorDraw.CreateNonce();
             _colorDrawCommitment = ColorDraw.Commitment(_colorDrawCount, _colorDrawNonce);
@@ -1123,6 +1131,7 @@ public sealed partial class MainViewModel : IDisposable
             {
                 _colorDrawStateText = "Друг выбирает цвет…";
                 _colorDrawDeadlineSet = false;
+                _colorDrawAwaitingGuestChoice = true;
                 _colorDrawChoiceSource = new TaskCompletionSource<StoneColor>(TaskCreationOptions.RunContinuationsAsynchronously);
                 NotifyColorDraw();
                 var choice = await WaitColorDrawChoiceAsync(cancellationToken).ConfigureAwait(true);
@@ -1139,6 +1148,7 @@ public sealed partial class MainViewModel : IDisposable
                     ? "Друг не ответил. Ты выбираешь цвет."
                     : "Друг не угадал. Ты выбираешь цвет.";
                 _colorDrawShowChoice = true;
+                _colorDrawAwaitingGuestChoice = false;
                 StartColorDrawDeadline(_networkOptions.ColorDrawTimeout);
                 _colorDrawChoiceSource = new TaskCompletionSource<StoneColor>(TaskCreationOptions.RunContinuationsAsynchronously);
                 NotifyColorDraw();
@@ -1177,6 +1187,7 @@ public sealed partial class MainViewModel : IDisposable
         {
             _colorDrawGuessSource = null;
             _colorDrawChoiceSource = null;
+            _colorDrawAwaitingGuestChoice = false;
         }
     }
 
@@ -1240,7 +1251,12 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
-        // Хозяин-победитель: выбор идёт в его же модели, без сети.
+        // Хозяин-победитель: выбор идёт в его же модели, без сети, и только когда выбор ждёт хозяин.
+        if (!_colorDrawShowChoice)
+        {
+            return;
+        }
+
         _colorDrawChoiceSource?.TrySetResult(color);
     }
 
@@ -1290,6 +1306,7 @@ public sealed partial class MainViewModel : IDisposable
             _colorDrawShowGuess = true;
             _colorDrawShowChoice = false;
             _colorDrawGuestWins = false;
+            _colorDrawAwaitingGuestChoice = false;
             _colorDrawStateText = "Друг спрятал камни в горсть. Как думаешь, сколько их — чёт или нечёт?";
             StartColorDrawDeadline(TimeSpan.FromMilliseconds(Math.Max(1000, e.TimeoutMs)));
             NotifyColorDraw();
@@ -1369,8 +1386,9 @@ public sealed partial class MainViewModel : IDisposable
     private void OnHostColorDrawChoice(object? sender, ColorDrawChoiceEventArgs e) =>
         PostToUi(() =>
         {
-            // Только чёрные или белые: Empty/мусор в настройки не попадает (F2).
-            if (e.Color == StoneColor.Black || e.Color == StoneColor.White)
+            // Только чёрные или белые и только когда выбирает гость-победитель: иначе
+            // проигравший гость мог навязать цвет хозяину (W2).
+            if (_colorDrawActive && _colorDrawAwaitingGuestChoice && (e.Color == StoneColor.Black || e.Color == StoneColor.White))
             {
                 _colorDrawChoiceSource?.TrySetResult(e.Color);
             }
@@ -1382,6 +1400,7 @@ public sealed partial class MainViewModel : IDisposable
         _colorDrawActive = false;
         _colorDrawShowGuess = false;
         _colorDrawShowChoice = false;
+        _colorDrawAwaitingGuestChoice = false;
         _colorDrawDeadlineSet = false;
         _colorDrawStateText = string.Empty;
         _colorDrawCommitment = null;
@@ -1412,6 +1431,7 @@ public sealed partial class MainViewModel : IDisposable
         _colorDrawActive = false;
         _colorDrawShowGuess = false;
         _colorDrawShowChoice = false;
+        _colorDrawAwaitingGuestChoice = false;
         _colorDrawDeadlineSet = false;
         _colorDrawStateText = string.Empty;
         _colorDrawGuess = null;
@@ -1524,6 +1544,7 @@ public sealed partial class MainViewModel : IDisposable
         _colorDrawShowGuess = false;
         _colorDrawShowChoice = false;
         _colorDrawGuestWins = false;
+        _colorDrawAwaitingGuestChoice = false;
         _colorDrawDeadlineSet = false;
         _colorDrawStateText = string.Empty;
         _colorDrawCommitment = null;

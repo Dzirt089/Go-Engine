@@ -1,3 +1,4 @@
+using System.Reflection;
 using GoEngine.AI;
 using GoEngine.Core;
 using Microsoft.ML.OnnxRuntime;
@@ -84,6 +85,40 @@ internal sealed class ModelSession : IDisposable
             // Рантайм установлен и работает: он сам сообщает, чем модель ему не подошла.
             return Result<ModelSession>.Fail($"Модель не загружена: {exception.Message}");
         }
+        catch (DllNotFoundException exception)
+        {
+            return Result<ModelSession>.Fail($"Не найдена библиотека ONNX Runtime: {exception.Message}");
+        }
+        catch (Exception exception) when (IsNativeFailure(exception))
+        {
+            // Нативная библиотека не загрузилась: битый формат, несовместимая разрядность
+            // или ошибка статического конструктора. Это ожидаемый отказ, а не падение процесса.
+            return Result<ModelSession>.Fail($"Библиотека ONNX Runtime недоступна: {NativeFailureMessage(exception)}");
+        }
+    }
+
+    /// <summary>Проверяет, что отказ связан с загрузкой нативной библиотеки ONNX Runtime.</summary>
+    /// <param name="exception">Исключение загрузки.</param>
+    /// <returns><c>true</c>, если отказ нативный и его следует показать причиной.</returns>
+    internal static bool IsNativeFailure(Exception exception) =>
+        exception is DllNotFoundException
+            or BadImageFormatException
+            or FileLoadException
+            or TypeInitializationException;
+
+    /// <summary>Разворачивает вложенную причину нативного отказа для сообщения игроку.</summary>
+    /// <param name="exception">Исключение загрузки.</param>
+    /// <returns>Сообщение самой глубокой причины, а не обёртки <see cref="TypeInitializationException"/>.</returns>
+    internal static string NativeFailureMessage(Exception exception)
+    {
+        var current = exception;
+
+        while (current is TypeInitializationException { InnerException: { } inner })
+        {
+            current = inner;
+        }
+
+        return current.Message;
     }
 
     /// <summary>Считает позицию и отдаёт сырые выходы сети.</summary>

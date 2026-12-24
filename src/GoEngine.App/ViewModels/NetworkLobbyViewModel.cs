@@ -70,6 +70,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     private readonly Random _random;
     private readonly Action<Action>? _dispatch;
     private readonly Func<LanGameHost, int, int, int, CancellationToken, Task<Result<RoomInfo>>>? _startHostingAsync;
+    private readonly Func<MultiplayerOptions, LanGameClient>? _createClient;
     private List<RoomCard> _rooms = [];
     private IReadOnlyList<RoomCard> _roomsView = [];
     private RoomWatcher? _watcher;
@@ -111,11 +112,13 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <param name="random">Источник случайности.</param>
     /// <param name="options">Настройки сети.</param>
     /// <param name="startHostingAsync">Подмена <see cref="LanGameHost.StartHostingAsync"/> в тестах.</param>
+    /// <param name="createClient">Подмена создания гостевого клиента в тестах; <c>null</c> — обычный <see cref="LanGameClient"/>.</param>
     internal NetworkLobbyViewModel(
         MainViewModel game,
         Random random,
         MultiplayerOptions? options,
-        Func<LanGameHost, int, int, int, CancellationToken, Task<Result<RoomInfo>>>? startHostingAsync)
+        Func<LanGameHost, int, int, int, CancellationToken, Task<Result<RoomInfo>>>? startHostingAsync,
+        Func<MultiplayerOptions, LanGameClient>? createClient = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(random);
@@ -123,6 +126,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _options = options ?? new MultiplayerOptions();
         _random = random;
         _startHostingAsync = startHostingAsync;
+        _createClient = createClient;
 
         // Новое открытие лобби — новый зверь; дальше его можно сменить вручную.
         _selectedAvatarId = NetworkAvatars.All[_random.Next(NetworkAvatars.All.Count)].Id;
@@ -421,32 +425,34 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         var lifetime = new CancellationTokenSource();
         _lifetime?.Dispose();
         _lifetime = lifetime;
-        var client = new LanGameClient(_options);
+        var client = _createClient?.Invoke(_options) ?? new LanGameClient(_options);
+        _client = client;
+        var handedToGame = false;
         try
         {
             client.Failed += OnClientFailed;
             var result = await client.JoinAsync(room.Room, SelectedAvatarId, lifetime.Token).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
-                client.Failed -= OnClientFailed;
-                await client.DisposeAsync().ConfigureAwait(true);
                 SetError(result.Error);
                 StartWatcher();
                 return;
             }
 
             var started = result.Value!;
+
+            // Клиент переходит игре: подписка лобби снимается до передачи, иначе закрытая
+            // модель лобби оставалась бы на живом клиенте и повторяла ошибки партии (W6).
+            client.Failed -= OnClientFailed;
             var gameResult = _game.StartNetworkGuest(client, started);
             if (!gameResult.IsSuccess)
             {
-                client.Failed -= OnClientFailed;
-                await client.DisposeAsync().ConfigureAwait(true);
                 SetError(gameResult.Error);
                 StartWatcher();
                 return;
             }
 
-            client.Failed -= OnClientFailed;
+            handedToGame = true;
             _client = null;
             Close();
         }
@@ -462,6 +468,19 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         finally
         {
+            if (!handedToGame)
+            {
+                // Клиент не передан игре: отписываемся и освобождаем его при любом исходе,
+                // включая отмену и исключение (W2).
+                client.Failed -= OnClientFailed;
+                if (ReferenceEquals(_client, client))
+                {
+                    _client = null;
+                }
+
+                await client.DisposeAsync().ConfigureAwait(true);
+            }
+
             _busy = false;
             OnPropertyChanged(nameof(IsBusy));
         }
@@ -497,7 +516,11 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <param name="port">TCP-порт хозяина.</param>
     /// <param name="gameId">Код комнаты.</param>
     /// <returns>Описание комнаты с текущим временем лобби.</returns>
-    /// <remarks>Internal — чтобы время комнаты проверялось без живого соединения.</remarks>
+    /// <remarks>
+    /// Internal — чтобы время комнаты проверялось без живого соединения. Ручное подключение
+    /// идёт без отпечатка сертификата: он неизвестен, поэтому проверяется только форма сертификата
+    /// (см. <see cref="RoomInfo.HostFingerprint"/>).
+    /// </remarks>
     internal RoomInfo CreateManualRoom(string hostAddress, int port, string gameId) =>
         new(
             gameId.Trim(),
@@ -752,6 +775,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         if (_closed)
         {
             return;
+        }
+
+        var client = _client;
+        if (client is not null)
+        {
+            client.Failed -= OnClientFailed;
         }
 
         _closed = true;

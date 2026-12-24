@@ -101,6 +101,11 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
         {
             return Result<OnnxEvaluator>.Fail($"Не найдена библиотека ONNX Runtime: {exception.Message}");
         }
+        catch (Exception exception) when (ModelSession.IsNativeFailure(exception))
+        {
+            return Result<OnnxEvaluator>.Fail(
+                $"Не удалось загрузить ONNX Runtime: {ModelSession.NativeFailureMessage(exception)}");
+        }
     }
 
     /// <summary>Проверяет, что рантайм ONNX доступен в системе.</summary>
@@ -111,9 +116,9 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
         {
             return Result<string>.Ok(typeof(InferenceSession).Assembly.GetName().Version?.ToString() ?? "неизвестна");
         }
-        catch (Exception exception) when (exception is FileNotFoundException or FileLoadException)
+        catch (Exception exception) when (exception is FileNotFoundException || ModelSession.IsNativeFailure(exception))
         {
-            return Result<string>.Fail($"Библиотека ONNX Runtime недоступна: {exception.Message}");
+            return Result<string>.Fail($"Библиотека ONNX Runtime недоступна: {ModelSession.NativeFailureMessage(exception)}");
         }
     }
 
@@ -263,7 +268,18 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// <remarks>Новая сессия создаётся до освобождения прежней: при отказе прежняя остаётся рабочей.</remarks>
     private bool Replace(string path, string normalizedPath)
     {
-        var created = ModelSession.Create(path);
+        Result<ModelSession> created;
+
+        try
+        {
+            created = ModelSession.Create(path);
+        }
+        catch (Exception exception) when (ModelSession.IsNativeFailure(exception))
+        {
+            // Отказ нативной библиотеки при подмене — тот же ожидаемый исход, что и
+            // неподошедшая модель: прежняя сессия остаётся рабочей.
+            return false;
+        }
 
         if (!created.IsSuccess)
         {

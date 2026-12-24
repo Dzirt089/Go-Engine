@@ -24,21 +24,52 @@ public sealed class AppCompositionTests
     {
         AppComposition.Dispose();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposeWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim(false);
-        AppComposition.Configure(services =>
-            services.AddSingleton(_ => new BlockingService(entered, release)));
+        void OnDisposeWaiting() => disposeWaiting.TrySetResult();
 
-        var resolveTask = Task.Run(() => AppComposition.Resolve<BlockingService>());
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var disposeTask = Task.Run(AppComposition.Dispose);
-        await Task.Delay(100);
+        AppComposition.DisposeWaiting += OnDisposeWaiting;
+        try
+        {
+            AppComposition.Configure(services =>
+                services.AddSingleton(_ => new BlockingService(entered, release)));
 
-        Assert.False(disposeTask.IsCompleted, "Dispose завершился посреди разрешения зависимости");
+            var resolveTask = Task.Run(() => AppComposition.Resolve<BlockingService>());
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var disposeTask = Task.Run(AppComposition.Dispose);
+            await disposeWaiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        release.Set();
-        var service = await resolveTask.WaitAsync(TimeSpan.FromSeconds(5));
-        await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.NotNull(service);
+            Assert.False(disposeTask.IsCompleted, "Dispose завершился посреди разрешения зависимости");
+
+            release.Set();
+            var service = await resolveTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.NotNull(service);
+        }
+        finally
+        {
+            AppComposition.DisposeWaiting -= OnDisposeWaiting;
+            release.Set();
+        }
+    }
+
+    /// <summary>Генератор случайности создаёт композиционный корень, а не Random.Shared.</summary>
+    [Fact]
+    public void Random_Создаётся_Композиционным_Корнем()
+    {
+        AppComposition.Dispose();
+
+        try
+        {
+            var random = AppComposition.Resolve<Random>();
+
+            Assert.NotSame(Random.Shared, random);
+            Assert.Same(random, AppComposition.Resolve<Random>());
+        }
+        finally
+        {
+            AppComposition.Dispose();
+        }
     }
 
     private sealed class MarkerService

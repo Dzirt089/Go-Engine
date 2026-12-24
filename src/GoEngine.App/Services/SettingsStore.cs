@@ -13,20 +13,18 @@ public static class SettingsStore
     /// <summary>Имя файла настроек.</summary>
     private const string FileName = "settings.json";
 
-    /// <summary>Имя папки настроек в профиле пользователя.</summary>
-    private const string FolderName = "GoEngine";
+    /// <summary>Предельный размер файла настроек: больше — повреждение, а не настройки.</summary>
+    internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
 
     /// <summary>Возвращает путь к файлу настроек в профиле пользователя для текущей системы.</summary>
     /// <returns>Полный путь к файлу.</returns>
     /// <remarks>
     /// Путь свой для каждой системы: Windows хранит настройки в <c>%AppData%</c>, Linux —
-    /// в <c>~/.config</c>, macOS — в <c>~/Library/Application Support</c>.
+    /// в <c>~/.config</c>, macOS — в <c>~/Library/Application Support</c>. Свой каталог данных
+    /// из <see cref="AppDataPaths.DataDirectoryVariable"/> важнее профиля — так же, как у прогресса
+    /// и оформления: переносимая установка хранит все файлы рядом.
     /// </remarks>
-    public static string DefaultPath => PathFor(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        OperatingSystem.IsWindows(),
-        OperatingSystem.IsMacOS());
+    public static string DefaultPath => Path.Combine(AppDataPaths.Root, FileName);
 
     /// <summary>Строит путь к файлу настроек для заданной системы.</summary>
     /// <param name="userProfile">Домашний каталог пользователя.</param>
@@ -50,35 +48,45 @@ public static class SettingsStore
             return AppSettings.Default;
         }
 
-        try
+        var read = LimitedTextFile.Read(file, MaxFileBytes);
+
+        if (!read.IsSuccess)
         {
-            var text = File.ReadAllText(file);
-            var settings = AppSettings.Parse(text);
+            ReportLoadFailure(file, recovery, read.Error!);
 
-            if (settings is null)
-            {
-                CorruptFileBackup.Preserve(
-                    file,
-                    text,
-                    recovery,
-                    reason => AppLogMessages.SettingsLoadFailed(AppLog.For(nameof(SettingsStore)), reason));
-
-                return AppSettings.Default;
-            }
-
-            // Настройки прошлых версий могли сохранить коми от другой доски (дефект D-051).
-            settings.RepairKomi();
-
-            return settings;
-        }
-        catch (IOException)
-        {
             return AppSettings.Default;
         }
-        catch (UnauthorizedAccessException)
+
+        var text = read.Value!;
+        var settings = AppSettings.Parse(text);
+
+        if (settings is null)
         {
+            CorruptFileBackup.Preserve(
+                file,
+                text,
+                recovery,
+                reason => AppLogMessages.SettingsLoadFailed(AppLog.For(nameof(SettingsStore)), reason));
+
             return AppSettings.Default;
         }
+
+        // Настройки прошлых версий могли сохранить коми от другой доски (дефект D-051).
+        settings.RepairKomi();
+
+        return settings;
+    }
+
+    /// <summary>Пишет отказ чтения в лог и сообщает оболочке без копии файла.</summary>
+    /// <param name="file">Путь к файлу; в сообщение попадает только имя.</param>
+    /// <param name="recovery">Накопитель уведомлений; <c>null</c> — не сообщать.</param>
+    /// <param name="reason">Безопасная причина отказа без машинного пути.</param>
+    private static void ReportLoadFailure(string file, DataRecoveryNotice? recovery, string reason)
+    {
+        var name = Path.GetFileName(file);
+
+        AppLogMessages.SettingsLoadFailed(AppLog.For(nameof(SettingsStore)), $"файл не прочитан: {name}; {reason}");
+        recovery?.Report(new DataRecovery(name, BackupSaved: false));
     }
 
     /// <summary>Записывает настройки в файл.</summary>

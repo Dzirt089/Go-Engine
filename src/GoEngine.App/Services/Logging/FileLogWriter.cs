@@ -37,6 +37,9 @@ public sealed class FileLogWriter : IDisposable
     private readonly int _retentionDays;
     private readonly long _maxBytes;
 
+    /// <summary>Дата начала сессии: её лог тоже попадает в копию при сбое после полуночи.</summary>
+    private readonly DateOnly _sessionDate;
+
     private FileStream? _stream;
     private StreamWriter? _writer;
     private string? _currentPath;
@@ -60,6 +63,7 @@ public sealed class FileLogWriter : IDisposable
         _time = time ?? TimeProvider.System;
         _retentionDays = retentionDays;
         _maxBytes = maxBytes;
+        _sessionDate = DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
         Cleanup();
     }
@@ -145,9 +149,14 @@ public sealed class FileLogWriter : IDisposable
         }
     }
 
-    /// <summary>Снимает копию сегодняшнего лога для отправки: <c>crash-ГГГГММДД-ЧЧММСС.log</c>.</summary>
+    /// <summary>Снимает копию лога для отправки: <c>crash-ГГГГММДД-ЧЧММСС.log</c>.</summary>
     /// <param name="now">Момент снятия копии.</param>
     /// <returns>Путь к копии или <c>null</c>, если копию сделать не удалось.</returns>
+    /// <remarks>
+    /// В копию входят части за дату начала сессии (открытого файла) и за дату сбоя: приложение
+    /// может работать через полночь, и строки предыдущего дня тоже нужны для разбора падения.
+    /// Даты объединяются без повторов и идут по возрастанию.
+    /// </remarks>
     public string? CopyForCrash(DateTimeOffset now)
     {
         try
@@ -163,10 +172,20 @@ public sealed class FileLogWriter : IDisposable
 
                 using var copy = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.Read);
 
-                foreach (var part in PartsOfDay(now.Year, now.Month, now.Day))
+                SortedSet<DateOnly> dates = [DateOnly.FromDateTime(now.DateTime), _sessionDate];
+
+                if (_currentDate != default)
                 {
-                    using var source = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    source.CopyTo(copy);
+                    dates.Add(_currentDate);
+                }
+
+                foreach (var date in dates)
+                {
+                    foreach (var part in PartsOfDay(date.Year, date.Month, date.Day))
+                    {
+                        using var source = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        source.CopyTo(copy);
+                    }
                 }
 
                 copy.Flush(flushToDisk: true);

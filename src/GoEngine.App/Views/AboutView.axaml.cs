@@ -8,6 +8,7 @@ using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.ViewModels;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -32,6 +33,9 @@ public sealed partial class AboutView : UserControl
 
     /// <summary>Модель обновления: приходит от хозяина экрана; <c>null</c> — ещё не передана.</summary>
     private UpdateViewModel? _updates;
+
+    /// <summary>Логгер экрана: сбой фонового действия обновления остаётся в логе.</summary>
+    private readonly ILogger _log = AppLog.For<AboutView>();
 
     /// <summary>Создаёт экран «О программе» и показывает текущее состояние.</summary>
     public AboutView()
@@ -330,13 +334,6 @@ public sealed partial class AboutView : UserControl
         }
     }
 
-    /// <summary>Показывает каталог логов, сообщение о сбое прошлого запуска и кнопку открытия папки.</summary>
-    /// <remarks>
-    /// Кнопка открытия видна только там, где голова задала обработчик: на Android открывать
-    /// нечего, и там игрок видит путь к файлам, который можно переписать или переслать.
-    /// Сообщение о сбое живёт до конца сеанса: файл-признак уже прочитан и удалён, поэтому
-    /// вечно оно не показывается, а копия лога остаётся в каталоге.
-    /// </remarks>
     /// <summary>Пояснение к пути логов: на телефоне папка лежит на внешнем носителе.</summary>
     /// <remarks>
     /// Без пояснения путь <c>Android/data/…</c> выглядит как служебный, и игрок не понимает,
@@ -346,6 +343,13 @@ public sealed partial class AboutView : UserControl
         ? " (папка приложения на телефоне: Android/data/com.goengine.app/files/logs)"
         : string.Empty;
 
+    /// <summary>Показывает каталог логов, сообщение о сбое прошлого запуска и кнопку открытия папки.</summary>
+    /// <remarks>
+    /// Кнопка открытия видна только там, где голова задала обработчик: на Android открывать
+    /// нечего, и там игрок видит путь к файлам, который можно переписать или переслать.
+    /// Сообщение о сбое живёт до конца сеанса: файл-признак уже прочитан и удалён, поэтому
+    /// вечно оно не показывается, а копия лога остаётся в каталоге.
+    /// </remarks>
     private void ShowLogs()
     {
         if (this.FindControl<TextBlock>("LogsText") is { } logsText)
@@ -427,12 +431,40 @@ public sealed partial class AboutView : UserControl
     /// Обработчик не <c>async void</c> (<c>AGENTS.md</c>, п. 11): задача запускается отдельно,
     /// а ход дела и исход показывает модель обновления — та же, что и у приглашения в оболочке.
     /// </remarks>
-    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e) => _ = _updates?.CheckAsync();
+    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_updates is not { } updates)
+        {
+            return;
+        }
+
+        _ = ViewTasks.RunAsync(
+            async () =>
+            {
+                _ = await updates.CheckAsync().ConfigureAwait(true);
+            },
+            _log,
+            "Проверка обновления");
+    }
 
     /// <summary>Скачивает и устанавливает найденное обновление.</summary>
     /// <param name="sender">Кнопка «Скачать и установить».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnInstallUpdateClick(object? sender, RoutedEventArgs e) => _ = _updates?.DownloadAndInstallAsync();
+    private void OnInstallUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        if (_updates is not { } updates)
+        {
+            return;
+        }
+
+        _ = ViewTasks.RunAsync(
+            async () =>
+            {
+                _ = await updates.DownloadAndInstallAsync().ConfigureAwait(true);
+            },
+            _log,
+            "Установка обновления");
+    }
 
     /// <summary>Останавливает скачивание обновления.</summary>
     /// <param name="sender">Кнопка «Отмена».</param>

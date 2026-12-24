@@ -18,15 +18,37 @@ public sealed class UpdateDownloader
     /// </remarks>
     private const int BufferSize = 81920;
 
+    /// <summary>Предельное время ожидания заголовков ответа: подключение и начало ответа.</summary>
+    /// <remarks>
+    /// Таймаут <see cref="HttpClient"/> после <c>ResponseHeadersRead</c> не покрывает чтение тела,
+    /// поэтому заголовки ограничиваются отдельным токеном. На всю загрузку предел не ставится:
+    /// медленный канал должен успеть скачать 139-мегабайтный APK с прогрессом (регрессия аудита W6).
+    /// </remarks>
+    public static TimeSpan ResponseTimeout { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Предельное время простоя чтения тела: ждёт очередную порцию и сбрасывается каждым чтением.</summary>
+    /// <remarks>
+    /// Зависший без байт сервер отваливается через этот предел, а идущая загрузка может длиться
+    /// сколько угодно. Локальный подсчёт SHA-256 этим токеном не ограничивается.
+    /// </remarks>
+    public static TimeSpan ReadIdleTimeout { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Прежнее имя общего предела сетевого ожидания; оставлено для совместимости.</summary>
+    /// <remarks>Равно <see cref="ResponseTimeout"/>: ожидание заголовков и простой чтения тела — по 30 секунд.</remarks>
+    public static TimeSpan OperationTimeout => ResponseTimeout;
+
     private readonly HttpClient _http;
+    private readonly TimeProvider _time;
 
     /// <summary>Создаёт загрузчик.</summary>
     /// <param name="http">Клиент HTTP.</param>
-    public UpdateDownloader(HttpClient http)
+    /// <param name="timeProvider">Часы для ограничения времени операции; <c>null</c> — системные.</param>
+    public UpdateDownloader(HttpClient http, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(http);
 
         _http = http;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Скачивает файл обновления в каталог.</summary>
@@ -94,13 +116,16 @@ public sealed class UpdateDownloader
 
         var temporary = target + ".part";
         var tooLarge = false;
+        using var responseTimeout = new CancellationTokenSource(ResponseTimeout, _time);
+        using var responseLinked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, responseTimeout.Token);
+        var responseToken = responseLinked.Token;
 
         try
         {
             Directory.CreateDirectory(directory);
 
             using (var response = await _http
-                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, responseToken)
                 .ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode)
@@ -126,10 +151,17 @@ public sealed class UpdateDownloader
                 // прислать больше, даже если его Content-Length отсутствует или занижен.
                 var total = asset.Size;
 
-                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                await using var source = await response.Content.ReadAsStreamAsync(responseToken).ConfigureAwait(false);
                 await using var destination = File.Create(temporary);
 
-                var received = await CopyAsync(source, destination, total, progress, cancellationToken).ConfigureAwait(false);
+                var received = await CopyAsync(
+                    source,
+                    destination,
+                    total,
+                    progress,
+                    _time,
+                    ReadIdleTimeout,
+                    cancellationToken).ConfigureAwait(false);
 
                 if (received < 0)
                 {
@@ -163,6 +195,8 @@ public sealed class UpdateDownloader
                     $"Размер файла не совпал: ожидалось {asset.Size} байт, получено {length}."));
             }
 
+            // Локальный подсчёт хеша не связан с сетевым таймаутом: файл уже на диске, и игрок
+            // может отменить операцию, но короткий предел ожидания сети не должен обрывать хеш.
             var hash = await ComputeHashAsync(temporary, cancellationToken).ConfigureAwait(false);
 
             if (!string.Equals(hash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -194,13 +228,19 @@ public sealed class UpdateDownloader
 
             return Result<string>.Fail($"Нет доступа к каталогу загрузки: {exception.Message}");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Отмена приходит и как TaskCanceledException (запрос), и как OperationCanceledException
-            // (чтение потока): для игрока это одно и то же — он сам остановил загрузку.
+            // Отмена игроком: он сам остановил загрузку, и приглашение остаётся на месте.
             Delete(temporary);
 
             return Result<string>.Fail("Загрузка обновления прервана.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Истёк срок ожидания заголовков или простой чтения тела, а не отмена игроком.
+            Delete(temporary);
+
+            return Result<string>.Fail("Сервер обновлений не ответил вовремя.");
         }
     }
 
@@ -209,6 +249,8 @@ public sealed class UpdateDownloader
     /// <param name="destination">Файл, куда пишется обновление.</param>
     /// <param name="total">Ожидаемый размер файла и предел чтения.</param>
     /// <param name="progress">Отчёт о ходе; <c>null</c> — без отчётов.</param>
+    /// <param name="time">Источник времени для таймера простоя чтения.</param>
+    /// <param name="readIdleTimeout">Предельное время ожидания очередной порции.</param>
     /// <param name="cancellationToken">Признак отмены.</param>
     /// <returns>Сколько байт записано или <c>-1</c>, если поток превысил предел.</returns>
     private static async Task<long> CopyAsync(
@@ -216,6 +258,8 @@ public sealed class UpdateDownloader
         Stream destination,
         long total,
         IProgress<DownloadProgress>? progress,
+        TimeProvider time,
+        TimeSpan readIdleTimeout,
         CancellationToken cancellationToken)
     {
         var buffer = new byte[BufferSize];
@@ -226,7 +270,13 @@ public sealed class UpdateDownloader
 
         while (true)
         {
-            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            int read;
+            using (var idle = new CancellationTokenSource(readIdleTimeout, time))
+            using (var readLinked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, idle.Token))
+            {
+                // Таймер простоя заводится заново на каждое чтение: прогресс сбрасывает предел.
+                read = await source.ReadAsync(buffer, readLinked.Token).ConfigureAwait(false);
+            }
 
             if (read == 0)
             {

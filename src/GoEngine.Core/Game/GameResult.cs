@@ -8,5 +8,7 @@ namespace GoEngine.Core;
 /// <remarks>
 /// Счёт по китайским правилам (<c>GO_RULES.md</c>, п. 9) считается только тогда, когда партия
 /// дошла до подсчёта: после двух пасов, по лимиту ходов или по согласию сторон. При сдаче счёта нет.
+/// Это площадной <see cref="Score"/>; основной японский счёт с пленными и согласованными мёртвыми —
+/// <see cref="FinalScore"/> и <see cref="Endgame.Finalize(Board, IReadOnlyCollection{Point}, Komi, int, int, ScoringRule)"/>.
 /// </remarks>
 public readonly record struct GameResult(GameStatus Status, Score? Score, StoneColor? Winner, string? Reason);

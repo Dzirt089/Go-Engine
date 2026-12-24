@@ -99,6 +99,23 @@ public sealed class MainViewModelNetworkTests
     }
 
     [Fact]
+    public async Task Хозяин_Отклоняет_Ход_Гостя_Цветом_Хозяина()
+    {
+        // Регрессия W2: гость присылал move_request цветом хозяина и сдавался/ходил за него.
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        _ = await model.StartNetworkHostAsync(host, 9, 5.5, StoneColor.Black, 1, Cancel);
+
+        host.RaiseGuestMove(new GuestMoveRequestEventArgs(1, Move.Resign(StoneColor.Black)));
+
+        Assert.Empty(host.SentMoves);
+        Assert.Equal("0", model.MoveNumber);
+        Assert.Equal(LanErrorCodes.ProtocolError, host.LastMoveRejection?.Code);
+        Assert.Equal("Идёт", model.Status);
+    }
+
+    [Fact]
     public void Гость_Применяет_Подтверждённый_Ход()
     {
         var time = new FakeTimeProvider();

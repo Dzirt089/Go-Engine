@@ -25,6 +25,7 @@ public sealed class MctsSearch
     public MctsSearch(MctsConfig config, IMctsEvaluation evaluation, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(evaluation);
+        config.EnsureValidBudget();
         ArgumentOutOfRangeException.ThrowIfNegative(config.Ucb1C);
 
         _config = config;

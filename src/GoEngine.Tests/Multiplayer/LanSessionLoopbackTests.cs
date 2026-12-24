@@ -112,8 +112,14 @@ public sealed class LanSessionLoopbackTests
 
         await guest.DisposeAsync();
 
-        var completed = await Task.WhenAny(cancelled.Task, Task.Delay(TimeSpan.FromSeconds(5), timeout.Token));
-        Assert.True(completed == cancelled.Task, "хозяин не снял заявку после закрытия гостя");
+        try
+        {
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail("хозяин не снял заявку после закрытия гостя");
+        }
 
         try
         {
@@ -272,16 +278,11 @@ public sealed class LanSessionLoopbackTests
         Assert.NotNull(receiveLockField);
         var receiveLock = Assert.IsType<SemaphoreSlim>(receiveLockField.GetValue(connection));
 
-        // Ждём, пока ReceiveAsync возьмёт приёмный семафор и встанет на чтение: с этого момента
-        // отмена decision не участвует, и закрытие соединения даёт именно ObjectDisposedException.
-        while (receiveLock.CurrentCount != 0)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(1), timeout.Token);
-        }
-
         // Токены не отменяем: освобождаем соединение, как при гонке DisposeAsync во время
         // ReceiveAsync. Закрытый поток прерывает чтение, а освобождённый семафор делает
         // исключение в finally именно ObjectDisposedException — JoinAsync ловит его сам.
+        // Если ReceiveAsync ещё не успел войти, ObjectDisposedException даёт уже ожидание
+        // уничтоженного семафора; результат контракта тот же — точное сообщение без утечки.
         receiveLock.Dispose();
         await connection.DisposeAsync();
 
@@ -312,6 +313,10 @@ public sealed class LanSessionLoopbackTests
         var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
         Assert.True(started.IsSuccess, started.Error);
 
+        var receiveLoopField = typeof(LanGameClient).GetField("_receiveLoop", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(receiveLoopField);
+        var receiveLoop = Assert.IsAssignableFrom<Task>(receiveLoopField.GetValue(guest));
+
         var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -327,12 +332,17 @@ public sealed class LanSessionLoopbackTests
         var sent = await host.SendErrorAsync(LanErrorCodes.Stalled, "Игра прервана.", timeout.Token);
         Assert.True(sent.IsSuccess, sent.Error);
         await failed.Task.WaitAsync(timeout.Token);
-        await Task.Delay(300, timeout.Token);
+
+        // Терминальная обработка завершается выходом цикла приёма; ждём его детерминированно,
+        // вместо фиксированной паузы на возможное переподключение.
+        await receiveLoop.WaitAsync(timeout.Token);
 
         Assert.Equal(1, Volatile.Read(ref failedCount));
         Assert.False(disconnected.Task.IsCompleted, "клиент поднял Disconnected на терминальной ошибке");
         Assert.False(reconnected.Task.IsCompleted, "клиент переподключился после терминальной ошибки");
         Assert.False(guest.IsConnected);
+        Assert.False(Assert.IsType<bool>(typeof(LanGameClient).GetField("_reconnecting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(guest)));
+        Assert.Null(typeof(LanGameClient).GetField("_reconnectLoop", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(guest));
     }
 
     [TlsFact]
