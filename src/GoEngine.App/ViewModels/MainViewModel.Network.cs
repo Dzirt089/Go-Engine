@@ -322,7 +322,8 @@ public sealed partial class MainViewModel : IDisposable
             hostColor,
             new Komi(komi),
             _settings.ToScoringRule(),
-            _settings.SoundEnabled);
+            _settings.SoundEnabled,
+            _settings.ToBoardMaterial());
         BeginGame(_settings);
         MarkNetworkStarted();
         _networkRemainingMs = (int)_networkOptions.MoveTimeout.TotalMilliseconds;
@@ -380,7 +381,8 @@ public sealed partial class MainViewModel : IDisposable
             started.GuestColor,
             new Komi(started.Komi),
             _settings.ToScoringRule(),
-            _settings.SoundEnabled);
+            _settings.SoundEnabled,
+            _settings.ToBoardMaterial());
         BeginGame(_settings);
         MarkNetworkStarted();
         _networkRemainingMs = started.RemainingMs;

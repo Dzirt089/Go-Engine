@@ -59,6 +59,16 @@ public sealed record AppSettings
     [JsonPropertyName("soundEnabled")]
     public bool SoundEnabled { get; set; } = true;
 
+    /// <summary>Материал доски: <c>Auto</c>, <c>Cedar</c> или <c>Obsidian</c>.</summary>
+    /// <remarks>
+    /// Хранится именем, как и система подсчёта: файл настроек читается человеком, а перестановка
+    /// элементов перечисления не меняет смысл сохранённого выбора. В старом файле ключа нет —
+    /// тогда материал «авто», и доска следует теме интерфейса; неизвестное имя — тоже «авто»,
+    /// а не ошибка.
+    /// </remarks>
+    [JsonPropertyName("boardMaterial")]
+    public string BoardMaterial { get; set; } = nameof(GoEngine.App.Rendering.BoardMaterial.Auto);
+
     /// <summary>Возвращает размер доски из настроек.</summary>
     /// <returns>Размер доски; при недопустимом значении — 9×9.</returns>
     public BoardSize ToBoardSize() => BoardSize switch
@@ -106,6 +116,12 @@ public sealed record AppSettings
     /// <returns>Цвет игрока; по умолчанию чёрные.</returns>
     public StoneColor ToPlayerColor() => PlayerColor == nameof(StoneColor.White) ? StoneColor.White : StoneColor.Black;
 
+    /// <summary>Возвращает материал доски из настроек.</summary>
+    /// <returns>Материал доски; при неизвестном имени — <c>Auto</c>, как в свежей установке.</returns>
+    public GoEngine.App.Rendering.BoardMaterial ToBoardMaterial() =>
+        Enumeration.TryFromName<GoEngine.App.Rendering.BoardMaterial>(BoardMaterial)
+        ?? GoEngine.App.Rendering.BoardMaterial.Auto;
+
     /// <summary>Возвращает уровень AI из настроек.</summary>
     /// <returns>Уровень сложности; при неизвестном ранге — 20 кю.</returns>
     public DifficultyLevel ToDifficultyLevel() =>
@@ -121,10 +137,11 @@ public sealed record AppSettings
     /// <param name="komi">Коми.</param>
     /// <param name="rule">Система подсчёта; <c>null</c> — японская.</param>
     /// <param name="soundEnabled">Играть ли звук ходов.</param>
+    /// <param name="material">Материал доски; <c>null</c> — авто по теме.</param>
     /// <returns>Настройки для сохранения.</returns>
     /// <remarks>
-    /// Система подсчёта и звук переживают смену доски, уровня и загрузку партии: это не свойства
-    /// партии, а выбор игрока, и терять его при каждой правке настроек нельзя.
+    /// Система подсчёта, звук и материал переживают смену доски, уровня и загрузку партии: это
+    /// не свойства партии, а выбор игрока, и терять его при каждой правке настроек нельзя.
     /// </remarks>
     public static AppSettings From(
         BoardSize size,
@@ -132,14 +149,16 @@ public sealed record AppSettings
         StoneColor playerColor,
         Komi komi,
         ScoringRule? rule = null,
-        bool soundEnabled = true) => new()
+        bool soundEnabled = true,
+        GoEngine.App.Rendering.BoardMaterial? material = null) => new()
     {
         BoardSize = size.Value,
         AiRankKyu = level.RankKyu,
         PlayerColor = playerColor.Name,
         Komi = komi.Value,
         ScoringRule = (rule ?? Core.ScoringRule.Japanese).Name,
-        SoundEnabled = soundEnabled
+        SoundEnabled = soundEnabled,
+        BoardMaterial = material?.Name ?? nameof(GoEngine.App.Rendering.BoardMaterial.Auto)
     };
 
     /// <summary>Разбирает настройки из JSON.</summary>

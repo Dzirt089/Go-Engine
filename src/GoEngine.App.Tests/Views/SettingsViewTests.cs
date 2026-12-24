@@ -225,6 +225,71 @@ public sealed class SettingsViewTests
     }
 
     [Fact]
+    public void Поле_Материала_Есть_В_Подразделе_Партия()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        AssertInTab(view, 0, ["BoardMaterialBox"]);
+    }
+
+    [Fact]
+    public void Поле_Материала_Имеет_Доступное_Имя()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal("Материал доски", AutomationProperties.GetName(view.FindControl<Control>("BoardMaterialBox")!));
+    }
+
+    [Fact]
+    public void Поле_Материала_Предлагает_Три_Варианта()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var box = view.FindControl<ComboBox>("BoardMaterialBox")!;
+
+        Assert.Equal(
+            ["Авто (по теме)", "Тёплый кедр", "Обсидиан и нефрит"],
+            box.ItemsSource!.Cast<string>().ToArray());
+    }
+
+    [Fact]
+    public void Выбор_Обсидиана_В_Списке_Материалов_Попадает_В_Выбранные_Настройки()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex = 2;
+
+        Assert.Equal(GoEngine.App.Rendering.BoardMaterial.Obsidian, view.Selected.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Согласие_Отдаёт_Выбранный_Материал()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        GoEngine.App.Rendering.BoardMaterial? reported = null;
+        view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex = 2;
+        view.Accepted += (_, _) => reported = view.Selected.ToBoardMaterial();
+
+        view.Accept();
+
+        Assert.Equal(GoEngine.App.Rendering.BoardMaterial.Obsidian, reported);
+    }
+
+    [Fact]
+    public void Настройки_С_Материалом_Показывают_Выбранный_Вариант()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            material: GoEngine.App.Rendering.BoardMaterial.Obsidian);
+
+        var view = new SettingsView(settings);
+
+        Assert.Equal(2, view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex);
+    }
+
+    [Fact]
     public void Collect_Возвращает_Выбранные_Настройки()
     {
         var current = AppSettings.From(BoardSize.Size13, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.White, Komi.For13x13);

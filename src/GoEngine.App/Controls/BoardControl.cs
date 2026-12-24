@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using GoEngine.App.Rendering;
 using GoEngine.Core;
@@ -87,6 +88,14 @@ public sealed class BoardControl : Control
     public static readonly StyledProperty<BoardOutcome> OutcomeProperty =
         AvaloniaProperty.Register<BoardControl, BoardOutcome>(nameof(Outcome));
 
+    /// <summary>Свойство материала доски: изменение перерисовывает доску.</summary>
+    /// <remarks>
+    /// По умолчанию <see cref="BoardMaterial.Auto"/>: в светлой теме это тёплый кедр,
+    /// в тёмной — обсидиан и нефрит. Явный выбор от темы не зависит.
+    /// </remarks>
+    public static readonly StyledProperty<BoardMaterial> MaterialProperty =
+        AvaloniaProperty.Register<BoardControl, BoardMaterial>(nameof(Material), defaultValue: BoardMaterial.Auto);
+
     /// <summary>Свойства, которые доска рисует: изменение любого из них перерисовывает доску.</summary>
     /// <remarks>
     /// Список ведётся руками, поэтому свойство, добавленное в отрисовку и забытое здесь,
@@ -108,6 +117,7 @@ public sealed class BoardControl : Control
         HighlightPointsProperty,
         ShowCoordinatesProperty,
         OutcomeProperty,
+        MaterialProperty,
         ShapePointsProperty,
         ShapeIsGoodProperty,
         ShapeBadgesProperty
@@ -159,6 +169,7 @@ public sealed class BoardControl : Control
     private StoneAnimation _animation = StoneAnimation.None;
     private DateTimeOffset _lastFrame;
     private IPointer? _dragPointer;
+    private TopLevel? _themeHost;
 
     /// <summary>Создаёт доску и запускает таймер кадров анимации.</summary>
     public BoardControl()
@@ -324,6 +335,17 @@ public sealed class BoardControl : Control
         set => SetValue(OutcomeProperty, value);
     }
 
+    /// <summary>Материал доски: авто по теме интерфейса, тёплый кедр или обсидиан и нефрит.</summary>
+    /// <remarks>
+    /// <see cref="BoardMaterial.Auto"/> разрешается по фактической теме окна: светлая даёт
+    /// тёплый кедр, тёмная — обсидиан и нефрит. Явный выбор от темы не зависит.
+    /// </remarks>
+    public BoardMaterial Material
+    {
+        get => GetValue(MaterialProperty);
+        set => SetValue(MaterialProperty, value);
+    }
+
     /// <inheritdoc />
     public override void Render(DrawingContext context)
     {
@@ -364,8 +386,61 @@ public sealed class BoardControl : Control
                 Outcome,
                 cursor,
                 PreviewPoint,
-                PreviewColor));
+                PreviewColor,
+                Material,
+                IsDarkTheme));
         }
+    }
+
+    /// <summary>Тёмная ли фактическая тема окна, в котором сейчас находится доска.</summary>
+    /// <returns><c>true</c>, если тема окна тёмная.</returns>
+    private bool IsDarkTheme =>
+        TopLevel.GetTopLevel(this)?.ActualThemeVariant == ThemeVariant.Dark;
+
+    /// <inheritdoc />
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        base.OnAttachedToVisualTree(e);
+
+        // Тема может смениться на лету (настройки, системная тема): при авто материал обязан
+        // последовать за ней сразу, иначе доска осталась бы в прежнем материале до следующего хода.
+        DetachThemeHost();
+        _themeHost = TopLevel.GetTopLevel(this);
+
+        if (_themeHost is not null)
+        {
+            _themeHost.ActualThemeVariantChanged += OnActualThemeVariantChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        base.OnDetachedFromVisualTree(e);
+        DetachThemeHost();
+    }
+
+    /// <summary>Отписывает доску от смены темы верхнего уровня.</summary>
+    private void DetachThemeHost()
+    {
+        if (_themeHost is not null)
+        {
+            _themeHost.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+            _themeHost = null;
+        }
+    }
+
+    /// <summary>Перерисовывает доску при смене фактической темы окна.</summary>
+    /// <param name="sender">Верхний уровень, чья тема изменилась.</param>
+    /// <param name="e">Аргументы события.</param>
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        InvalidateVisual();
+        RenderRequests++;
     }
 
     /// <summary>Продвигает кадр анимации.</summary>
@@ -806,6 +881,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
     private readonly GoPoint? _cursor;
     private readonly GoPoint? _preview;
     private readonly StoneColor? _previewColor;
+    private readonly BoardMaterial _material;
+    private readonly bool _isDarkTheme;
 
     internal BoardDrawOperation(
         Board board,
@@ -824,7 +901,9 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
         BoardOutcome outcome,
         GoPoint? cursor,
         GoPoint? preview,
-        StoneColor? previewColor)
+        StoneColor? previewColor,
+        BoardMaterial material,
+        bool isDarkTheme)
     {
         _board = board;
         _lastMove = lastMove;
@@ -842,6 +921,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
         _cursor = cursor;
         _preview = preview;
         _previewColor = previewColor;
+        _material = material;
+        _isDarkTheme = isDarkTheme;
         Bounds = bounds;
     }
 
@@ -888,6 +969,8 @@ internal sealed class BoardDrawOperation : ICustomDrawOperation
             _outcome,
             _cursor,
             _preview,
-            _previewColor);
+            _previewColor,
+            material: _material,
+            darkTheme: _isDarkTheme);
     }
 }

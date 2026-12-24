@@ -80,6 +80,12 @@
 и координаты. Геометрия — `BoardGeometry` (щелчок ↔ точка), анимация — `StoneAnimation`,
 звук — `StoneSound`, значки форм — `ShapeBadge`.
 
+Оформление доски задаёт материал (`Rendering/BoardMaterial.cs`, `BoardPalette.cs`): «Тёплый кедр»
+(светлый) и «Обсидиан и нефрит» (тёмный). В настройках (`settings.json`, поле `boardMaterial`)
+выбор — «Авто (по теме)» (значение по умолчанию и при неизвестном значении), «Тёплый кедр» или
+«Обсидиан и нефрит»; «Авто» в светлой теме даёт кедр, в тёмной — обсидиан. Материал — только
+палитра и объёмная отрисовка теней: геометрия, хит-тесты и координаты не зависят от него.
+
 Правила:
 
 - Рисование и попадание щелчка обязаны совпадать геометрией из одного источника (`BoardGeometry`).
@@ -156,6 +162,6 @@
 | новый экран | `Views/`, `ViewModels/`, регистрация в оболочке |
 | изменить панель/кнопки | `Views/BoardView.axaml` + `UiStyles*.axaml` |
 | раскладка на телефоне | `Services/BoardLayoutRules.cs`, `Views/BoardPanelLayout.cs` |
-| рендер доски | `Rendering/BoardRenderer.cs`, `BoardGeometry.cs` |
+| рендер доски | `Rendering/BoardRenderer.cs`, `BoardPalette.cs`, `BoardMaterial.cs`, `BoardGeometry.cs` |
 | настройки | `Services/AppSettings.cs`, `Views/SettingsView.axaml` |
 | режим проверки без окна | `App.Desktop/Diagnostics/*`, `check.ps1`, CI |

@@ -117,7 +117,14 @@ public sealed class BoardShapeGlowRenderTests
     private static SKColor[] RenderBadges(Board board, IReadOnlyList<Point> shape, IReadOnlyList<ShapeBadge> badges)
     {
         using var surface = SKSurface.Create(new SKImageInfo(CanvasSize, CanvasSize));
-        BoardRenderer.Draw(surface.Canvas, board, CanvasSize, CanvasSize, shape: shape, badges: badges);
+        BoardRenderer.Draw(
+            surface.Canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            shape: shape,
+            badges: badges,
+            material: BoardMaterial.Cedar);
 
         using var image = surface.Snapshot();
         using var bitmap = SKBitmap.FromImage(image);
@@ -133,7 +140,14 @@ public sealed class BoardShapeGlowRenderTests
     private static SKColor[] RenderWith(Board board, IReadOnlyList<Point>? shape, bool good)
     {
         using var surface = SKSurface.Create(new SKImageInfo(CanvasSize, CanvasSize));
-        BoardRenderer.Draw(surface.Canvas, board, CanvasSize, CanvasSize, shape: shape, shapeIsGood: good);
+        BoardRenderer.Draw(
+            surface.Canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            shape: shape,
+            shapeIsGood: good,
+            material: BoardMaterial.Cedar);
 
         using var image = surface.Snapshot();
         using var bitmap = SKBitmap.FromImage(image);

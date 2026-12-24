@@ -70,6 +70,80 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Settings_Материал_По_Умолчанию_Равен_Авто()
+    {
+        Assert.Equal(BoardMaterial.Auto, AppSettings.Default.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Settings_Старый_Файл_Без_Ключа_Материала_Даёт_Авто()
+    {
+        var restored = AppSettings.Parse("{\"boardSize\":13,\"aiRankKyu\":20}");
+
+        Assert.NotNull(restored);
+        Assert.Equal(BoardMaterial.Auto, restored!.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Settings_Материал_Обсидиан_Читается_Из_Json()
+    {
+        var restored = AppSettings.Parse("{\"boardMaterial\":\"Obsidian\"}");
+
+        Assert.NotNull(restored);
+        Assert.Equal(BoardMaterial.Obsidian, restored!.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Settings_Неизвестный_Материал_Даёт_Авто()
+    {
+        var restored = AppSettings.Parse("{\"boardMaterial\":\"Мрамор\"}");
+
+        Assert.NotNull(restored);
+        Assert.Equal(BoardMaterial.Auto, restored!.ToBoardMaterial());
+    }
+
+    [Theory]
+    [InlineData("Cedar")]
+    [InlineData("Obsidian")]
+    public void Settings_Материал_Переживает_Запись_И_Чтение(string materialName)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"go-engine-settings-{Guid.NewGuid():N}.json");
+        var material = Enumeration.FromName<BoardMaterial>(materialName);
+        var settings = AppSettings.From(
+            BoardSize.Size19,
+            DifficultyLevel.Kyu8,
+            StoneColor.White,
+            Komi.For19x19,
+            material: material);
+
+        try
+        {
+            Assert.True(SettingsStore.Save(settings, path).IsSuccess);
+            Assert.Equal(settings, SettingsStore.Load(path));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void Settings_From_С_Материалом_Сохраняет_Выбор()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            material: BoardMaterial.Obsidian);
+
+        Assert.Equal(BoardMaterial.Obsidian, settings.ToBoardMaterial());
+    }
+
+    [Fact]
     public void Settings_Круговорот_Через_Файл()
     {
         var path = Path.Combine(Path.GetTempPath(), $"go-engine-settings-{Guid.NewGuid():N}.json");

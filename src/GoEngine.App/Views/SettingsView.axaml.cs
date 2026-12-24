@@ -44,6 +44,14 @@ public sealed partial class SettingsView : UserControl
     /// </remarks>
     private static readonly IReadOnlyList<string> ScoringLabels = ["Японская", "Китайская"];
 
+    /// <summary>Материалы доски в порядке показа: авто по теме, тёплый кедр, обсидиан и нефрит.</summary>
+    private static readonly BoardMaterial[] BoardMaterials = [.. BoardMaterial.All];
+
+    /// <summary>Подписи материалов доски для списка выбора.</summary>
+    /// <remarks>Порядок совпадает с <see cref="BoardMaterials"/>: «Авто» первым, как в настройках по умолчанию.</remarks>
+    private static readonly IReadOnlyList<string> BoardMaterialLabels =
+        ["Авто (по теме)", "Тёплый кедр", "Обсидиан и нефрит"];
+
     /// <summary>Уровни, показанные сейчас: зависят от доски и наличия модели (D-038).</summary>
     private LevelListView _levels = LevelListView.ForSettings(BoardSize.Size9, false);
 
@@ -76,6 +84,11 @@ public sealed partial class SettingsView : UserControl
         if (this.FindControl<ComboBox>("ScoringBox") is { } scoringBox)
         {
             scoringBox.SelectionChanged += OnScoringChanged;
+        }
+
+        if (this.FindControl<ComboBox>("BoardMaterialBox") is { } boardMaterialBox)
+        {
+            boardMaterialBox.SelectionChanged += OnBoardMaterialChanged;
         }
 
         // Переключение подразделов — явное: отпускание пальца на заголовке вкладки выбирает её.
@@ -211,6 +224,12 @@ public sealed partial class SettingsView : UserControl
             scoringBox.SelectedIndex = Math.Max(0, Array.IndexOf(ScoringRules, current.ToScoringRule()));
         }
 
+        if (this.FindControl<ComboBox>("BoardMaterialBox") is { } boardMaterialBox)
+        {
+            boardMaterialBox.ItemsSource = BoardMaterialLabels;
+            boardMaterialBox.SelectedIndex = Math.Max(0, Array.IndexOf(BoardMaterials, current.ToBoardMaterial()));
+        }
+
         if (this.FindControl<CheckBox>("SoundBox") is { } soundBox)
         {
             soundBox.IsChecked = current.SoundEnabled;
@@ -298,6 +317,25 @@ public sealed partial class SettingsView : UserControl
         // В файл выбор попадёт при закрытии экрана: там его сохраняют и остальные настройки,
         // а тест не должен переписывать настройки игрока на каждой смене списка.
         ScoringRuleChanged?.Invoke(this, rule);
+    }
+
+    /// <summary>Запоминает выбранный материал доски в собранных настройках.</summary>
+    /// <param name="sender">Список материалов.</param>
+    /// <param name="e">Событие смены выбора.</param>
+    /// <remarks>
+    /// Материал — оформление доски: он не действует, пока игрок не нажал «Сохранить», в отличие
+    /// от правила подсчёта и звука. Поэтому вид лишь запоминает выбор, а партия и доска не меняются.
+    /// </remarks>
+    private void OnBoardMaterialChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        var material = BoardMaterials[SelectedIndex("BoardMaterialBox")];
+
+        if (material == Selected.ToBoardMaterial())
+        {
+            return;
+        }
+
+        Selected = Selected with { BoardMaterial = material.Name };
     }
 
     /// <summary>Нажимает «Сохранить»: значения собраны, о согласии сообщено.</summary>
@@ -389,6 +427,7 @@ public sealed partial class SettingsView : UserControl
         var color = StoneColorLabels.At(SelectedIndex("ColorBox"));
         var komi = this.FindControl<NumericUpDown>("KomiBox")?.Value ?? (decimal)Selected.Komi;
         var sound = this.FindControl<CheckBox>("SoundBox")?.IsChecked != false;
+        var material = BoardMaterials[SelectedIndex("BoardMaterialBox")];
 
         Selected = AppSettings.From(
             size,
@@ -396,7 +435,8 @@ public sealed partial class SettingsView : UserControl
             color,
             new Komi((double)komi),
             ScoringRules[SelectedIndex("ScoringBox")],
-            sound);
+            sound,
+            material);
 
         return Selected;
     }

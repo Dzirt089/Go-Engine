@@ -47,6 +47,7 @@
              (CursorPoint в списке отрисовки, BoardControlRenderRegistrationTests). -->
         <controls:BoardControl x:Name="Board"
                                AutomationProperties.Name="Доска для игры в го"
+                               Material="{Binding BoardMaterial}"
                                Board="{Binding Board}"
                                LastMove="{Binding LastMove}"
                                PreviewColor="{Binding ToMoveColor}"

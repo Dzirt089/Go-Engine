@@ -15,7 +15,7 @@ public sealed class BoardCoordinateRenderTests
     /// <summary>Сторона холста проверок в пикселях.</summary>
     private const int CanvasSize = 300;
 
-    /// <summary>Порог «камня» по каналам: чёрный камень доски (<c>0x1A1A1A</c>) темнее этого.</summary>
+    /// <summary>Порог «камня» по каналам: тело чёрного камня кедра (<c>BlackCore</c>) темнее этого.</summary>
     private const int StoneChannel = 40;
 
     /// <summary>Доля камня под подписью, которую обязана закрыть подложка.</summary>
@@ -71,7 +71,13 @@ public sealed class BoardCoordinateRenderTests
 
         using var canvas = new SKCanvas(bitmap);
 
-        BoardRenderer.Draw(canvas, board, CanvasSize, CanvasSize, showCoordinates: showCoordinates);
+        BoardRenderer.Draw(
+            canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            showCoordinates: showCoordinates,
+            material: BoardMaterial.Cedar);
 
         return bitmap;
     }

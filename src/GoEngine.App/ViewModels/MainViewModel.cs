@@ -273,6 +273,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public AppSettings Settings => _settings;
 
+    /// <summary>Материал доски: авто по теме, тёплый кедр или обсидиан и нефрит.</summary>
+    /// <remarks>
+    /// Оформление доски, а не свойство позиции: смена материала не пересоздаёт партию,
+    /// а только перерисовывает доску. Хранится в настройках и переживает смену доски и загрузку SGF.
+    /// </remarks>
+    public GoEngine.App.Rendering.BoardMaterial BoardMaterial => _settings.ToBoardMaterial();
+
     /// <summary>Система подсчёта партии: японская (основная) или китайская.</summary>
     /// <remarks>
     /// Смена системы партию не пересоздаёт: она выбирает, по какой из двух посчитанных величин
@@ -913,7 +920,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _settings.ToPlayerColor(),
             Core.Komi.For(size),
             _settings.ToScoringRule(),
-            _settings.SoundEnabled));
+            _settings.SoundEnabled,
+            _settings.ToBoardMaterial()));
 
     /// <summary>Играет ход игрока, затем ход AI, если очередь за ним.</summary>
     /// <param name="point">Точка хода.</param>
@@ -1742,7 +1750,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _settings.ToPlayerColor(),
             state.Komi,
             _settings.ToScoringRule(),
-            _settings.SoundEnabled);
+            _settings.SoundEnabled,
+            _settings.ToBoardMaterial());
 
         _scoring.Sync(_game.Board, _game.Status);
 
@@ -1872,11 +1881,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// уровнем, цветом и коми, и следующая «Новая партия» началась бы по ним, а не по выбранным.
     /// </para>
     /// <para>
-    /// Ничего не пересоздаётся и не уведомляется: панель продолжает описывать ТЕКУЩУЮ партию
-    /// (её коми, уровень и доска не меняются), а новая начнётся с этих значений, потому что
-    /// <see cref="BeginGame"/> читает <c>_settings</c>. Правило подсчёта и звук в переданных
-    /// настройках те же, что уже применены: в виде настроек они меняются на месте, поэтому
-    /// откатить их этим вызовом нельзя.
+    /// Ничего не пересоздаётся: панель продолжает описывать ТЕКУЩУЮ партию (её коми, уровень
+    /// и доска не меняются), а новая начнётся с этих значений, потому что <see cref="BeginGame"/>
+    /// читает <c>_settings</c>. Материал доски — оформление, а не позиция, поэтому о его смене
+    /// вид уведомляется сразу: привязка доски показывает новый выбор без новой партии. Правило
+    /// подсчёта и звук в переданных настройках те же, что уже применены: в виде настроек они
+    /// меняются на месте, поэтому откатить их этим вызовом нельзя.
     /// </para>
     /// </remarks>
     public void RememberSettings(AppSettings settings)
@@ -1884,6 +1894,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(settings);
 
         _settings = settings;
+        OnPropertyChanged(nameof(BoardMaterial));
     }
 
     /// <summary>Начинает партию по настройкам — общая часть синхронного и фонового путей.</summary>
@@ -2604,6 +2615,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(ToMoveColor),
             nameof(MoveNumber),
             nameof(Komi),
+            nameof(BoardMaterial),
             nameof(ScoringRule),
             nameof(Score),
             nameof(ScoreDetail),

@@ -36,10 +36,11 @@ public sealed class BoardPreviewRenderTests
         var black = Pixel(board, point, StoneColor.Black);
 
         // В центре пересечения фон — тёмная линия сетки. Полупрозрачный чёрный камень
-        // темнее неё, но светлее непрозрачного камня (0x1A): иначе предпросмотр не отличить
-        // от уже поставленного камня.
+        // темнее неё, но светлее непрозрачного тела камня (BlackCore): иначе предпросмотр
+        // не отличить от уже поставленного камня.
+        var stoneCore = BoardPalettes.Cedar.BlackCore.Red;
         Assert.True(
-            black.Red > 0x1A && black.Red < background.Red,
+            black.Red > stoneCore && black.Red < background.Red,
             $"чёрный камень в руке должен быть полупрозрачным и темнее фона: {black} против {background}");
     }
 
@@ -66,6 +67,46 @@ public sealed class BoardPreviewRenderTests
     }
 
     [Fact]
+    public void На_Обсидиане_Чёрный_Камень_В_Руке_Отличим_От_Поля()
+    {
+        // Important финального ревью: на тёмном поле одна полупрозрачная заливка BlackCore
+        // сливается с полем (≈ #141C23 против #182026). Светлая обводка предпросмотра
+        // обязана добавлять заметно более светлые пиксели, чем то же место без камня.
+        var board = new Board(BoardSize.Size9);
+        var point = new Point(3, 3);
+        var geometry = BoardGeometry.Fit(board.Size, CanvasSize, CanvasSize);
+        var center = geometry.Pixel(point);
+        var radius = geometry.StoneRadius;
+
+        using var empty = Render(board, null, null, BoardMaterial.Obsidian);
+        using var preview = Render(board, point, StoneColor.Black, BoardMaterial.Obsidian);
+
+        var brighter = 0;
+        var left = Math.Max(0, (int)MathF.Floor(center.X - radius));
+        var right = Math.Min(CanvasSize - 1, (int)MathF.Ceiling(center.X + radius));
+        var top = Math.Max(0, (int)MathF.Floor(center.Y - radius));
+        var bottom = Math.Min(CanvasSize - 1, (int)MathF.Ceiling(center.Y + radius));
+
+        for (var y = top; y <= bottom; y++)
+        {
+            for (var x = left; x <= right; x++)
+            {
+                var before = empty.GetPixel(x, y);
+                var after = preview.GetPixel(x, y);
+
+                if ((after.Red + after.Green + after.Blue) > (before.Red + before.Green + before.Blue) + 30)
+                {
+                    brighter++;
+                }
+            }
+        }
+
+        Assert.True(
+            brighter >= 20,
+            $"на обсидиане контур камня в руке должен быть светлее фона: светлых пикселей {brighter}");
+    }
+
+    [Fact]
     public void Пустой_Цвет_Не_Рисует_Камень_В_Руке()
     {
         // StoneColor.Empty — цвет пустой точки доски, а не признак отсутствия камня:
@@ -83,13 +124,32 @@ public sealed class BoardPreviewRenderTests
     /// <returns>Цвет пикселя в центре точки (4,4).</returns>
     private static SKColor Pixel(Board board, Point? preview, StoneColor? color)
     {
-        using var bitmap = new SKBitmap(new SKImageInfo(CanvasSize, CanvasSize));
-        using var canvas = new SKCanvas(bitmap);
-
-        BoardRenderer.Draw(canvas, board, CanvasSize, CanvasSize, preview: preview, previewColor: color);
-
+        using var bitmap = Render(board, preview, color, BoardMaterial.Cedar);
         var center = BoardGeometry.Fit(board.Size, CanvasSize, CanvasSize).Pixel(new Point(4, 4));
 
         return bitmap.GetPixel((int)center.X, (int)center.Y);
+    }
+
+    /// <summary>Рисует доску на холсте Skia.</summary>
+    /// <param name="board">Позиция.</param>
+    /// <param name="preview">Точка камня в руке или <c>null</c>.</param>
+    /// <param name="color">Цвет камня в руке или <c>null</c>.</param>
+    /// <param name="material">Материал доски.</param>
+    /// <returns>Снимок холста; владелец обязан освободить его.</returns>
+    private static SKBitmap Render(Board board, Point? preview, StoneColor? color, BoardMaterial material)
+    {
+        var bitmap = new SKBitmap(new SKImageInfo(CanvasSize, CanvasSize));
+        using var canvas = new SKCanvas(bitmap);
+
+        BoardRenderer.Draw(
+            canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            preview: preview,
+            previewColor: color,
+            material: material);
+
+        return bitmap;
     }
 }

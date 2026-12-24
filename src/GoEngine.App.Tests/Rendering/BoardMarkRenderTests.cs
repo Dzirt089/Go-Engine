@@ -58,7 +58,14 @@ public sealed class BoardMarkRenderTests
         using var bitmap = new SKBitmap(new SKImageInfo(CanvasSize, CanvasSize));
         using var canvas = new SKCanvas(bitmap);
 
-        BoardRenderer.Draw(canvas, board, CanvasSize, CanvasSize, deadPoints: deadPoints, hint: hint);
+        BoardRenderer.Draw(
+            canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            deadPoints: deadPoints,
+            hint: hint,
+            material: BoardMaterial.Cedar);
 
         var center = BoardGeometry.Fit(board.Size, CanvasSize, CanvasSize).Pixel(point);
 
@@ -73,7 +80,13 @@ public sealed class BoardMarkRenderTests
     {
         using var surface = SKSurface.Create(new SKImageInfo(CanvasSize, CanvasSize));
 
-        BoardRenderer.Draw(surface.Canvas, board, CanvasSize, CanvasSize, deadPoints: deadPoints);
+        BoardRenderer.Draw(
+            surface.Canvas,
+            board,
+            CanvasSize,
+            CanvasSize,
+            deadPoints: deadPoints,
+            material: BoardMaterial.Cedar);
 
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
