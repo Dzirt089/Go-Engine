@@ -14,10 +14,12 @@ public sealed class LanGameHostSideConnectionTests
         // Регрессия W2: таймаут рукопожатия постороннего TCP-клиента поднимал Failed
         // и модель представления показывала терминальный обрыв посреди партии.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        // Двух секунд хватает и медленному Windows-CI: 200 мс обрывали рукопожатие
+        // штатного гостя раньше, чем хозяин успевал ответить.
         var options = new MultiplayerOptions
         {
             PreferredTcpPort = 0,
-            HandshakeTimeout = TimeSpan.FromMilliseconds(200)
+            HandshakeTimeout = TimeSpan.FromSeconds(2)
         };
         await using var host = new LanGameHost(options);
         var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 70, boardSize: 9, timeout.Token);
@@ -39,7 +41,7 @@ public sealed class LanGameHostSideConnectionTests
         await stray.ConnectAsync(room.HostAddress, room.TcpPort, timeout.Token);
 
         // Ждём заведомо дольше HandshakeTimeout постороннего соединения.
-        await Task.Delay(TimeSpan.FromMilliseconds(700), timeout.Token);
+        await Task.Delay(options.HandshakeTimeout + TimeSpan.FromMilliseconds(500), timeout.Token);
 
         LanErrorEventArgs? failure = null;
 
