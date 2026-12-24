@@ -1,3 +1,4 @@
+using System.Text;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services.Updates;
@@ -65,15 +66,36 @@ public sealed class UpdateChecker
 
         try
         {
-            using var response = await _http.GetAsync(ManifestUrl, cancellationToken).ConfigureAwait(false);
+            // Тело читается только после проверок статуса, конечного адреса и Content-Length:
+            // иначе HttpClient буферизует ответ целиком ещё до возврата из GetAsync (регрессия F6).
+            using var response = await _http
+                .GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
                 return Result<UpdateCheck>.Fail($"Сервер обновлений ответил кодом {(int)response.StatusCode}.");
             }
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var manifest = UpdateManifest.Parse(json);
+            if (response.RequestMessage?.RequestUri is { } finalUri
+                && !UpdateAssetValidation.TryCreateDownloadUri(finalUri.AbsoluteUri, out _))
+            {
+                return Result<UpdateCheck>.Fail("Сервер перенаправил проверку обновления на недопустимый адрес.");
+            }
+
+            if (response.Content.Headers.ContentLength is { } length && length > UpdateAssetValidation.MaxManifestBytes)
+            {
+                return Result<UpdateCheck>.Fail("Манифест обновления слишком большой.");
+            }
+
+            var body = await ReadBodyLimitedAsync(response.Content, cancellationToken).ConfigureAwait(false);
+
+            if (!body.IsSuccess)
+            {
+                return Result<UpdateCheck>.Fail(body.Error!);
+            }
+
+            var manifest = UpdateManifest.Parse(body.Value);
 
             if (!manifest.IsSuccess)
             {
@@ -89,9 +111,46 @@ public sealed class UpdateChecker
         {
             return Result<UpdateCheck>.Fail($"Нет связи с сервером обновлений: {exception.Message}");
         }
+        catch (IOException exception)
+        {
+            return Result<UpdateCheck>.Fail($"Нет связи с сервером обновлений: {exception.Message}");
+        }
         catch (TaskCanceledException)
         {
             return Result<UpdateCheck>.Fail("Сервер обновлений не ответил вовремя.");
         }
+    }
+
+    /// <summary>Читает тело ответа с манифестом, не превышая предел размера.</summary>
+    /// <param name="content">Тело ответа.</param>
+    /// <param name="cancellationToken">Признак отмены.</param>
+    /// <returns>Текст манифеста или причина отказа.</returns>
+    private static async Task<Result<string>> ReadBodyLimitedAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var memory = new MemoryStream();
+        var buffer = new byte[8192];
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (memory.Length + read > UpdateAssetValidation.MaxManifestBytes)
+            {
+                return Result<string>.Fail("Манифест обновления слишком большой.");
+            }
+
+            memory.Write(buffer, 0, read);
+        }
+
+        memory.Position = 0;
+        using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: false);
+
+        return Result<string>.Ok(reader.ReadToEnd());
     }
 }

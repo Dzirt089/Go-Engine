@@ -1,3 +1,4 @@
+using System.Collections;
 using GoEngine.AI;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
@@ -38,16 +39,17 @@ public static class AppComposition
 
     /// <summary>Регистрации композиционного корня: сюда голова добавляет платформенные зависимости.</summary>
     /// <remarks>
-    /// Свойство живёт только здесь: модели представления и виды не должны получать доступ
-    /// к коллекции сервисов и тем более к провайдеру.
+    /// Свойство внутреннее и после <see cref="Build"/> отдаёт только чтение: менять состав
+    /// контейнера в обход <see cref="Configure"/> нельзя (G3#11).
     /// </remarks>
-    public static IServiceCollection Services
+    internal static IServiceCollection Services
     {
         get
         {
             lock (Gate)
             {
-                return ServicesCore();
+                var services = ServicesCore();
+                return _provider is null ? services : new ReadOnlyServiceCollection(services);
             }
         }
     }
@@ -102,17 +104,16 @@ public static class AppComposition
     public static T Resolve<T>()
         where T : notnull
     {
-        ServiceProvider provider;
-
         lock (Gate)
         {
             BuildCore();
-            provider = _provider!;
-        }
 
-        // Разрешение идёт вне замка: конструктор синглтона может собрать другие зависимости
-        // и не должен ждать сборку провайдера в другом потоке.
-        return provider.GetRequiredService<T>();
+            // Разрешение под тем же замком, что и Dispose: иначе выход из приложения
+            // успевал освободить провайдер между выборкой и GetRequiredService (G3#11).
+            // Монитор реентрантен: фабрике, снова зовущей Resolve на этом же потоке,
+            // повторный вход разрешён.
+            return _provider!.GetRequiredService<T>();
+        }
     }
 
     /// <summary>Освобождает провайдер при выходе из приложения.</summary>
@@ -160,9 +161,22 @@ public static class AppComposition
     {
         var services = new ServiceCollection();
 
-        services.AddSingleton(_ => SettingsStore.Load());
-        services.AddSingleton(_ => ThemeStore.Load());
-        services.AddSingleton(_ => ProgressStore.Load());
+        services.AddSingleton<DataRecoveryNotice>();
+        services.AddSingleton(sp =>
+        {
+            var recovery = sp.GetRequiredService<DataRecoveryNotice>();
+            return SettingsStore.Load(recovery: recovery);
+        });
+        services.AddSingleton(sp =>
+        {
+            var recovery = sp.GetRequiredService<DataRecoveryNotice>();
+            return ThemeStore.Load(recovery: recovery);
+        });
+        services.AddSingleton(sp =>
+        {
+            var recovery = sp.GetRequiredService<DataRecoveryNotice>();
+            return ProgressStore.Load(recovery: recovery);
+        });
 
         services.AddSingleton<ILoggerFactory, AppLogLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(AppLogLogger<>));
@@ -199,7 +213,7 @@ public static class AppComposition
         services.AddTransient(_ => new GlossaryViewModel());
         services.AddTransient(sp => new ShellView(sp.GetRequiredService<ShellViewModel>()));
         services.AddTransient(sp => new MainWindow(sp.GetRequiredService<ShellViewModel>()));
-        services.AddTransient(_ => new AboutWindow());
+        services.AddTransient(sp => new AboutWindow(sp.GetRequiredService<UpdateViewModel>()));
         services.AddTransient(sp => new SettingsWindow(sp.GetRequiredService<AppSettings>()));
         services.AddTransient(sp => new BoardView(
             sp.GetRequiredService<AppSettings>(),
@@ -210,6 +224,51 @@ public static class AppComposition
         services.AddTransient(sp => new NetworkLobbyView(sp.GetRequiredService<NetworkLobbyViewModel>()));
 
         return services;
+    }
+
+    /// <summary>Представление коллекции регистраций только для чтения после сборки.</summary>
+    private sealed class ReadOnlyServiceCollection : IServiceCollection
+    {
+        private readonly IServiceCollection _inner;
+
+        internal ReadOnlyServiceCollection(IServiceCollection inner) => _inner = inner;
+
+        int ICollection<ServiceDescriptor>.Count => _inner.Count;
+
+        bool ICollection<ServiceDescriptor>.IsReadOnly => true;
+
+        ServiceDescriptor IList<ServiceDescriptor>.this[int index]
+        {
+            get => _inner[index];
+            set => throw new NotSupportedException("Регистрации после Build() не изменяются.");
+        }
+
+        void ICollection<ServiceDescriptor>.Add(ServiceDescriptor item) =>
+            throw new NotSupportedException("Регистрации после Build() не изменяются.");
+
+        void ICollection<ServiceDescriptor>.Clear() =>
+            throw new NotSupportedException("Регистрации после Build() не изменяются.");
+
+        bool ICollection<ServiceDescriptor>.Contains(ServiceDescriptor item) => _inner.Contains(item);
+
+        void ICollection<ServiceDescriptor>.CopyTo(ServiceDescriptor[] array, int arrayIndex) =>
+            _inner.CopyTo(array, arrayIndex);
+
+        bool ICollection<ServiceDescriptor>.Remove(ServiceDescriptor item) =>
+            throw new NotSupportedException("Регистрации после Build() не изменяются.");
+
+        int IList<ServiceDescriptor>.IndexOf(ServiceDescriptor item) =>
+            ((IList<ServiceDescriptor>)_inner).IndexOf(item);
+
+        void IList<ServiceDescriptor>.Insert(int index, ServiceDescriptor item) =>
+            throw new NotSupportedException("Регистрации после Build() не изменяются.");
+
+        void IList<ServiceDescriptor>.RemoveAt(int index) =>
+            throw new NotSupportedException("Регистрации после Build() не изменяются.");
+
+        IEnumerator<ServiceDescriptor> IEnumerable<ServiceDescriptor>.GetEnumerator() => _inner.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => _inner.GetEnumerator();
     }
 
     /// <summary>Фабрика логгеров поверх существующего <see cref="AppLog"/>.</summary>

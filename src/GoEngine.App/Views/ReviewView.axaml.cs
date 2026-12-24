@@ -38,6 +38,7 @@ public sealed partial class ReviewView : UserControl
     private readonly TextBlock? _players;
     private readonly TextBlock? _result;
     private readonly TextBlock? _message;
+    private readonly TextBlock? _exportMessage;
 
     /// <summary>Логгер разбора: по нему видно, что случилось с экспортом SGF.</summary>
     private readonly ILogger _log = AppLog.For<ReviewView>();
@@ -77,10 +78,13 @@ public sealed partial class ReviewView : UserControl
         _players = this.FindControl<TextBlock>("PlayersText");
         _result = this.FindControl<TextBlock>("ResultText");
         _message = this.FindControl<TextBlock>("MessageText");
+        _exportMessage = this.FindControl<TextBlock>("ExportMessageText");
 
         if (_boardControl is not null)
         {
             _boardControl.MoveRequested += OnMoveRequested;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+            StudyBoardAutomation.Initialize(_boardControl, "Доска разбора партии");
         }
 
         if (_gameBox is not null)
@@ -113,6 +117,7 @@ public sealed partial class ReviewView : UserControl
         ApplyLayout(Bounds.Width, Bounds.Height);
         SyncGameBox();
         RefreshMessage();
+        RefreshBoardAutomation();
     }
 
     /// <summary>Запрошен словарь терминов: экран показывает оболочка.</summary>
@@ -134,6 +139,11 @@ public sealed partial class ReviewView : UserControl
         if (e.PropertyName is nameof(ReviewViewModel.MoveNumber) or nameof(ReviewViewModel.SelectedIndex))
         {
             PanelScroll.Home(_noteScroll);
+        }
+
+        if (e.PropertyName is nameof(ReviewViewModel.Board))
+        {
+            RefreshBoardAutomation();
         }
 
         if (e.PropertyName is nameof(ReviewViewModel.LastMove))
@@ -184,12 +194,14 @@ public sealed partial class ReviewView : UserControl
     /// Задача не ожидается видом: модель сама ловит отказы и кладёт их в ответ, а цена
     /// приходит в модель через <c>PropertyChanged</c> — без <c>async void</c> (<c>backend.md</c> §4).
     /// </remarks>
-    private void OnRetryClick(object? sender, RoutedEventArgs e) => _ = ViewModel.RetryAsync();
+    private void OnRetryClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(() => ViewModel.RetryAsync(), _log, "Пересчёт цены хода");
 
     /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
     /// <param name="sender">Кнопка.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnExportSgfClick(object? sender, RoutedEventArgs e) => _ = ExportSgfAsync();
+    private void OnExportSgfClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ExportSgfAsync, _log, "Экспорт разбора");
 
     /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
     /// <returns>Задача сохранения.</returns>
@@ -209,23 +221,58 @@ public sealed partial class ReviewView : UserControl
             }
 
             await using var stream = await file.OpenWriteAsync();
-            var saved = SgfStore.SaveText(ViewModel.ExportSgf(), stream);
-
-            if (saved.IsSuccess)
-            {
-                AppLogMessages.SgfSaved(_log, file.Name, ViewModel.MoveCount);
-            }
-            else
-            {
-                AppLogMessages.SgfFailed(_log, "Экспорт разбора", saved.Error ?? "причина неизвестна");
-            }
+            ExportToStream(stream, file.Name);
         }
-        catch (Exception exception) when (exception is OperationCanceledException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (OperationCanceledException)
         {
-            // Выбор файла тоже внутри try: отмена диалога и отказ хранилища не должны
-            // теряться в необработанной задаче, которую вид не ожидает.
-            AppLogMessages.SgfFailed(_log, "Экспорт разбора", exception.Message);
+            // Отмена диалога выбора файла — ожидаемый исход, игрок ничего не ждёт.
         }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Отказ хранилища не должен теряться в необработанной задаче, которую вид не ожидает:
+            // игрок видит причину в панели разбора, а техническая строка остаётся в логе (G1#7).
+            AppLogMessages.SgfFailed(_log, "Экспорт разбора", exception.Message);
+            ShowExportError($"Не удалось сохранить разбор: {exception.Message}");
+        }
+    }
+
+    /// <summary>Записывает разбор в поток и показывает игроку отказ записи.</summary>
+    /// <param name="stream">Поток выбранного файла.</param>
+    /// <param name="fileName">Имя файла для сообщения и лога.</param>
+    /// <remarks>
+    /// Открыто проверкам: отказ записи (занятый файл, только чтение) воспроизводится подставным
+    /// потоком без хранилища и окна.
+    /// </remarks>
+    internal void ExportToStream(Stream stream, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        var saved = SgfStore.SaveText(ViewModel.ExportSgf(), stream);
+
+        if (saved.IsSuccess)
+        {
+            AppLogMessages.SgfSaved(_log, fileName, ViewModel.MoveCount);
+            ShowExportError(null);
+            return;
+        }
+
+        var reason = saved.Error ?? "причина неизвестна";
+        AppLogMessages.SgfFailed(_log, "Экспорт разбора", reason);
+        ShowExportError(saved.Error ?? "Не удалось сохранить разбор.");
+    }
+
+    /// <summary>Показывает причину отказа экспорта в панели разбора или прячет сообщение.</summary>
+    /// <param name="message">Текст сообщения; <c>null</c> — ошибки нет.</param>
+    internal void ShowExportError(string? message)
+    {
+        if (_exportMessage is null)
+        {
+            return;
+        }
+
+        _exportMessage.Text = message ?? string.Empty;
+        _exportMessage.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
     /// <summary>Выбирает файл для сохранения разбора.</summary>
@@ -234,7 +281,9 @@ public sealed partial class ReviewView : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider)
         {
+            const string reason = "Система не даёт сохранить файл: нет доступа к выбору файлов.";
             AppLogMessages.SgfFailed(_log, "Экспорт разбора", "нет доступа к выбору файлов");
+            ShowExportError(reason);
             return null;
         }
 
@@ -324,6 +373,26 @@ public sealed partial class ReviewView : UserControl
         // ни одной буквы, хотя место под сообщение было занято (находка ревизии 2026-10-15).
         _message.Classes.Set("message-good", ViewModel.IsMessageGood);
         _message.Classes.Set("message-bad", !ViewModel.IsMessageGood);
+    }
+
+    /// <summary>Обновляет состояние доски для диктора при смене позиции курсора.</summary>
+    /// <param name="sender">Элемент доски.</param>
+    /// <param name="e">Изменившееся свойство.</param>
+    private void OnBoardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoardControl.CursorPointProperty)
+        {
+            RefreshBoardAutomation();
+        }
+    }
+
+    /// <summary>Обновляет состояние курсора доски для экранного диктора.</summary>
+    private void RefreshBoardAutomation()
+    {
+        if (_boardControl is not null)
+        {
+            StudyBoardAutomation.RefreshCursor(_boardControl, ViewModel.Board);
+        }
     }
 
     /// <summary>Перестраивает раскладку при изменении размера вида.</summary>

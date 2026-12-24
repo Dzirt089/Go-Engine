@@ -13,8 +13,9 @@ namespace GoEngine.Multiplayer;
 /// проверяется хешем). Победитель — угадавший; он и выбирает свой цвет.
 /// </para>
 /// <para>
-/// Класс чистый и без сети: детерминируется переданным @@Random@@, поэтому проверяется
-/// без TLS и без таймеров.
+/// Класс чистый и без сети: в сети соль и число берутся из CSPRNG
+/// (<see cref="RandomNumberGenerator"/>), а тестовые перегрузки с <see cref="Random"/>
+/// детерминируются переданным генератором, поэтому проверяются без TLS и без таймеров.
 /// </para>
 /// </remarks>
 public static class ColorDraw
@@ -35,8 +36,13 @@ public static class ColorDraw
     private const int NonceBytes = 16;
 
     /// <summary>Сколько камней хозяин прячет в горсти.</summary>
+    /// <returns>Число камней от 1 до 9 из криптографического генератора.</returns>
+    public static int CreateCount() => RandomNumberGenerator.GetInt32(MinCount, MaxCount + 1);
+
+    /// <summary>Сколько камней хозяин прячет в горсти.</summary>
     /// <param name="random">Источник случайности; в тестах — с фиксированным зерном.</param>
     /// <returns>Число камней от 1 до 9.</returns>
+    /// <remarks>Перегрузка с <see cref="Random"/> оставлена для детерминированных проверок; сеть использует CSPRNG.</remarks>
     public static int CreateCount(Random random)
     {
         ArgumentNullException.ThrowIfNull(random);
@@ -44,9 +50,14 @@ public static class ColorDraw
         return random.Next(MinCount, MaxCount + 1);
     }
 
+    /// <summary>Случайная соль раскрытия из криптографического генератора.</summary>
+    /// <returns>32 шестнадцатеричных символа.</returns>
+    public static string CreateNonce() => Convert.ToHexString(RandomNumberGenerator.GetBytes(NonceBytes)).ToLowerInvariant();
+
     /// <summary>Случайная соль раскрытия.</summary>
     /// <param name="random">Источник случайности.</param>
     /// <returns>32 шестнадцатеричных символа.</returns>
+    /// <remarks>Перегрузка с <see cref="Random"/> оставлена для детерминированных проверок; сеть использует CSPRNG.</remarks>
     public static string CreateNonce(Random random)
     {
         ArgumentNullException.ThrowIfNull(random);
@@ -95,7 +106,7 @@ public static class ColorDraw
 
         var actual = Commitment(count, nonce);
 
-        return string.Equals(actual, commitment, StringComparison.OrdinalIgnoreCase);
+        return SecretCompare.FixedTimeEqualsHex(actual, commitment);
     }
 
     /// <summary>Ответ гостя по числу камней: чёт или нечет.</summary>

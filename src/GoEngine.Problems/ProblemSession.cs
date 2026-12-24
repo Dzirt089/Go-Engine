@@ -68,7 +68,7 @@ public sealed class ProblemSession
     public IReadOnlyList<Move> Replies => _replies.AsReadOnly();
 
     /// <summary>Можно ли отменить ход.</summary>
-    public bool CanBack => _solverMoves.Count > 0;
+    public bool CanBack => _outsideMove is not null || _solverMoves.Count > 0;
 
     /// <summary>Подсказка: первый принимаемый ход игрока в текущей позиции.</summary>
     public Move? Hint
@@ -249,7 +249,13 @@ public sealed class ProblemSession
     /// <summary>Восстанавливает позицию и возвращает узел дерева для текущего хода игрока.</summary>
     private ProblemNode Replay()
     {
-        _outsideMove = null;
+        if (_outsideMove is not null)
+        {
+            // Ход вне дерева не входит в _solverMoves: пересборка сбросила бы доску к позиции
+            // дерева и потеряла бы accept по цели (регрессия A2). Доска и очередь уже верны.
+            return ProblemNode.Leaf;
+        }
+
         var board = _initial;
         var node = _problem.Solution;
 

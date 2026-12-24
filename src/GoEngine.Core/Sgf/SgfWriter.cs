@@ -5,10 +5,11 @@ using System.Text;
 
 /// <summary>Запись партии в SGF (FF[4]).</summary>
 /// <remarks>
-/// Поддерживаются свойства <c>GM</c>, <c>FF</c>, <c>CA</c>, <c>SZ</c>, <c>KM</c>, <c>C</c>
+/// Поддерживаются свойства <c>GM</c>, <c>FF</c>, <c>CA</c>, <c>SZ</c>, <c>KM</c>, <c>C</c>, <c>RE</c>
 /// и ходы <c>B</c>/<c>W</c> — минимальный набор из <c>AGENTS.md</c>, п. 10.
 /// Координаты — буквы <c>a</c>…<c>s</c> от левого верхнего угла; пас записывается пустым
-/// значением <c>B[]</c>.
+/// значением <c>B[]</c>. Сдача и пустой ход не пишутся: <c>B[]</c>/<c>W[]</c> означали бы пас,
+/// а сдаче место в свойстве результата <c>RE</c>.
 /// </remarks>
 public static class SgfWriter
 {
@@ -30,6 +31,11 @@ public static class SgfWriter
         builder.Append(SgfPropertyNames.Size).Append(CultureInfo.InvariantCulture, $"[{game.Size.Value}]");
         builder.Append(SgfPropertyNames.Komi).Append(CultureInfo.InvariantCulture, $"[{game.Komi.Value}]");
 
+        if (ResolveResult(game) is { } result)
+        {
+            builder.Append(SgfPropertyNames.Result.AsSpan()).Append(CultureInfo.InvariantCulture, $"[{Escape(result)}]");
+        }
+
         if (!string.IsNullOrEmpty(game.Comment))
         {
             builder.Append(SgfPropertyNames.Comment.AsSpan()).Append(CultureInfo.InvariantCulture, $"[{Escape(game.Comment)}]");
@@ -38,6 +44,13 @@ public static class SgfWriter
         for (var index = 0; index < game.Moves.Count; index++)
         {
             var move = game.Moves[index];
+
+            // Сдача и пустой ход не пишутся ходом SGF: B[]/W[] означали бы пас.
+            // Сдаче место в RE, которое пишется выше из Result или последнего Resign.
+            if (move.Type != MoveType.Play && move.Type != MoveType.Pass)
+            {
+                continue;
+            }
 
             builder.Append(CultureInfo.InvariantCulture, $";{Property(move)}[{Value(move)}]");
 
@@ -120,6 +133,35 @@ public static class SgfWriter
                 builder.Append(']');
             }
         }
+    }
+
+    /// <summary>Возвращает результат для свойства <c>RE</c>.</summary>
+    /// <param name="game">Партия с явным результатом или завершённая сдачей ходом.</param>
+    /// <returns>Значение <c>RE</c> или <c>null</c>, если результата нет.</returns>
+    /// <remarks>
+    /// Явный результат сохраняется без потерь. Если его нет, а в ходах есть сдача,
+    /// победа соперника записывается как <c>B+R</c>/<c>W+R</c>: сдача ходом в SGF недопустима.
+    /// </remarks>
+    private static string? ResolveResult(SgfGame game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.Result))
+        {
+            return game.Result.Trim();
+        }
+
+        for (var index = game.Moves.Count - 1; index >= 0; index--)
+        {
+            var move = game.Moves[index];
+
+            if (move.Type == MoveType.Resign)
+            {
+                return move.Color == StoneColor.Black
+                    ? SgfGame.WhiteWinByResign
+                    : SgfGame.BlackWinByResign;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Возвращает комментарий к ходу по его номеру.</summary>

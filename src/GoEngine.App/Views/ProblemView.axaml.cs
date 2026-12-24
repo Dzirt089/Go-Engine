@@ -58,6 +58,8 @@ public sealed partial class ProblemView : UserControl
         if (_boardControl is not null)
         {
             _boardControl.MoveRequested += OnMoveRequested;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+            StudyBoardAutomation.Initialize(_boardControl, "Доска задачи");
         }
 
         if (_problemBox is not null)
@@ -85,6 +87,7 @@ public sealed partial class ProblemView : UserControl
         SizeChanged += OnViewSizeChanged;
         ApplyLayout(Bounds.Width, Bounds.Height);
         SyncProblemBox();
+        RefreshBoardAutomation();
     }
 
     /// <summary>Модель представления задач.</summary>
@@ -98,6 +101,11 @@ public sealed partial class ProblemView : UserControl
         if (e.PropertyName is nameof(ProblemViewModel.SelectedIndex))
         {
             SyncProblemBox();
+        }
+
+        if (e.PropertyName is nameof(ProblemViewModel.Board))
+        {
+            RefreshBoardAutomation();
         }
 
         if (e.PropertyName is nameof(ProblemViewModel.LastMove))
@@ -176,6 +184,26 @@ public sealed partial class ProblemView : UserControl
         finally
         {
             _problemCombo.EndUpdate();
+        }
+    }
+
+    /// <summary>Обновляет состояние доски для диктора при смене позиции курсора.</summary>
+    /// <param name="sender">Элемент доски.</param>
+    /// <param name="e">Изменившееся свойство.</param>
+    private void OnBoardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoardControl.CursorPointProperty)
+        {
+            RefreshBoardAutomation();
+        }
+    }
+
+    /// <summary>Обновляет состояние курсора доски для экранного диктора.</summary>
+    private void RefreshBoardAutomation()
+    {
+        if (_boardControl is not null)
+        {
+            StudyBoardAutomation.RefreshCursor(_boardControl, ViewModel.Board);
         }
     }
 

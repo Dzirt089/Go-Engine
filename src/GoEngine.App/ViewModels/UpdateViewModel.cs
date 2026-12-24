@@ -45,8 +45,9 @@ public sealed class UpdateStage : Enumeration
 /// <summary>Приглашение обновления и ход загрузки: одно состояние на оболочку и экран настроек.</summary>
 /// <remarks>
 /// <para>
-/// Модель одна на приложение (<c>App.Updates</c>): приглашение в оболочке и блок обновлений
-/// в настройках показывают одно и то же, и проверка не ходит в сеть дважды. Логика здесь чистая —
+/// Модель одна на приложение (её регистрирует <c>AppComposition</c>): приглашение в оболочке
+/// и блок обновлений в настройках показывают одно и то же, и проверка не ходит в сеть дважды.
+/// Логика здесь чистая —
 /// ни Avalonia, ни SkiaSharp: окно только показывает готовые строки и числа, поэтому состояния
 /// и проценты проверяются тестами и проверочным режимом без экрана.
 /// </para>
@@ -80,6 +81,9 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// <summary>Установка без проверки: неизвестно, что и с какой платформы скачивать.</summary>
     private const string NotCheckedText = "Сначала проверьте обновления.";
 
+    /// <summary>Отказ второму одновременному запуску загрузки.</summary>
+    private const string BusyText = "Обновление уже загружается.";
+
     /// <summary>Свойства, зависящие от состояния: о них сообщается виду одним списком.</summary>
     /// <remarks>
     /// Сообщаем обо всех сразу: состояние меняется целиком, а вычислять, что именно изменилось,
@@ -108,6 +112,13 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     private string _headline = string.Empty;
     private string _statusLine = string.Empty;
     private double _progress;
+
+    /// <summary>Признак идущей загрузки: 1 — занято, 0 — свободно.</summary>
+    /// <remarks>
+    /// Модель одна на оболочку и экран настроек, а оба вида запускают загрузку без ожидания
+    /// (регрессия G3#10): атомарный guard не даёт открыть второй писатель в тот же <c>.part</c>.
+    /// </remarks>
+    private int _busy;
 
     /// <summary>Создаёт модель обновления.</summary>
     /// <param name="updates">Служба обновления; <c>null</c> — голова её не настроила.</param>
@@ -275,61 +286,73 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
             return Result<string>.Fail(NotCheckedText);
         }
 
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _cancellation = cancellation;
-        _progress = 0;
-        SetStage(UpdateStage.Downloading, _headline, DownloadingText());
+        if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+        {
+            return Result<string>.Fail(BusyText);
+        }
 
         try
         {
-            // Progress<T> переносит отчёты в поток, где начата загрузка: обновлять привязки
-            // из чужого потока нельзя, а загрузчик читает поток с ConfigureAwait(false).
-            var progress = new Progress<DownloadProgress>(OnProgress);
-            var downloaded = await updates.DownloadAsync(check, progress, cancellation.Token).ConfigureAwait(true);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _cancellation = cancellation;
+            _progress = 0;
+            SetStage(UpdateStage.Downloading, _headline, DownloadingText());
 
-            if (!downloaded.IsSuccess)
+            try
             {
-                return FinishWithFailure(downloaded.Error!);
+                // Progress<T> переносит отчёты в поток, где начата загрузка: обновлять привязки
+                // из чужого потока нельзя, а загрузчик читает поток с ConfigureAwait(false).
+                var progress = new Progress<DownloadProgress>(OnProgress);
+                var downloaded = await updates.DownloadAsync(check, progress, cancellation.Token).ConfigureAwait(true);
+
+                if (!downloaded.IsSuccess)
+                {
+                    return FinishWithFailure(downloaded.Error!);
+                }
+
+                // Загрузка кончилась: полоса доходит до конца до перехода к установке.
+                _progress = 1;
+                SetStage(UpdateStage.Installing, _headline, InstallingText);
+
+                // Установка запускает чужой процесс (установщик Windows, системный установщик Android),
+                // поэтому она идёт в фоне: поток интерфейса ждать её не должен.
+                var installed = await Task.Run(() => updates.Install(downloaded.Value!), cancellation.Token).ConfigureAwait(true);
+
+                if (installed.IsSuccess)
+                {
+                    SetStage(UpdateStage.Done, DoneText, installed.Value ?? string.Empty);
+                }
+                else
+                {
+                    SetFailure(installed.Error!);
+                }
+
+                return installed;
             }
-
-            // Загрузка кончилась: полоса доходит до конца до перехода к установке.
-            _progress = 1;
-            SetStage(UpdateStage.Installing, _headline, InstallingText);
-
-            // Установка запускает чужой процесс (установщик Windows, системный установщик Android),
-            // поэтому она идёт в фоне: поток интерфейса ждать её не должен.
-            var installed = await Task.Run(() => updates.Install(downloaded.Value!), cancellation.Token).ConfigureAwait(true);
-
-            if (installed.IsSuccess)
+            catch (OperationCanceledException)
             {
-                SetStage(UpdateStage.Done, DoneText, installed.Value ?? string.Empty);
+                return Cancelled();
             }
-            else
+            catch (Exception exception)
             {
-                SetFailure(installed.Error!);
+                // Как и у проверки: непредвиденный сбой фоновой работы обязан остаться в логе,
+                // а игроку — словами. Ожидаемые отказы приходят значением Result.
+                AppLogMessages.UpdateFailed(_log, exception.Message);
+                SetFailure(exception.Message);
+
+                return Result<string>.Fail($"Не удалось обновить: {exception.Message}");
             }
-
-            return installed;
-        }
-        catch (OperationCanceledException)
-        {
-            return Cancelled();
-        }
-        catch (Exception exception)
-        {
-            // Как и у проверки: непредвиденный сбой фоновой работы обязан остаться в логе,
-            // а игроку — словами. Ожидаемые отказы приходят значением Result.
-            AppLogMessages.UpdateFailed(_log, exception.Message);
-            SetFailure(exception.Message);
-
-            return Result<string>.Fail($"Не удалось обновить: {exception.Message}");
+            finally
+            {
+                if (ReferenceEquals(_cancellation, cancellation))
+                {
+                    _cancellation = null;
+                }
+            }
         }
         finally
         {
-            if (ReferenceEquals(_cancellation, cancellation))
-            {
-                _cancellation = null;
-            }
+            _ = Interlocked.Exchange(ref _busy, 0);
         }
     }
 

@@ -1,11 +1,13 @@
-# Непрерывная проверка: та же команда, что и локально (check.sh / check.ps1).
+# Непрерывная проверка: те же шаги, что и локально (check.sh / check.ps1).
 # Проверочные режимы приложения не открывают окно, поэтому агент без графической сессии
 # проходит их целиком. Две системы — потому что приложение настольное: сборка под Windows
 # и под Linux ломается по-разному.
 #
 # Здесь только проверки: они быстрые и должны падать раньше сборок. Сборка настольных
-# платформ и APK живёт в build.yml и запускается из latest.yml (плавающий релиз latest)
-# и из release.yml (версионированный релиз) — шаги сборки описаны в одном месте.
+# платформ и APK живёт в build.yml и запускается из latest.yml (плавающий релиз latest,
+# только после job verify с check.sh) и из release.yml (версионированный релиз по тегу);
+# шаги сборки описаны в одном месте. Android-голова дополнительно собирается здесь Debug-сборкой
+# без подписи — регрессии Android ловятся до релиза, а не на телефоне после публикации.
 name: CI
 
 on:
@@ -23,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '8.0.427'
       # Шаги разделены намеренно: если проверка падает, в списке шагов видно, что именно —
@@ -40,16 +42,45 @@ jobs:
             echo "Go Engine: режим $mode"
             dotnet run --project src/GoEngine.App.Desktop/GoEngine.App.Desktop.csproj --no-build -- "$mode" || exit 1
           done
+      - name: Аудит уязвимостей пакетов
+        run: |
+          # Пакеты закреплены централизованно; проверка транзитивных зависимостей — видимость,
+          # а не отдельный гейт: при недоступности nuget.org шаг не должен маскировать сборку.
+          dotnet list src/GoEngine.sln package --vulnerable --include-transitive
 
   windows:
     name: Windows — сборка и тесты
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '8.0.427'
       - name: Проверка проекта
         shell: pwsh
-        run: ./check.ps1 -SkipStress
+        # Полный гейт, включая --stress: на Windows он тоже обязан ловить регрессии.
+        run: ./check.ps1
+
+  android:
+    name: Android — сборка Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '8.0.427'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Работаем из папки головы: там свой global.json с SDK восьмой полосы (как в build.yml).
+      # Debug-сборка не требует секретов подписи и ловит регрессии manifest/ресурсов/XAML до релиза;
+      # подписанный Release APK собирается только в build.yml.
+      - name: Установка рабочей нагрузки Android
+        working-directory: src/GoEngine.App.Android
+        run: dotnet workload install android
+      - name: Сборка Android-головы (Debug)
+        working-directory: src/GoEngine.App.Android
+        run: dotnet build GoEngine.App.Android.csproj -c Debug -f net8.0-android34.0 --nologo

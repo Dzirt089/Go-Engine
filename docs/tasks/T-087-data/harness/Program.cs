@@ -298,6 +298,9 @@ internal static class Program
         {
             if (options.Opponent == "gnugo")
             {
+                // Рабочий каталог может ещё не существовать (например, значение по умолчанию
+                // в новом окружении): ProcessStartInfo падает, если WorkingDirectory не найден.
+                Directory.CreateDirectory(options.WorkDirectory);
                 var start = new ProcessStartInfo
                 {
                     FileName = "wsl.exe",
@@ -311,7 +314,7 @@ internal static class Program
                     StandardErrorEncoding = Encoding.UTF8
                 };
                 start.ArgumentList.Add("-e");
-                start.ArgumentList.Add("/home/teho19/go-verify-bin/gnugo");
+                start.ArgumentList.Add(options.GnuGoPath);
                 start.ArgumentList.Add("--mode");
                 start.ArgumentList.Add("gtp");
                 start.ArgumentList.Add("--quiet");
@@ -470,15 +473,16 @@ internal static class Program
         public string Opponent { get; init; } = "kata";
         public string Profile { get; init; } = "rank_15k";
         public int GnuGoLevel { get; init; } = 10;
+        public string GnuGoPath { get; init; } = "gnugo";
         public int Games { get; init; } = 1;
         public int Seed { get; init; } = 20261218;
         public Komi? Komi { get; init; }
         public string Output { get; init; } = "matches.csv";
-        public string ModelsDirectory { get; init; } = @"D:\Harness\Work\Go-Engine\models";
-        public string KataGoDirectory { get; init; } = @"C:\Users\teho19\AppData\Local\Temp\gigatool\go-verify\katago";
-        public string NormalModel { get; init; } = @"C:\Users\teho19\AppData\Local\Temp\gigatool\go-verify\small-model.txt.gz";
-        public string HumanModel { get; init; } = @"C:\Users\teho19\AppData\Local\Temp\gigatool\go-verify\human-model-github.bin.gz";
-        public string WorkDirectory { get; init; } = @"C:\Users\teho19\AppData\Local\Temp\gigatool\go-verify";
+        public string ModelsDirectory { get; init; } = "models";
+        public string KataGoDirectory { get; init; } = Path.Combine(Path.GetTempPath(), "go-verify", "katago");
+        public string NormalModel { get; init; } = Path.Combine(Path.GetTempPath(), "go-verify", "small-model.txt.gz");
+        public string HumanModel { get; init; } = Path.Combine(Path.GetTempPath(), "go-verify", "human-model-github.bin.gz");
+        public string WorkDirectory { get; init; } = Path.Combine(Path.GetTempPath(), "go-verify");
         public int MaxVisits { get; init; } = 1;
         public int EigenThreads { get; init; } = 8;
 
@@ -496,6 +500,7 @@ internal static class Program
                     "--opponent" => options with { Opponent = Value() },
                     "--profile" => options with { Profile = Value() },
                     "--gnugo-level" => options with { GnuGoLevel = int.Parse(Value(), CultureInfo.InvariantCulture) },
+                    "--gnugo-path" => options with { GnuGoPath = Value() },
                     "--games" => options with { Games = int.Parse(Value(), CultureInfo.InvariantCulture) },
                     "--seed" => options with { Seed = int.Parse(Value(), CultureInfo.InvariantCulture) },
                     "--komi" => options with { Komi = new Komi(double.Parse(Value(), CultureInfo.InvariantCulture)) },

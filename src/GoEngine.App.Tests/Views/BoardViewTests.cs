@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -369,6 +370,23 @@ public sealed class BoardViewTests
 
         Assert.True(view.FindControl<Border>("MobileHintPill")!.IsVisible, "плашка не показалась");
         Assert.Equal("Партия сохранена: game.sgf", view.FindControl<TextBlock>("MobileHint")!.Text);
+    }
+
+    [Fact]
+    public void Подсказки_Партии_Объявляются_Диктору()
+    {
+        // F10: отказы AI, сохранения и SGF показываются через ShowHint; без LiveSetting
+        // экранный диктор о них молчит.
+        var (view, _) = Create();
+        var hint = view.FindControl<TextBlock>("Hint")!;
+        var mobileHint = view.FindControl<TextBlock>("MobileHint")!;
+
+        view.ShowHint("Не удалось сохранить партию");
+
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(hint));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(mobileHint));
+        Assert.True(hint.IsVisible, "настольная подсказка не показалась");
+        Assert.True(mobileHint.IsVisible, "мобильная подсказка не показалась");
     }
 
     [Fact]

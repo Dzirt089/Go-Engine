@@ -24,6 +24,15 @@ public static class ProblemSgf
 {
     private const string PassMarker = "tt";
 
+    /// <summary>Предел вложенности вариантов: защита от переполнения стека на кривом файле.</summary>
+    private const int MaxDepth = 512;
+
+    /// <summary>Предел числа узлов дерева задачи: больше не бывает у настоящих задач.</summary>
+    private const int MaxNodes = 1024;
+
+    /// <summary>Предел размера текста задачи в символах: защита от гигантских файлов.</summary>
+    private const int MaxTextLength = 1_000_000;
+
     /// <summary>Имя цели в файле задачи.</summary>
     /// <param name="goal">Цель задачи.</param>
     /// <returns>capture, live, dead, ko, survive, eyes или reference.</returns>
@@ -46,6 +55,12 @@ public static class ProblemSgf
     public static Result<Problem> Parse(string text, string? id = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
+        if (text.Length > MaxTextLength)
+        {
+            return Result<Problem>.Fail(
+                $"Файл задачи слишком большой: {text.Length} символов при пределе {MaxTextLength}.");
+        }
 
         var parsed = ParseTree(text);
 
@@ -190,8 +205,8 @@ public static class ProblemSgf
         builder.Append("(;GM[1]FF[4]CA[UTF-8]");
         builder.Append(CultureInfo.InvariantCulture, $"SZ[{problem.Size.Value}]");
         builder.Append(CultureInfo.InvariantCulture, $"KM[{problem.Komi.Value.ToString(CultureInfo.InvariantCulture)}]");
-        builder.Append(CultureInfo.InvariantCulture, $"GN[{problem.Name}]");
-        builder.Append(CultureInfo.InvariantCulture, $"GC[{problem.Description}]");
+        builder.Append(CultureInfo.InvariantCulture, $"GN[{Escape(problem.Name)}]");
+        builder.Append(CultureInfo.InvariantCulture, $"GC[{Escape(problem.Description)}]");
         builder.Append(CultureInfo.InvariantCulture, $"GE[{GoalLabel(problem.Goal)}]");
         builder.Append(CultureInfo.InvariantCulture, $"GD[{problem.Rank}]");
         builder.Append(CultureInfo.InvariantCulture, $"GX[{problem.CheckDepth}]");
@@ -201,7 +216,7 @@ public static class ProblemSgf
 
         if (!string.IsNullOrWhiteSpace(problem.Source))
         {
-            builder.Append(CultureInfo.InvariantCulture, $"SO[{problem.Source}]");
+            builder.Append(CultureInfo.InvariantCulture, $"SO[{Escape(problem.Source)}]");
         }
 
         foreach (var colour in new[] { StoneColor.Black, StoneColor.White })
@@ -223,6 +238,12 @@ public static class ProblemSgf
         return builder.ToString();
     }
 
+    /// <summary>Экранирует значение текстового свойства SGF: обратный слэш и закрывающую скобку.</summary>
+    /// <param name="value">Текст свойства.</param>
+    /// <returns>Текст, пригодный для вставки в <c>[...]</c>.</returns>
+    private static string Escape(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
     private static void WriteMoves(StringBuilder builder, ProblemNode node, BoardSize size)
     {
         // Несколько принимаемых ходов в узле — это ветви, а не последовательность: игрок выбирает
@@ -232,7 +253,7 @@ public static class ProblemSgf
 
         foreach (var accepted in node.Moves)
         {
-            var label = accepted.Move.Type == MoveType.Play && accepted.Move.Color == StoneColor.White ? "W" : "B";
+            var label = accepted.Move.Color == StoneColor.White ? "W" : "B";
             var value = accepted.Move.Type == MoveType.Play ? ToSgf(accepted.Move.Point, size) : string.Empty;
 
             if (branches)
@@ -272,9 +293,23 @@ public static class ProblemSgf
                 return Result<ProblemNode>.Fail(move.Error!);
             }
 
-            var next = child.Children.Count == 0
-                ? ProblemNode.Leaf
-                : Solution(child, size).Value!;
+            ProblemNode next;
+
+            if (child.Children.Count == 0)
+            {
+                next = ProblemNode.Leaf;
+            }
+            else
+            {
+                var nested = Solution(child, size);
+
+                if (!nested.IsSuccess)
+                {
+                    return nested;
+                }
+
+                next = nested.Value!;
+            }
 
             moves.Add(new ProblemMove(move.Value, next));
         }
@@ -412,18 +447,25 @@ public static class ProblemSgf
             return Result<SgfNode>.Fail("Файл задачи должен начинаться с «(».");
         }
 
-        var node = ParseNode(text, ref index);
+        var context = new ParseContext();
+        var node = ParseNode(text, ref index, 1, context);
 
         if (node is null)
         {
-            return Result<SgfNode>.Fail("Не удалось разобрать дерево задачи.");
+            return Result<SgfNode>.Fail(context.Error ?? "Не удалось разобрать дерево задачи.");
         }
 
         return Result<SgfNode>.Ok(node);
     }
 
-    private static SgfNode? ParseNode(string text, ref int index)
+    private static SgfNode? ParseNode(string text, ref int index, int depth, ParseContext context)
     {
+        if (depth > MaxDepth)
+        {
+            context.Error ??= "Слишком глубокая вложенность вариантов в дереве задачи.";
+            return null;
+        }
+
         Skip(text, ref index);
 
         if (index >= text.Length || text[index] != '(')
@@ -435,7 +477,7 @@ public static class ProblemSgf
 
         var root = ParseSingleNode(text, ref index);
 
-        if (root is null)
+        if (root is null || !context.TryAddNode())
         {
             return null;
         }
@@ -456,7 +498,17 @@ public static class ProblemSgf
 
             if (next is null)
             {
+                if (context.Error is not null)
+                {
+                    return null;
+                }
+
                 break;
+            }
+
+            if (!context.TryAddNode())
+            {
+                return null;
             }
 
             tail.Children.Add(next);
@@ -474,10 +526,15 @@ public static class ProblemSgf
 
             if (text[index] == '(')
             {
-                var child = ParseNode(text, ref index);
+                var child = ParseNode(text, ref index, depth + 1, context);
 
                 if (child is null)
                 {
+                    if (context.Error is not null)
+                    {
+                        return null;
+                    }
+
                     break;
                 }
 
@@ -497,6 +554,30 @@ public static class ProblemSgf
         }
 
         return root;
+    }
+
+    /// <summary>Состояние разбора: счётчик узлов и первая ошибка лимитов.</summary>
+    private sealed class ParseContext
+    {
+        /// <summary>Сколько узлов уже разобрано.</summary>
+        private int _nodes;
+
+        /// <summary>Причина отказа или <c>null</c>.</summary>
+        public string? Error { get; set; }
+
+        /// <summary>Учитывает очередной узел и проверяет предел.</summary>
+        /// <returns><c>true</c>, если предел не превышен.</returns>
+        public bool TryAddNode()
+        {
+            if (++_nodes > MaxNodes)
+            {
+                Error ??= $"В дереве задачи слишком много узлов: предел {MaxNodes}.";
+
+                return false;
+            }
+
+            return true;
+        }
     }
 
     private static SgfNode? ParseSingleNode(string text, ref int index)

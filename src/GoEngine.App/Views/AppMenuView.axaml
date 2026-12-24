@@ -260,6 +260,14 @@
         </Border>
       </StackPanel>
 
+      <!-- Отказ сохранения оформления: тема уже применена, но выбор не записался в файл.
+           Игрок видит причину здесь, а не узнаёт о потере выбора после перезапуска (G1#2). -->
+      <TextBlock x:Name="ThemeErrorText"
+                 Foreground="{DynamicResource AppDangerBrush}"
+                 TextWrapping="Wrap"
+                 IsVisible="False"
+                 AutomationProperties.LiveSetting="Assertive" />
+
       <!-- Версия внизу раздела: игрок видит, какая сборка у него стоит, не открывая «О программе». -->
       <TextBlock x:Name="VersionText"
                  Classes="app-label"

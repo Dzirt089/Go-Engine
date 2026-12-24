@@ -129,13 +129,32 @@ public sealed class UpdateServiceTests
         }
     }
 
+    [Fact]
+    public void Открытие_Страницы_Отказывает_При_Недопустимом_Теге()
+    {
+        // Регрессия G2#12: тег манифеста подставляется в адрес — его формат обязан проверяться.
+        var installer = new StubInstaller("win-x64");
+        var service = Service(Path.GetTempPath(), installer);
+        var manifest = new UpdateManifest(
+            new AppVersion(0, 2, 15),
+            "latest",
+            DateTimeOffset.UnixEpoch,
+            new Dictionary<string, UpdateAsset>());
+
+        var result = service.OpenDownloadPage(new UpdateCheck(UpdateStatus.Available, manifest));
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("тег", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(installer.OpenedPage);
+    }
+
     private static UpdateService Service(string directory, IUpdateInstaller installer)
     {
         // Манифест в этих тестах приходит готовым: проверяется связка «загрузка — установка».
         var http = new HttpClient(StubHttpHandler.Bytes(Payload));
 
         return new UpdateService(
-            new UpdateChecker(http, new Uri("https://example.org/update.json"), AppVersion.Unknown),
+            new UpdateChecker(http, new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"), AppVersion.Unknown),
             new UpdateDownloader(http),
             installer,
             directory);
@@ -150,7 +169,7 @@ public sealed class UpdateServiceTests
               "assets": {
                 "{{platformKey}}": {
                   "name": "update.bin",
-                  "url": "https://example.org/update.bin",
+                  "url": "https://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin",
                   "size": {{Payload.Length}},
                   "sha256": "{{sha ?? Convert.ToHexString(SHA256.HashData(Payload))}}"
                 }
@@ -168,6 +187,9 @@ public sealed class UpdateServiceTests
         /// <summary>Путь, который передал установщику сервис.</summary>
         public string? Installed { get; private set; }
 
+        /// <summary>Адрес страницы выпуска, переданный установщику.</summary>
+        public Uri? OpenedPage { get; private set; }
+
         /// <inheritdoc />
         public string PlatformKey { get; } = platformKey;
 
@@ -180,6 +202,11 @@ public sealed class UpdateServiceTests
         }
 
         /// <inheritdoc />
-        public Result<string> OpenDownloadPage(Uri url) => Result<string>.Ok("страница открыта");
+        public Result<string> OpenDownloadPage(Uri url)
+        {
+            OpenedPage = url;
+
+            return Result<string>.Ok("страница открыта");
+        }
     }
 }

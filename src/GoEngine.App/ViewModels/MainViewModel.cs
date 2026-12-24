@@ -29,9 +29,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly IReadOnlySet<int> _modelSizes;
 
     /// <summary>Логгер партии: по нему после сбоя видно, что происходило перед ним.</summary>
-    private readonly ILogger _log = AppLog.For<MainViewModel>();
+    private readonly ILogger _log;
     /// <summary>Первый символ координатной буквы SGF.</summary>
     private const char FirstCoordinateLetter = 'a';
+
+    /// <summary>Результат победы чёрных сдачей соперника (<c>B+R</c>).</summary>
+    private const string BlackWinByResign = "B+R";
+
+    /// <summary>Результат победы белых сдачей соперника (<c>W+R</c>).</summary>
+    private const string WhiteWinByResign = "W+R";
 
     /// <summary>Пометка предварительного счёта: партия идёт, позиция недоиграна.</summary>
     private const string ProvisionalInGame =
@@ -100,6 +106,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Поиск хода соперника идёт прямо сейчас.</summary>
     private bool _isThinking;
 
+    /// <summary>Сообщение об отказе соперника сделать ход; <c>null</c> — отказа не было.</summary>
+    /// <remarks>
+    /// Отказ нейросети или нарушение инварианта AI раньше терялся в fire-and-forget задаче:
+    /// партия оставалась на ходе соперника без объяснения. Теперь причина показывается игроку,
+    /// а соперник делает безопасный пас, чтобы ход вернулся игроку.
+    /// </remarks>
+    private string? _aiErrorMessage;
+
     /// <summary>Подписи уровней. Список хранится полем намеренно: подмена <c>ItemsSource</c>
     /// на новом экземпляре заставляет список выбора сбросить выбранный индекс и вернуть его
     /// в модель представления — из-за этого партия начиналась не с выбранным уровнем.</summary>
@@ -112,17 +126,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="modelSizes">Стороны доски, для которых есть модель; <c>null</c> — моделей нет.</param>
     /// <param name="time">Источник времени для часов партии; <c>null</c> — часы приложения.</param>
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
+    /// <param name="logger">Логгер модели; <c>null</c> — логгер приложения.</param>
     public MainViewModel(
         AppSettings settings,
         Random random,
         IPositionEvaluator? evaluator = null,
         IReadOnlySet<int>? modelSizes = null,
         TimeProvider? time = null,
-        MultiplayerOptions? networkOptions = null)
+        MultiplayerOptions? networkOptions = null,
+        ILogger<MainViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
 
+        _log = logger ?? AppLog.For<MainViewModel>();
         _settings = settings;
         _random = random;
         _timeProvider = time ?? AppLog.Time;
@@ -771,7 +788,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             // теперь указывает на другой уровень. Совпал с текущим — партию не пересоздаём.
             var level = options[value];
 
-            if (level == CurrentLevel)
+            // Сравниваем и с сохранённым, и с фактическим уровнем: при откате на Kyu10
+            // список показывает именно его, и запись того же индекса иначе перезапускала бы
+            // идущую партию (A8).
+            if (level == CurrentLevel || level == EffectiveLevel())
             {
                 return;
             }
@@ -808,7 +828,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// Открыт видам: экран настроек получает этот ответ вместо собственного чтения статических
     /// данных приложения, чтобы наличие модели считалось в одном месте.
     /// </remarks>
-    public bool HasModelFor(BoardSize size) => _evaluator is not null && _modelSizes.Contains(size.Value);
+    public bool HasModelFor(BoardSize size) =>
+        _evaluator is not null
+        && _modelSizes.Contains(size.Value)
+        && global::GoEngine.App.App.ModelsDirectory is not null;
 
     /// <summary>Соперник думает: поиск идёт в фоне, интерфейс в это время живой.</summary>
     /// <remarks>
@@ -816,6 +839,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// Результат отменённого поиска не применяется — очередь остаётся за игроком.
     /// </remarks>
     public bool IsThinking => _isThinking;
+
+    /// <summary>Сообщение игроку об отказе соперника сделать ход; <c>null</c> — отказа не было.</summary>
+    /// <remarks>
+    /// Заполняется, когда поиск хода сорвался (отказ нейросети, нарушение инварианта AI,
+    /// непредвиденная ошибка). Виды показывают его подсказкой, чтобы игрок видел причину,
+    /// а не зависшую партию на ходе соперника.
+    /// </remarks>
+    public string? AiErrorMessage => _aiErrorMessage;
 
     /// <summary>Начинает партию с выбранными доской и уровнем.</summary>
     /// <param name="size">Сторона доски.</param>
@@ -1226,7 +1257,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         // Партия могла остаться на ходе соперника (второй пас сделал игрок): после возврата
         // он обязан ответить, иначе доска молча ждала бы хода, которого никто не делает.
-        _ = PlayAiTurnAsync();
+        // Обёртка наблюдает задачу: нехватка памяти в fire-and-forget не должна теряться без следа.
+        _ = PlayAiTurnInBackgroundAsync();
 
         return true;
     }
@@ -1375,13 +1407,40 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
 
     /// <summary>Возвращает партию для сохранения в SGF.</summary>
-    /// <returns>Данные партии: размер доски, коми и ходы.</returns>
+    /// <returns>Данные партии: размер доски, коми, ходы и результат сдачи.</returns>
     /// <remarks>
-    /// Линейная модель не хранит фору и служебные свойства. Для партии, загруженной из дерева,
-    /// сохранение идёт через <see cref="ToSgfTree"/>: иначе <c>AB</c>/<c>AW</c>/<c>HA</c>/<c>PL</c>
-    /// потерялись бы молча (регрессия ревью T-086).
+    /// Линейная модель не хранит фору и служебные свойства, но результат партии <c>RE</c> передаёт:
+    /// иначе сдача терялась бы при сохранении. Для партии, загруженной из дерева, сохранение идёт
+    /// через <see cref="ToSgfTree"/>: иначе <c>AB</c>/<c>AW</c>/<c>HA</c>/<c>PL</c> потерялись бы
+    /// молча (регрессия ревью T-086).
     /// </remarks>
-    public SgfGame ToSgfGame() => new(_game.Board.Size, _game.Komi, _game.Moves, null);
+    public SgfGame ToSgfGame() => new(
+        _game.Board.Size,
+        _game.Komi,
+        _game.Moves,
+        null,
+        null,
+        SgfResultOf(_game));
+
+    /// <summary>Возвращает результат сдачи партии для свойства SGF <c>RE</c>.</summary>
+    /// <param name="game">Текущая партия.</param>
+    /// <returns><c>B+R</c>/<c>W+R</c> или <c>null</c>, если партия не завершена сдачей.</returns>
+    private static string? SgfResultOf(GameState game)
+    {
+        if (game.Status != GameStatus.FinishedByResign)
+        {
+            return null;
+        }
+
+        var finished = game.Finish();
+
+        if (!finished.IsSuccess || finished.Value.Winner is not { } winner)
+        {
+            return null;
+        }
+
+        return winner == StoneColor.Black ? BlackWinByResign : WhiteWinByResign;
+    }
 
     /// <summary>Партия загружена из SGF-дерева и сохраняется обратно деревом.</summary>
     public bool HasLoadedSgfTree => _loadedRootProperties is not null;
@@ -1389,11 +1448,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Собирает дерево SGF из текущей партии: свойства корня и ходы главной линии.</summary>
     /// <returns>Дерево или причина отказа, если партия не загружалась из SGF.</returns>
     /// <remarks>
+    /// <para>
     /// Свойства корня сохраняются в исходном порядке, включая неизвестные: <c>SZ</c>, <c>KM</c>,
     /// <c>C</c>, <c>RE</c>, <c>HA</c>, <c>PL</c>, <c>AB</c>, <c>AW</c>, <c>AE</c>, <c>TB</c>,
     /// <c>TW</c> и всё, чего модель не знает. Ходы главной линии дописываются узлами; сдача ходом
-    /// не пишется, потому что в SGF её место — <c>RE</c>. Варианты не восстанавливаются: партия
-    /// играется по главной линии.
+    /// не пишется, потому что в SGF её место — <c>RE</c>.
+    /// </para>
+    /// <para>
+    /// Если партия завершилась сдачей уже после загрузки дерева, <c>RE</c> добавляется или
+    /// обновляется значением <c>B+R</c>/<c>W+R</c>: иначе сдача терялась бы при сохранении
+    /// загруженной партии, ведь ход-сдача в узлы не пишется.
+    /// </para>
+    /// <para>
+    /// Варианты не восстанавливаются: партия играется по главной линии.
+    /// </para>
     /// </remarks>
     public Result<SgfTree> ToSgfTree()
     {
@@ -1403,10 +1471,32 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         var root = new SgfNode();
+        var result = SgfResultOf(_game);
+        var hasResult = false;
 
         foreach (var property in _loadedRootProperties)
         {
+            if (string.Equals(property.Name, SgfPropertyNames.Result, StringComparison.Ordinal))
+            {
+                if (result is null)
+                {
+                    root.AddProperty(new SgfProperty(property.Name, property.Values));
+                }
+                else if (!hasResult)
+                {
+                    root.AddProperty(SgfPropertyNames.Result, result);
+                    hasResult = true;
+                }
+
+                continue;
+            }
+
             root.AddProperty(new SgfProperty(property.Name, property.Values));
+        }
+
+        if (result is not null && !hasResult)
+        {
+            root.AddProperty(SgfPropertyNames.Result, result);
         }
 
         var node = root;
@@ -1930,17 +2020,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         CancelThinking();
+        SetAiErrorMessage(null);
 
         using var cancellation = new CancellationTokenSource();
         _aiCancellation = cancellation;
         SetThinking(true);
+        var moveNumber = _game.MoveNumber;
 
         try
         {
             // Пауза во время раздумий выходит из цикла: необязательно ждать, пока поиск заметит отмену.
             while (_game.Status == GameStatus.InProgress && _game.ToMove != playerColor && !_clock.IsPaused)
             {
-                var moveNumber = _game.MoveNumber;
+                moveNumber = _game.MoveNumber;
                 var from = AppLog.Time.GetTimestamp();
                 var move = await Task.Run(ComputeAiMove, cancellation.Token).ConfigureAwait(true);
                 var milliseconds = AppLog.Time.GetElapsedTime(from).TotalMilliseconds;
@@ -1965,14 +2057,87 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             // Отмена — ожидаемый исход: результат поиска больше не нужен.
         }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Поздний отказ отменённого или устаревшего поиска относится к прошлой партии:
+            // его ошибка и пас испортили бы новую партию, а сброс IsThinking — новую задачу.
+            if (!IsCurrentAiSearch(cancellation, moveNumber))
+            {
+                return;
+            }
+
+            // Регрессия G1#1/G3#3: отказ нейросети (AiException) или нарушение инварианта AI
+            // раньше выходил из fire-and-forget задачи и терялся, а партия зависала на ходе
+            // соперника. Причина попадает в лог и на экран, а безопасный пас возвращает ход
+            // игроку, чтобы партия осталась играбельной.
+            HandleAiFailure(exception, playerColor);
+        }
         finally
         {
+            // Сбрасывает признак раздумий только актуальная задача: старый поиск, завершившийся
+            // после старта новой партии, не должен гасить IsThinking нового поиска.
             if (ReferenceEquals(_aiCancellation, cancellation))
             {
                 _aiCancellation = null;
+                SetThinking(false);
             }
+        }
+    }
 
-            SetThinking(false);
+    /// <summary>Считает ход соперника в фоне и наблюдает нехватку памяти.</summary>
+    /// <returns>Задача, завершающаяся без исключения.</returns>
+    /// <remarks>
+    /// <see cref="PlayAiTurnAsync"/> намеренно пропускает <see cref="OutOfMemoryException"/>:
+    /// ожидающий вызов должен увидеть катастрофический отказ. Но этот путь запускается
+    /// fire-and-forget, и исключение необработанной задачи терялось бы до сборки мусора.
+    /// Обёртка перехватывает OOM и пишет причину в лог.
+    /// </remarks>
+    private async Task PlayAiTurnInBackgroundAsync()
+    {
+        try
+        {
+            await PlayAiTurnAsync().ConfigureAwait(true);
+        }
+        catch (OutOfMemoryException exception)
+        {
+            LogAiTurnOutOfMemory(_log, exception.GetType().Name);
+        }
+    }
+
+    /// <summary>Проверяет, что поиск всё ещё актуален для текущей партии.</summary>
+    /// <param name="cancellation">Отмена проверяемого поиска.</param>
+    /// <param name="moveNumber">Номер хода, для которого считался ход.</param>
+    /// <returns><c>true</c>, если поиск не отменён, его отмена текущая и партия не изменилась.</returns>
+    private bool IsCurrentAiSearch(CancellationTokenSource cancellation, int moveNumber) =>
+        !cancellation.IsCancellationRequested
+        && ReferenceEquals(_aiCancellation, cancellation)
+        && _game.MoveNumber == moveNumber;
+
+    /// <summary>Обрабатывает сбой поиска хода соперника: лог, сообщение игроку и безопасный пас.</summary>
+    /// <param name="exception">Исключение, которое сорвало поиск.</param>
+    /// <param name="playerColor">Цвет игрока: пас делает соперник, пока очередь не у игрока.</param>
+    private void HandleAiFailure(Exception exception, StoneColor playerColor)
+    {
+        var expected = exception is AiException or DomainException;
+        var reason = expected ? exception.Message : "внутренняя ошибка";
+
+        if (expected)
+        {
+            LogAiTurnFailed(_log, exception.Message);
+        }
+        else
+        {
+            LogAiTurnCrashed(_log, exception.GetType().Name);
+        }
+
+        SetAiErrorMessage($"Соперник не смог сделать ход: {reason}. Ход передан вам.");
+
+        if (_game.Status == GameStatus.InProgress
+            && _game.ToMove != playerColor
+            && !_clock.IsPaused
+            && TryPlay(Move.Pass(_game.ToMove)))
+        {
+            NotifyAll();
         }
     }
 
@@ -2014,7 +2179,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var level = _settings.ToDifficultyLevel();
         var size = _settings.ToBoardSize();
 
-        return level.NeedsNetwork && (!HasModelFor(size) || global::GoEngine.App.App.ModelsDirectory is null)
+        return level.NeedsNetwork && !HasModelFor(size)
             ? DifficultyLevel.Kyu10
             : level;
     }
@@ -2030,6 +2195,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         _isThinking = thinking;
         OnPropertyChanged(nameof(IsThinking));
+    }
+
+    /// <summary>Меняет сообщение об отказе соперника и уведомляет виды только при изменении.</summary>
+    /// <param name="message">Новое сообщение или <c>null</c>, если отказа нет.</param>
+    private void SetAiErrorMessage(string? message)
+    {
+        if (_aiErrorMessage == message)
+        {
+            return;
+        }
+
+        _aiErrorMessage = message;
+        OnPropertyChanged(nameof(AiErrorMessage));
     }
 
     /// <summary>Играет ход в партии и учитывает снятые камни.</summary>
@@ -2324,4 +2502,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="propertyName">Имя свойства.</param>
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    /// <summary>Пишет в лог ожидаемый отказ хода соперника.</summary>
+    /// <param name="logger">Логгер партии.</param>
+    /// <param name="reason">Причина отказа словами.</param>
+    [LoggerMessage(EventId = 1095, Level = LogLevel.Warning, Message = "Ход соперника не выполнен: {Reason}")]
+    private static partial void LogAiTurnFailed(ILogger logger, string reason);
+
+    /// <summary>Пишет в лог непредвиденную ошибку хода соперника: тип исключения, без стека в тексте.</summary>
+    /// <param name="logger">Логгер партии.</param>
+    /// <param name="exceptionType">Тип исключения.</param>
+    [LoggerMessage(EventId = 1096, Level = LogLevel.Error, Message = "Ход соперника не выполнен: непредвиденная ошибка {ExceptionType}")]
+    private static partial void LogAiTurnCrashed(ILogger logger, string exceptionType);
+
+    /// <summary>Пишет в лог нехватку памяти при фоновом ходе соперника: тип исключения, без стека в тексте.</summary>
+    /// <param name="logger">Логгер партии.</param>
+    /// <param name="exceptionType">Тип исключения.</param>
+    [LoggerMessage(EventId = 1094, Level = LogLevel.Error, Message = "Ход соперника не выполнен: не хватило памяти ({ExceptionType})")]
+    private static partial void LogAiTurnOutOfMemory(ILogger logger, string exceptionType);
 }

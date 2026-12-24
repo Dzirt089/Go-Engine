@@ -1,0 +1,104 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using GoEngine.AI;
+using GoEngine.App.Composition;
+using GoEngine.App.Services;
+using GoEngine.App.Services.Updates;
+using GoEngine.App.Tests;
+using GoEngine.App.ViewModels;
+using GoEngine.App.Views;
+using GoEngine.Core;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoEngine.App.Headless.Tests;
+
+/// <summary>Окно «О программе» показывает модель обновления, переданную хозяином.</summary>
+/// <remarks>
+/// A11: вид не читает статический <c>App.Updates</c>; настольный диалог получает модель
+/// из контейнера или из модели оболочки и показывает именно её состояние.
+/// </remarks>
+public sealed class AboutWindowHeadlessTests
+{
+    [Fact]
+    public async Task Окно_О_Программе_Из_Контейнера_Показывает_Модель_Обновления()
+    {
+        var custom = new UpdateViewModel(null);
+        await custom.CheckAsync();
+        Assert.NotEqual(string.Empty, custom.StatusText);
+
+        AppComposition.Dispose();
+        AppComposition.Configure(services => services.AddSingleton(_ => custom));
+
+        try
+        {
+            using var session = HeadlessSession.Start();
+
+            session.Run(() =>
+            {
+                var window = AppComposition.Resolve<AboutWindow>();
+
+                try
+                {
+                    var about = window.FindControl<AboutView>("AboutArea");
+                    Assert.NotNull(about);
+                    var status = about!.FindControl<TextBlock>("UpdateStatusText");
+                    Assert.NotNull(status);
+                    Assert.Equal(custom.StatusText, status!.Text);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            AppComposition.Dispose();
+            AppComposition.Configure(services =>
+                services.AddSingleton(sp => new UpdateViewModel(sp.GetService<UpdateService>())));
+        }
+    }
+
+    [Fact]
+    public async Task Главное_Окно_Открывает_О_Программе_С_Моделью_Оболочки()
+    {
+        var custom = new UpdateViewModel(null);
+        await custom.CheckAsync();
+        Assert.NotEqual(string.Empty, custom.StatusText);
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), updates: custom);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = new MainWindow(shell);
+
+            try
+            {
+                window.Show();
+                var aboutItem = window.FindControl<MenuItem>("AboutItem");
+                Assert.NotNull(aboutItem);
+
+                aboutItem!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                HeadlessScreen.Pump();
+
+                var dialog = window.OwnedWindows.OfType<AboutWindow>().FirstOrDefault();
+                Assert.NotNull(dialog);
+                var about = dialog!.FindControl<AboutView>("AboutArea");
+                Assert.NotNull(about);
+                var status = about!.FindControl<TextBlock>("UpdateStatusText");
+                Assert.NotNull(status);
+                Assert.Equal(custom.StatusText, status!.Text);
+
+                dialog.Close();
+                HeadlessScreen.Pump();
+            }
+            finally
+            {
+                window.Close();
+                global::GoEngine.App.App.KeepScreenOn = false;
+            }
+        });
+    }
+}

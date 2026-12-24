@@ -70,7 +70,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         nameof(HomeModeStatus), nameof(GameModeStatus), nameof(LessonModeStatus),
         nameof(GameSectionStatus), nameof(LessonSectionStatus), nameof(MenuSectionStatus),
         nameof(IsNetworkSection), nameof(NetworkSectionStatus),
-        nameof(SystemThemeStatus), nameof(LightThemeStatus), nameof(DarkThemeStatus)
+        nameof(SystemThemeStatus), nameof(LightThemeStatus), nameof(DarkThemeStatus),
+        nameof(RecoveryNotice), nameof(HasRecoveryNotice)
     ];
 
     /// <summary>Свойства, зависящие от открытого сетевого слоя и требующие точечного уведомления.</summary>
@@ -109,6 +110,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <summary>Проверка обновления при запуске уже начата: второй раз она не идёт.</summary>
     private bool _updateCheckStarted;
 
+    /// <summary>Уведомление о восстановлении повреждённых данных; пусто — всё в порядке.</summary>
+    private string _recoveryNotice;
+
     /// <summary>Логгер режимов: в логе видно, чем игрок занимался до сбоя.</summary>
     private readonly ILogger _log = AppLog.For<ShellViewModel>();
 
@@ -122,6 +126,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="random">Источник случайности для сетевого лобби; приходит снаружи или из DI.</param>
     /// <param name="theme">Выбранное оформление; <c>null</c> — системная тема.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
+    /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
     /// <remarks>
     /// Все модели и генератор случайности приходят снаружи: оболочка не собирает их сама
     /// и не читает статические <c>App.*</c>. Зависимости собирает композиционный корень
@@ -136,7 +141,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ReviewViewModel reviews,
         Random random,
         ThemeChoice? theme = null,
-        StudyProgress? progress = null)
+        StudyProgress? progress = null,
+        DataRecoveryNotice? recovery = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(game);
@@ -155,30 +161,41 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         Updates = updates;
         Random = random;
         _theme = theme ?? ThemeChoice.System;
+        _recoveryNotice = RecoveryText(recovery);
 
         // Прогресс обучения пишет вид: оболочка только сообщает, что он изменился.
         Lessons.ProgressChanged += OnStudyProgressChanged;
         Reviews.ProgressChanged += OnStudyProgressChanged;
     }
 
-    /// <summary>Создаёт оболочку для тестов и дизайнера: недостающие модели собираются по умолчанию.</summary>
+    /// <summary>Создаёт оболочку для тестов и дизайнера: уроки и разбор партий собираются по умолчанию.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="game">Модель представления партии.</param>
     /// <param name="problems">Модель представления задач.</param>
+    /// <param name="updates">Модель обновления: приглашение и ход загрузки.</param>
     /// <param name="random">Источник случайности для сетевого лобби.</param>
+    /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
     /// <remarks>
     /// Внутренний и только для проверок: продукт собирает оболочку композиционным корнем.
-    /// Сборка по умолчанию здесь допустима — это тестовый путь, а не путь приложения.
+    /// Модель обновления приходит явно: модель не читает статические данные приложения
+    /// (<c>backend.md</c>, п. 10).
     /// </remarks>
-    internal ShellViewModel(AppSettings settings, MainViewModel game, ProblemViewModel problems, Random random)
+    internal ShellViewModel(
+        AppSettings settings,
+        MainViewModel game,
+        ProblemViewModel problems,
+        UpdateViewModel updates,
+        Random random,
+        DataRecoveryNotice? recovery = null)
         : this(
             settings,
             game,
             problems,
-            global::GoEngine.App.App.Updates,
+            updates,
             new LessonViewModel(LessonLibrary.All, StudyProgress.Empty),
             new ReviewViewModel(ReviewLibrary.All, StudyProgress.Empty),
-            random)
+            random,
+            recovery: recovery)
     {
     }
 
@@ -230,8 +247,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     /// <summary>Приглашение обновления и ход загрузки: общее с экраном «О программе» состояние.</summary>
     /// <remarks>
-    /// Модель приходит снаружи и по умолчанию берётся у приложения: проверка из «О программе» и
-    /// приглашение в оболочке должны говорить об одном обновлении, а не о двух разных.
+    /// Модель приходит снаружи явно: в <c>AppComposition</c> она одна на приложение, поэтому
+    /// проверка из «О программе» и приглашение в оболочке говорят об одном обновлении, а не о двух.
     /// </remarks>
     public UpdateViewModel Updates { get; }
 
@@ -292,6 +309,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <summary>Выбрана тёмная тема.</summary>
     public bool IsDarkTheme => _theme == ThemeChoice.Dark;
 
+    /// <summary>Уведомление о восстановлении повреждённых файлов данных; пусто — всё в порядке.</summary>
+    /// <remarks>
+    /// Текст собирается из фактов восстановления, собранных хранилищами при запуске: только имена
+    /// файлов и расширение копии, без машинных путей. Уведомление неблокирующее — его закрывает игрок.
+    /// </remarks>
+    public string RecoveryNotice => _recoveryNotice;
+
+    /// <summary>Есть ли уведомление о восстановлении повреждённых данных.</summary>
+    public bool HasRecoveryNotice => _recoveryNotice.Length > 0;
+
     /// <summary>Состояние строки «Главная» для экранного диктора: «выбрано» или «не выбрано».</summary>
     /// <remarks>
     /// Галочка на выбранной строке меню диктору не видна: состояние обязано быть словом
@@ -343,48 +370,54 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _ => "Партия с ИИ: щёлкните по доске, чтобы сделать ход."
     };
 
-    /// <summary>Собирает оболочку для тестов и дизайнера с настройками из файла и оценкой сети.</summary>
+    /// <summary>Собирает оболочку для тестов и дизайнера с настройками партии и оценкой сети.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="random">Источник случайности: передаётся партии и сетевому лобби явно.</param>
+    /// <param name="updates">Модель обновления: приглашение и ход загрузки.</param>
     /// <param name="evaluator">Оценка позиции нейросетью для уровней Дан; <c>null</c> — без сети.</param>
     /// <param name="problems">Задачи; <c>null</c> — взять встроенную библиотеку.</param>
-    /// <param name="updates">Модель обновления; <c>null</c> — общая модель приложения.</param>
     /// <param name="lessons">Уроки; <c>null</c> — встроенная библиотека уроков.</param>
     /// <param name="theme">Выбранное оформление; <c>null</c> — системная тема.</param>
     /// <param name="reviews">Разбор партий; <c>null</c> — встроенная библиотека.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
+    /// <param name="modelSizes">Стороны доски, для которых загружена модель; <c>null</c> — моделей нет.</param>
+    /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
     /// <returns>Оболочку с главным экраном, партией и обучением.</returns>
     /// <remarks>
     /// В продукте не используется: зависимости собирает <c>AppComposition</c>, а оболочка
     /// приходит из контейнера. Метод оставлен для тестов и дизайнера; генератор случайности
-    /// и здесь передаётся снаружи, скрытого общего генератора нет.
+    /// и модель обновления передаются снаружи явно — скрытых общих значений нет.
     /// </remarks>
     public static ShellViewModel Create(
         AppSettings settings,
         Random random,
+        UpdateViewModel updates,
         IPositionEvaluator? evaluator = null,
         IReadOnlyList<Problem>? problems = null,
-        UpdateViewModel? updates = null,
         IReadOnlyList<Lesson>? lessons = null,
         ThemeChoice? theme = null,
         IReadOnlyList<ReviewGame>? reviews = null,
-        StudyProgress? progress = null)
+        StudyProgress? progress = null,
+        IReadOnlySet<int>? modelSizes = null,
+        DataRecoveryNotice? recovery = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
+        ArgumentNullException.ThrowIfNull(updates);
 
         return new(
             settings,
-            new MainViewModel(settings, random, evaluator),
+            new MainViewModel(settings, random, evaluator, modelSizes),
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
-            updates ?? global::GoEngine.App.App.Updates,
+            updates,
             lessons is null ? new LessonViewModel(LessonLibrary.All, progress) : new LessonViewModel(lessons, progress),
             reviews is null
                 ? new ReviewViewModel(ReviewLibrary.All, progress, evaluator)
                 : new ReviewViewModel(reviews, progress, evaluator),
             random,
             theme,
-            progress);
+            progress,
+            recovery);
     }
 
     /// <summary>Проверяет обновление при первом показе оболочки: один раз, в фоне и молча.</summary>
@@ -405,6 +438,23 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _updateCheckStarted = true;
 
         await Updates.CheckAsync(silent: true).ConfigureAwait(true);
+    }
+
+    /// <summary>Закрывает уведомление о восстановлении повреждённых данных.</summary>
+    /// <remarks>
+    /// Уведомление неблокирующее: игрок закрывает его, когда прочитал, а остальные экраны
+    /// продолжают работать. Точечное уведомление об изменении — без полного <c>NotifyAll</c>.
+    /// </remarks>
+    public void DismissRecoveryNotice()
+    {
+        if (_recoveryNotice.Length == 0)
+        {
+            return;
+        }
+
+        _recoveryNotice = string.Empty;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecoveryNotice)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasRecoveryNotice)));
     }
 
     /// <summary>Сообщает виду, что прогресс обучения изменился.</summary>
@@ -560,6 +610,41 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
 
         NotifyAll();
+    }
+
+    /// <summary>Собирает текст уведомления о восстановлении повреждённых данных.</summary>
+    /// <param name="recovery">Накопитель уведомлений; <c>null</c> — повреждений не было.</param>
+    /// <returns>Текст для игрока или пустая строка.</returns>
+    /// <remarks>
+    /// Только имена файлов и расширение резервной копии: машинные пути игроку не показываются.
+    /// </remarks>
+    private static string RecoveryText(DataRecoveryNotice? recovery)
+    {
+        var items = recovery?.Items;
+
+        if (items is null || items.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        List<string> names = [];
+        var allBackupsSaved = true;
+
+        foreach (var item in items)
+        {
+            names.Add(item.FileName);
+            allBackupsSaved &= item.BackupSaved;
+        }
+
+        var single = items.Count == 1;
+        var list = string.Join(", ", names);
+        var backup = allBackupsSaved
+            ? single ? "копия сохранена рядом (.corrupt)" : "копии сохранены рядом (.corrupt)"
+            : "резервную копию сохранить не удалось (подробности в логе)";
+
+        return single
+            ? $"Файл {list} повреждён — данные сброшены к значениям по умолчанию, {backup}."
+            : $"Файлы {list} повреждены — данные сброшены к значениям по умолчанию, {backup}.";
     }
 
     /// <summary>Слово состояния выбора для экранного диктора.</summary>

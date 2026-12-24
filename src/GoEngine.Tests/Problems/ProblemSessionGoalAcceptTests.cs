@@ -55,6 +55,29 @@ public sealed class ProblemSessionGoalAcceptTests
     }
 
     [Fact]
+    public void Ход_Вне_Дерева_ЧтениеПодсказкиНеОткатываетДоску_И_ОтменаРаботает()
+    {
+        // Регрессия (A2): Replay() обнулял _outsideMove и пересобирал доску из _solverMoves,
+        // поэтому чтение Hint/AcceptedMoves после accept по цели откатывало доску и теряло ход.
+        var session = new ProblemSession(CaptureInOneMove());
+        var start = session.Board;
+
+        Assert.Equal(ProblemVerdict.Solved, session.Play(new Point(1, 2)));
+        Assert.True(session.CanBack);
+
+        _ = session.Hint;
+        _ = session.AcceptedMoves;
+
+        Assert.Equal(ProblemState.Solved, session.State);
+        Assert.Equal(StoneColor.Empty, session.Board.At(new Point(1, 1)));
+        Assert.True(session.Back());
+        Assert.False(session.CanBack);
+        Assert.Equal(ProblemState.InProgress, session.State);
+        Assert.Equal(StoneColor.White, session.Board.At(new Point(1, 1)));
+        Assert.Same(start, session.Board);
+    }
+
+    [Fact]
     public void Ход_Вне_Дерева_И_Без_Цели_Даёт_Неверно()
     {
         var session = new ProblemSession(CaptureInOneMove());

@@ -1,3 +1,4 @@
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services;
@@ -38,8 +39,9 @@ public static class SettingsStore
 
     /// <summary>Читает настройки из файла.</summary>
     /// <param name="path">Путь к файлу; <c>null</c> — путь по умолчанию.</param>
+    /// <param name="recovery">Накопитель уведомлений о восстановлении повреждённых данных; <c>null</c> — не собирать.</param>
     /// <returns>Настройки: из файла, иначе значения по умолчанию.</returns>
-    public static AppSettings Load(string? path = null)
+    public static AppSettings Load(string? path = null, DataRecoveryNotice? recovery = null)
     {
         var file = path ?? DefaultPath;
 
@@ -50,10 +52,17 @@ public static class SettingsStore
 
         try
         {
-            var settings = AppSettings.Parse(File.ReadAllText(file));
+            var text = File.ReadAllText(file);
+            var settings = AppSettings.Parse(text);
 
             if (settings is null)
             {
+                CorruptFileBackup.Preserve(
+                    file,
+                    text,
+                    recovery,
+                    reason => AppLogMessages.SettingsLoadFailed(AppLog.For(nameof(SettingsStore)), reason));
+
                 return AppSettings.Default;
             }
 
@@ -91,7 +100,7 @@ public static class SettingsStore
                 _ = Directory.CreateDirectory(folder);
             }
 
-            File.WriteAllText(file, settings.ToJson());
+            AtomicFile.WriteAllText(file, settings.ToJson());
 
             return Result.Ok();
         }
@@ -103,5 +112,46 @@ public static class SettingsStore
         {
             return Result.Fail($"Нет доступа к файлу настроек: {exception.Message}");
         }
+        catch (ArgumentException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу настроек: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу настроек: {exception.Message}");
+        }
+    }
+
+}
+
+/// <summary>Сведения о повреждённом файле данных, который сброшен к значениям по умолчанию.</summary>
+/// <param name="FileName">Имя файла без каталога: путь пользователю не показывается.</param>
+/// <param name="BackupSaved">Сохранена ли резервная копия рядом с суффиксом <c>.corrupt</c>.</param>
+public sealed record DataRecovery(string FileName, bool BackupSaved);
+
+/// <summary>Накопитель уведомлений о восстановлении повреждённых файлов данных.</summary>
+/// <remarks>
+/// Создаётся один на запуск композиционным корнем и передаётся хранилищам и оболочке через DI:
+/// модель представления не читает статический сервис-локатор (<c>backend.md</c>, п. 6).
+/// </remarks>
+public sealed class DataRecoveryNotice
+{
+    /// <summary>Накопленные записи до обновления снимка.</summary>
+    private readonly List<DataRecovery> _items = [];
+
+    /// <summary>Неизменяемый снимок последних записей для повторного чтения без аллокаций.</summary>
+    private IReadOnlyList<DataRecovery> _snapshot = Array.Empty<DataRecovery>();
+
+    /// <summary>Восстановленные файлы в порядке обнаружения.</summary>
+    public IReadOnlyList<DataRecovery> Items => _snapshot;
+
+    /// <summary>Запоминает факт восстановления файла.</summary>
+    /// <param name="recovery">Сведения о восстановлении.</param>
+    public void Report(DataRecovery recovery)
+    {
+        ArgumentNullException.ThrowIfNull(recovery);
+
+        _items.Add(recovery);
+        _snapshot = Array.AsReadOnly(_items.ToArray());
     }
 }

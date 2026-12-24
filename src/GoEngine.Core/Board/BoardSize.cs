@@ -49,9 +49,12 @@ public readonly record struct BoardSize
     /// <summary>Количество точек на доске.</summary>
     public int Area => Value * Value;
 
-    /// <summary>Лимит ходов партии по умолчанию: два хода на каждую точку доски.</summary>
-    /// <remarks>Для доски 9×9 это 162 хода — ограничение из <c>GO_RULES.md</c>, п. 8 для партий AI.</remarks>
-    public int DefaultMoveLimit => 2 * Area;
+    /// <summary>Лимит ходов партии по умолчанию: четыре хода на каждую точку (по два на игрока).</summary>
+    /// <remarks>
+    /// Ограничение из <c>GO_RULES.md</c>, п. 8: для партий AI — <c>2 × size × size</c> ходов
+    /// на игрока, то есть <c>4 × Area</c> на партию. Для доски 9×9 это 324 хода.
+    /// </remarks>
+    public int DefaultMoveLimit => 4 * Area;
 
     /// <summary>Возвращает размер в виде «9×9».</summary>
     /// <returns>Сторона доски, повторённая дважды через знак умножения.</returns>

@@ -46,36 +46,59 @@ internal static class AtariHeuristics
     /// <remarks>
     /// Случайные playout'ы чаще всего губят свои группы тем, что сами закрывают их дамэ,
     /// в том числе заполняют собственный глаз. Проверка считается без копии доски: дамэ будущей
-    /// группы — пустые соседи точки плюс дамэ соседних своих групп, кроме самой точки.
-    /// Захват противника в расчёт не берётся: ходы-захваты разбираются эвристиками атари раньше.
+    /// группы — пустые соседи её камней плюс точки снятых групп противника, кроме самой точки хода.
+    /// Снятые камни обязательны: захват освобождает дамэ, и без них ход-захват ошибочно
+    /// считался бы самоатари (регрессия G6#10).
     /// </remarks>
     internal static bool LeavesOwnGroupInAtari(Board board, Move move)
     {
         var color = move.Color;
-        HashSet<Point> liberties = [];
+        var opponent = color.Opponent();
+        HashSet<Point> ownStones = [move.Point];
+        HashSet<Point> captured = [];
         HashSet<Point> visited = [];
 
         foreach (var neighbor in move.Point.Neighbors(board.Size))
         {
             var neighborColor = board.At(neighbor);
 
-            if (neighborColor == StoneColor.Empty)
-            {
-                liberties.Add(neighbor);
-                continue;
-            }
-
-            if (neighborColor != color || !visited.Add(neighbor))
+            if (neighborColor == StoneColor.Empty || !visited.Add(neighbor))
             {
                 continue;
             }
 
             var group = GroupTracker.FindGroup(board, neighbor);
             visited.UnionWith(group.Stones);
-            liberties.UnionWith(group.Liberties);
+
+            if (neighborColor == color)
+            {
+                ownStones.UnionWith(group.Stones);
+            }
+            else if (neighborColor == opponent
+                && group.Liberties.Count == 1
+                && group.Liberties.Contains(move.Point))
+            {
+                captured.UnionWith(group.Stones);
+            }
         }
 
-        liberties.Remove(move.Point);
+        HashSet<Point> liberties = [];
+
+        foreach (var stone in ownStones)
+        {
+            foreach (var neighbor in stone.Neighbors(board.Size))
+            {
+                if (neighbor == move.Point)
+                {
+                    continue;
+                }
+
+                if (board.At(neighbor) == StoneColor.Empty || captured.Contains(neighbor))
+                {
+                    liberties.Add(neighbor);
+                }
+            }
+        }
 
         return liberties.Count <= 1;
     }

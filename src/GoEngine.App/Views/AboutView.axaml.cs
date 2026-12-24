@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.VisualTree;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
@@ -19,8 +20,9 @@ namespace GoEngine.App.Views;
 /// (замечание пользователя 2026-10-06).
 /// </para>
 /// <para>
-/// Состояние обновления берётся у общей модели (<c>App.Updates</c>) — той же, что показывает
-/// приглашение в оболочке: иначе проценты в двух местах считались бы по-разному.
+/// Состояние обновления берётся у модели, переданной хозяином экрана
+/// (<see cref="Attach"/>): оболочка передаёт общую модель обновления, чтобы проценты
+/// здесь и в приглашении считались одинаково. Сервис-локатор в виде запрещён (backend.md, п. 10).
 /// </para>
 /// </remarks>
 public sealed partial class AboutView : UserControl
@@ -28,8 +30,8 @@ public sealed partial class AboutView : UserControl
     /// <summary>Кнопки, которые выключаются на время проверки, скачивания и установки.</summary>
     private static readonly string[] UpdateButtons = ["CheckUpdatesButton", "InstallUpdateButton"];
 
-    /// <summary>Модель обновления: та же, что у приглашения в оболочке.</summary>
-    private readonly UpdateViewModel _updates = global::GoEngine.App.App.Updates;
+    /// <summary>Модель обновления: приходит от хозяина экрана; <c>null</c> — ещё не передана.</summary>
+    private UpdateViewModel? _updates;
 
     /// <summary>Создаёт экран «О программе» и показывает текущее состояние.</summary>
     public AboutView()
@@ -56,7 +58,53 @@ public sealed partial class AboutView : UserControl
             logsButton.Click += OnOpenLogsClick;
         }
 
+        if (this.FindControl<Button>("CopyReportButton") is { } copyReportButton)
+        {
+            copyReportButton.Click += OnCopyReportClick;
+        }
+
+        if (this.FindControl<Button>("OpenIssuesButton") is { } issuesButton)
+        {
+            issuesButton.Click += OnOpenIssuesClick;
+        }
+
+        if (this.FindControl<Button>("ShareLogButton") is { } shareButton)
+        {
+            shareButton.Click += OnShareLogClick;
+        }
+
         Refresh();
+    }
+
+    /// <summary>Передаёт экрану модель обновления и показывает её состояние.</summary>
+    /// <param name="updates">Модель обновления хозяина экрана.</param>
+    /// <remarks>
+    /// Вызывается оболочкой после загрузки разметки: сама разметка конструктор вида без
+    /// параметров не знает, какую модель обновления показать. Повторная передача той же
+    /// модели ничего не делает.
+    /// </remarks>
+    public void Attach(UpdateViewModel updates)
+    {
+        ArgumentNullException.ThrowIfNull(updates);
+
+        if (ReferenceEquals(_updates, updates))
+        {
+            return;
+        }
+
+        if (_updates is not null)
+        {
+            _updates.PropertyChanged -= OnUpdatesChanged;
+        }
+
+        _updates = updates;
+
+        if (this.IsAttachedToVisualTree())
+        {
+            _updates.PropertyChanged += OnUpdatesChanged;
+        }
+
+        RefreshUpdates();
     }
 
     /// <summary>Обновляет сведения о сборке, моделях и логах.</summary>
@@ -70,7 +118,173 @@ public sealed partial class AboutView : UserControl
         ShowVersion();
         ShowModels();
         ShowLogs();
+        ShowReportProblem();
         RefreshUpdates();
+    }
+
+    /// <summary>Показывает шаги сообщения о проблеме: что описать и какой лог приложить.</summary>
+    /// <remarks>
+    /// Локальная часть канала поддержки (G1#10): путь к логам уже показан выше, здесь —
+    /// что написать и что приложить. Пересылка файла на Android требует отдельной головы
+    /// и остаётся за её пределами.
+    /// </remarks>
+    private void ShowReportProblem()
+    {
+        if (this.FindControl<TextBlock>("ReportProblemText") is { } report)
+        {
+            report.Text = ProblemReportInstructions;
+        }
+
+        if (this.FindControl<Button>("ShareLogButton") is { } shareButton)
+        {
+            shareButton.IsVisible = LogSharing.IsAvailable;
+        }
+    }
+
+    /// <summary>Адрес канала обратной связи проекта.</summary>
+    internal const string IssuesUrl = "https://github.com/Dzirt089/Go-Engine/issues";
+
+    /// <summary>Инструкция игроку для сообщения о проблеме.</summary>
+    private const string ProblemReportInstructions =
+        "Опишите шаги, что вы делали, что ожидали и что получилось. Укажите версию из первой строки "
+        + "и приложите лог из папки выше (или копию из сообщения о сбое).";
+
+    /// <summary>Копирует сведения о проблеме в буфер обмена: версию, модели и путь логов.</summary>
+    /// <param name="sender">Кнопка копирования.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnCopyReportClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        _ = CopyReportAsync();
+    }
+
+    /// <summary>Копирует сведения о проблеме в буфер обмена.</summary>
+    /// <returns>Задача копирования.</returns>
+    internal async Task CopyReportAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(ProblemReportText());
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ViewLogMessages.BackgroundOperationFailed(
+                AppLog.For<AboutView>(),
+                "Копирование сведений о проблеме",
+                exception.Message);
+        }
+    }
+
+    /// <summary>Открывает страницу Issues проекта в системном браузере.</summary>
+    /// <param name="sender">Кнопка «Открыть Issues».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnOpenIssuesClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        _ = OpenIssuesAsync();
+    }
+
+    /// <summary>Открывает ссылку на Issues безопасно для вида.</summary>
+    /// <returns>Задача открытия.</returns>
+    /// <remarks>
+    /// Отказ платформы не должен ронять экран: вид пишет причину в лог и остаётся рабочим.
+    /// Без <see cref="TopLevel"/> или <c>Launcher</c> запуск URI недоступен, и причина тоже
+    /// попадает в лог, а не теряется молча (F9).
+    /// </remarks>
+    internal Task OpenIssuesAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        {
+            return OpenIssuesAsync(uri => launcher.LaunchUriAsync(uri));
+        }
+
+        return OpenIssuesAsync(null);
+    }
+
+    /// <summary>Открывает ссылку на Issues через переданный запуск URI.</summary>
+    /// <param name="launcher">Запуск URI; <c>null</c> — платформа не предоставила лаунчер.</param>
+    /// <returns>Задача открытия.</returns>
+    /// <remarks>
+    /// Вынесено отдельно, чтобы тест мог проверить адрес и ветки отказа без окна и платформы.
+    /// </remarks>
+    internal async Task OpenIssuesAsync(Func<Uri, Task<bool>>? launcher)
+    {
+        try
+        {
+            if (launcher is null)
+            {
+                ViewLogMessages.BackgroundOperationFailed(
+                    AppLog.For<AboutView>(),
+                    "Открытие страницы Issues",
+                    "платформа не предоставила средство открытия ссылок");
+                return;
+            }
+
+            var opened = await launcher(new Uri(IssuesUrl));
+            if (!opened)
+            {
+                ViewLogMessages.BackgroundOperationFailed(
+                    AppLog.For<AboutView>(),
+                    "Открытие страницы Issues",
+                    "платформа не открыла ссылку");
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ViewLogMessages.BackgroundOperationFailed(
+                AppLog.For<AboutView>(),
+                "Открытие страницы Issues",
+                exception.Message);
+        }
+    }
+
+    /// <summary>Отправляет лог через зарегистрированное платформенное действие.</summary>
+    /// <param name="sender">Кнопка «Поделиться логом».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnShareLogClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        _ = ShareLogAsync();
+    }
+
+    /// <summary>Вызывает шаринг лога и пишет отказ в лог.</summary>
+    /// <returns>Задача действия.</returns>
+    internal Task ShareLogAsync()
+    {
+        var result = LogSharing.Share();
+        if (!result.IsSuccess)
+        {
+            ViewLogMessages.BackgroundOperationFailed(
+                AppLog.For<AboutView>(),
+                "Отправка лога",
+                result.Error ?? "шаринг недоступен");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Собирает текст сведений о проблеме для буфера обмена.</summary>
+    /// <returns>Версия, состояние моделей, путь логов и подсказка, что описать.</returns>
+    internal string ProblemReportText()
+    {
+        var version = this.FindControl<TextBlock>("VersionText")?.Text ?? string.Empty;
+        var models = this.FindControl<TextBlock>("ModelsText")?.Text ?? string.Empty;
+        var logs = this.FindControl<TextBlock>("LogsText")?.Text ?? string.Empty;
+
+        return string.Join(
+            Environment.NewLine,
+            version,
+            models,
+            logs,
+            ProblemReportInstructions);
     }
 
     /// <summary>Показывает номер сборки и её полное имя в подсказке.</summary>
@@ -178,10 +392,13 @@ public sealed partial class AboutView : UserControl
     {
         base.OnAttachedToVisualTree(e);
 
-        // Снятие перед подпиской: повторное подключение того же вида не должно удваивать
-        // обработчик — иначе на каждое изменение состояния полоса обновлялась бы дважды.
-        _updates.PropertyChanged -= OnUpdatesChanged;
-        _updates.PropertyChanged += OnUpdatesChanged;
+        if (_updates is not null)
+        {
+            // Снятие перед подпиской: повторное подключение того же вида не должно удваивать
+            // обработчик — иначе на каждое изменение состояния полоса обновлялась бы дважды.
+            _updates.PropertyChanged -= OnUpdatesChanged;
+            _updates.PropertyChanged += OnUpdatesChanged;
+        }
 
         Refresh();
     }
@@ -190,7 +407,10 @@ public sealed partial class AboutView : UserControl
     /// <param name="e">Признак отключения от дерева видов.</param>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        _updates.PropertyChanged -= OnUpdatesChanged;
+        if (_updates is not null)
+        {
+            _updates.PropertyChanged -= OnUpdatesChanged;
+        }
 
         base.OnDetachedFromVisualTree(e);
     }
@@ -207,17 +427,17 @@ public sealed partial class AboutView : UserControl
     /// Обработчик не <c>async void</c> (<c>AGENTS.md</c>, п. 11): задача запускается отдельно,
     /// а ход дела и исход показывает модель обновления — та же, что и у приглашения в оболочке.
     /// </remarks>
-    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e) => _ = _updates.CheckAsync();
+    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e) => _ = _updates?.CheckAsync();
 
     /// <summary>Скачивает и устанавливает найденное обновление.</summary>
     /// <param name="sender">Кнопка «Скачать и установить».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnInstallUpdateClick(object? sender, RoutedEventArgs e) => _ = _updates.DownloadAndInstallAsync();
+    private void OnInstallUpdateClick(object? sender, RoutedEventArgs e) => _ = _updates?.DownloadAndInstallAsync();
 
     /// <summary>Останавливает скачивание обновления.</summary>
     /// <param name="sender">Кнопка «Отмена».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnCancelUpdateClick(object? sender, RoutedEventArgs e) => _updates.Cancel();
+    private void OnCancelUpdateClick(object? sender, RoutedEventArgs e) => _updates?.Cancel();
 
     /// <summary>Показывает состояние обновления: строку, полосу хода и кнопки.</summary>
     /// <remarks>
@@ -226,32 +446,43 @@ public sealed partial class AboutView : UserControl
     /// </remarks>
     private void RefreshUpdates()
     {
+        if (_updates is not { } updates)
+        {
+            // До передачи модели (разметка и дизайнер) показывать нечего: кнопки не действуют.
+            if (this.FindControl<TextBlock>("UpdateStatusText") is { } emptyStatus)
+            {
+                emptyStatus.Text = string.Empty;
+            }
+
+            return;
+        }
+
         if (this.FindControl<TextBlock>("UpdateStatusText") is { } status)
         {
-            status.Text = _updates.StatusText;
+            status.Text = updates.StatusText;
         }
 
         if (this.FindControl<ProgressBar>("UpdateProgressBar") is { } bar)
         {
             // Установку по шагам не измерить: полоса идёт сама, а не показывает выдуманные проценты.
-            bar.IsIndeterminate = _updates.IsProgressIndeterminate;
-            bar.Value = _updates.Percent;
-            bar.IsVisible = _updates.IsProgressVisible;
+            bar.IsIndeterminate = updates.IsProgressIndeterminate;
+            bar.Value = updates.Percent;
+            bar.IsVisible = updates.IsProgressVisible;
         }
 
         if (this.FindControl<Button>("InstallUpdateButton") is { } installButton)
         {
-            installButton.IsVisible = _updates.IsUpdateNowVisible;
+            installButton.IsVisible = updates.IsUpdateNowVisible;
         }
 
         if (this.FindControl<Button>("CancelUpdateButton") is { } cancelButton)
         {
-            cancelButton.IsVisible = _updates.IsCancelVisible;
+            cancelButton.IsVisible = updates.IsCancelVisible;
         }
 
-        var busy = _updates.Stage == UpdateStage.Checking
-            || _updates.Stage == UpdateStage.Downloading
-            || _updates.Stage == UpdateStage.Installing;
+        var busy = updates.Stage == UpdateStage.Checking
+            || updates.Stage == UpdateStage.Downloading
+            || updates.Stage == UpdateStage.Installing;
 
         foreach (var name in UpdateButtons)
         {

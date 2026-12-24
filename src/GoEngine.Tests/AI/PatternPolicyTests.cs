@@ -91,6 +91,25 @@ public sealed class PatternPolicyTests
     }
 
     [Fact]
+    public void PatternPolicy_ЗахватВАтари_НеСчитаетсяСамоАтари()
+    {
+        // Регрессия G6#10: ход снимает белую группу в атари и получает два дамэ на освободившихся
+        // точках, а проверка без учёта снятия считала свою группу в атари и отвергала захват.
+        var board = StoneGrid(
+            (4, 3, StoneColor.White),
+            (3, 3, StoneColor.Black),
+            (5, 3, StoneColor.Black),
+            (4, 2, StoneColor.Black),
+            (3, 4, StoneColor.White),
+            (4, 5, StoneColor.White));
+        var policy = new PatternPolicy(new PlayoutConfig(1.0, 0.0));
+
+        var move = policy.SelectMove(board, StoneColor.Black, new Random(Seed));
+
+        Assert.Equal(new Point(4, 4), move.Point);
+    }
+
+    [Fact]
     public void PatternPolicy_Atari_Escape_Приоритет()
     {
         var board = AtariToRescue();

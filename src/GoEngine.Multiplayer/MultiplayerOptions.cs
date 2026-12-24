@@ -54,6 +54,21 @@ public sealed record MultiplayerOptions
     /// <summary>Сколько живёт запись комнаты без нового объявления.</summary>
     public TimeSpan RoomLifetime { get; init; } = TimeSpan.FromSeconds(6);
 
+    /// <summary>Сколько комнат наблюдатель хранит одновременно.</summary>
+    /// <remarks>Защита от UDP-флуда разными кодами комнат: старые записи вытесняются (G2#4).</remarks>
+    public int MaxRooms { get; init; } = 64;
+
+    /// <summary>Сколько объявлений с одного адреса принимается за секунду.</summary>
+    /// <remarks>Обычный хозяин шлёт одно объявление в 1,5 секунды; лимит оставляет запас и режет флуд.</remarks>
+    public int MaxAnnouncementsPerAddressPerSecond { get; init; } = 64;
+
+    /// <summary>Сколько подключений хозяин обрабатывает одновременно.</summary>
+    /// <remarks>
+    /// Молчащий TCP-клиент и ожидание решения хозяина не должны блокировать приём других гостей;
+    /// лимит ограничивает число параллельных рукопожатий и заявок (G6#7/G2#3).
+    /// </remarks>
+    public int MaxConcurrentConnections { get; init; } = 16;
+
     /// <summary>UDP-порт, на котором гости слушают объявления комнат.</summary>
     public int DiscoveryPort { get; init; } = 47812;
 

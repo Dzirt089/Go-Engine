@@ -602,6 +602,23 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Ошибка_Сохранения_Темы_Показывается_В_Меню()
+    {
+        // G1#2: выбор темы применялся, а отказ записи файла терялся молча — после перезапуска
+        // игрок не понимал, почему тема снова прежняя.
+        var (view, shell) = Start();
+        OnPhone(view);
+        view.SaveTheme = _ => Result.Fail("Не удалось сохранить оформление: нет доступа к файлу");
+
+        shell.SelectTheme(ThemeChoice.Dark);
+
+        var error = view.MenuArea!.FindControl<TextBlock>("ThemeErrorText");
+        Assert.NotNull(error);
+        Assert.True(error!.IsVisible, "ошибка сохранения темы не показана");
+        Assert.Contains("Не удалось сохранить оформление", error.Text ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Подтверждение_Выхода_Скрыто_При_Запуске()
     {
         var (view, _) = Start();
@@ -853,6 +870,55 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public async Task Кнопка_Назад_В_Сетевом_Лобби_Скрывает_Оверлей_Сразу()
+    {
+        var (view, _) = Start();
+        OnPhone(view);
+        view.ShowNetworkLobby();
+        Assert.True(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+
+        Click(view.FindControl<Button>("NetworkBackButton")!);
+
+        Assert.False(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+        await view.NetworkCloseTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Повторное_Открытие_Лобби_После_Назад_Не_Закрывается_Прежним_Закрытием()
+    {
+        var (view, _) = Start();
+        OnPhone(view);
+        view.ShowNetworkLobby();
+        view.HandleBack();
+        var previousClose = view.NetworkCloseTask;
+
+        view.ShowNetworkLobby();
+
+        await previousClose.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+        view.HandleBack();
+        await view.NetworkCloseTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Смена_Раздела_После_Назад_Не_Перекрывается_Закрытием_Лобби()
+    {
+        var (view, shell) = Start();
+        OnPhone(view);
+        view.ShowNetworkLobby();
+        Assert.True(shell.IsHomeSection);
+        view.HandleBack();
+
+        Click(view.FindControl<Button>("NavLessonButton")!);
+
+        Assert.True(shell.IsLessonSection);
+        await view.NetworkCloseTask.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+        Assert.True(shell.IsLessonSection);
+    }
+
+    [Fact]
     public void Назад_Из_Обучения_Во_Время_Сетевой_Партии_Возвращает_На_Главную()
     {
         // Сеть идёт в фоне, но игрок сейчас в обучении: «Назад» — шаг вверх по иерархии,
@@ -1042,7 +1108,12 @@ public sealed class ShellStartTests
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(settings, game, new ProblemViewModel(), new Random(TestViewModel.Seed));
+        var shell = new ShellViewModel(
+            settings,
+            game,
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
 
         return (new ShellView(shell), shell);
     }

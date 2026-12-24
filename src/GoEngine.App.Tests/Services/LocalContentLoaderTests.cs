@@ -176,6 +176,68 @@ public sealed class LocalContentLoaderTests
         });
     }
 
+    [Fact]
+    public void Задачи_ПустойФайл_ДаётОтказСИменемФайла()
+    {
+        WithDirectory(directory =>
+        {
+            File.WriteAllText(Path.Combine(directory, "empty.sgf"), "  \r\n");
+
+            var loaded = LocalContentLoader.LoadProblems(directory);
+
+            Assert.False(loaded.IsSuccess);
+            Assert.Contains("empty.sgf", loaded.Error, StringComparison.Ordinal);
+            Assert.Contains("пуст", loaded.Error!, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Уроки_ПустойФайл_ДаётОтказСИменемФайла()
+    {
+        WithDirectory(directory =>
+        {
+            File.WriteAllText(Path.Combine(directory, "empty.json"), " \t ");
+
+            var loaded = LocalContentLoader.LoadLessons(directory);
+
+            Assert.False(loaded.IsSuccess);
+            Assert.Contains("empty.json", loaded.Error, StringComparison.Ordinal);
+            Assert.Contains("пуст", loaded.Error!, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Разборы_ПустойФайл_ДаётОтказСИменемФайла()
+    {
+        WithDirectory(directory =>
+        {
+            File.WriteAllText(Path.Combine(directory, "empty.json"), string.Empty);
+
+            var loaded = LocalContentLoader.LoadReviews(directory);
+
+            Assert.False(loaded.IsSuccess);
+            Assert.Contains("empty.json", loaded.Error, StringComparison.Ordinal);
+            Assert.Contains("пуст", loaded.Error!, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Задачи_ЗанятыйФайл_ДаётОтказЧтенияСИменемФайла()
+    {
+        WithDirectory(directory =>
+        {
+            var path = Path.Combine(directory, "locked.sgf");
+            File.WriteAllText(path, SimpleProblem);
+            using var lockStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+            var loaded = LocalContentLoader.LoadProblems(directory);
+
+            Assert.False(loaded.IsSuccess);
+            Assert.Contains("locked.sgf", loaded.Error, StringComparison.Ordinal);
+            Assert.Contains("не удалось прочитать", loaded.Error!, StringComparison.Ordinal);
+        });
+    }
+
     private static void WithDirectory(Action<string> test)
     {
         var directory = Path.Combine(Path.GetTempPath(), "goengine-content-" + Guid.NewGuid().ToString("N"));

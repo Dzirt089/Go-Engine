@@ -7,8 +7,11 @@ namespace GoEngine.Multiplayer;
 internal static class RoomDiscoveryProtocol
 {
     internal const string Magic = "goengine-room";
-    internal const int ProtocolVersion = 1;
+
+    /// <summary>Версия формата объявления: 2 добавила отпечаток открытого ключа хозяина.</summary>
+    internal const int ProtocolVersion = 2;
     internal const int MaxPacketBytes = 2048;
+    private const int FingerprintLength = 64;
 
     private static readonly JsonSerializerOptions Options = new();
 
@@ -26,7 +29,8 @@ internal static class RoomDiscoveryProtocol
             HostAvatarId = room.HostAvatarId,
             RoomNumber = room.RoomNumber,
             BoardSize = room.BoardSize,
-            TcpPort = room.TcpPort
+            TcpPort = room.TcpPort,
+            HostFingerprint = room.HostFingerprint.ToLowerInvariant()
         };
 
         return JsonSerializer.SerializeToUtf8Bytes(packet, Options);
@@ -50,7 +54,8 @@ internal static class RoomDiscoveryProtocol
                 || packet.HostAvatarId is < 0 or > 7
                 || packet.RoomNumber is < 1 or > 999
                 || packet.BoardSize is not (9 or 13 or 19)
-                || packet.TcpPort is < 1 or > 65535)
+                || packet.TcpPort is < 1 or > 65535
+                || !IsValidFingerprint(packet.HostFingerprint))
             {
                 return false;
             }
@@ -61,7 +66,8 @@ internal static class RoomDiscoveryProtocol
                 packet.RoomNumber!.Value,
                 packet.BoardSize!.Value,
                 packet.TcpPort!.Value,
-                packet.ProtocolVersion!.Value);
+                packet.ProtocolVersion!.Value,
+                packet.HostFingerprint!.ToLowerInvariant());
             return true;
         }
         catch (JsonException)
@@ -75,6 +81,12 @@ internal static class RoomDiscoveryProtocol
         gameId is not null
         && (gameId.Length == 6 && gameId.All(char.IsAsciiDigit)
             || Guid.TryParseExact(gameId, "N", out _));
+
+    /// <summary>Отпечаток — SHA-256 hex: без него объявление нельзя привязать к сертификату хозяина.</summary>
+    private static bool IsValidFingerprint(string? fingerprint) =>
+        fingerprint is not null
+        && fingerprint.Length == FingerprintLength
+        && fingerprint.All(static symbol => char.IsAsciiHexDigit(symbol));
 
     private sealed record RoomPacket
     {
@@ -98,5 +110,8 @@ internal static class RoomDiscoveryProtocol
 
         [JsonPropertyName("port")]
         public int? TcpPort { get; init; }
+
+        [JsonPropertyName("fp")]
+        public string? HostFingerprint { get; init; }
     }
 }

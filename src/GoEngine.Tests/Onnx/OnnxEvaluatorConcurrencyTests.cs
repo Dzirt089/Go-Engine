@@ -51,8 +51,9 @@ public sealed class OnnxEvaluatorConcurrencyTests
 
         Task.WaitAll([.. workers, swaps]);
 
-        // Отказы при подмене допустимы (модель на миг не та), падение процесса — нет.
-        Assert.True(failures >= 0);
+        // Оценка держит _sync, а сессия освобождается только под ним же: отказов быть не должно,
+        // и смена модели не должна ронять процесс в нативном коде.
+        Assert.Equal(0, failures);
     }
 
     [ModelFact]

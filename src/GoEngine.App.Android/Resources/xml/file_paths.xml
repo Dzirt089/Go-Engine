@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Пути, которые FileProvider отдаёт системе при установке обновления. Каталог updates лежит
-  в личных файлах приложения на внешнем носителе: туда складывается скачанный APK.
+  Пути, которые FileProvider отдаёт системе: каталог updates — скачанный APK для установки,
+  logs — файл лога для системного меню «Поделиться». Логи пишутся в каталог приложения
+  на внешнем носителе, поэтому перечислены и запасные личные/cache-каталоги (MainActivity).
 -->
 <paths>
   <external-files-path name="updates" path="updates/" />
+  <external-files-path name="logs" path="logs/" />
+  <files-path name="internal_logs" path="logs/" />
+  <cache-path name="cache_logs" path="logs/" />
 </paths>

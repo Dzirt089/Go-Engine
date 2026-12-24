@@ -95,8 +95,17 @@
             <TextBlock x:Name="MessageText"
                        Text="{Binding Message}"
                        IsVisible="{Binding HasMessage}"
+                       AutomationProperties.LiveSetting="Polite"
                        TextWrapping="Wrap"
                        FontWeight="SemiBold" />
+
+            <!-- Ошибка экспорта разбора (G1#7): раньше оставалась только в логе, и игрок
+                 был уверен, что файл сохранён. Объявляется диктору как важное сообщение. -->
+            <TextBlock x:Name="ExportMessageText"
+                       Foreground="{DynamicResource AppDangerBrush}"
+                       AutomationProperties.LiveSetting="Assertive"
+                       TextWrapping="Wrap"
+                       IsVisible="False" />
 
             <TextBlock x:Name="MoveCounterText"
                        Text="{Binding MoveCounter}"

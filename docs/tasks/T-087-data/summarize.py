@@ -1,6 +1,6 @@
 import csv, glob, os, collections
 
-base = r"C:\Users\teho19\AppData\Local\Temp\gigatool\go-verify\results"
+base = os.environ.get("GO_VERIFY_RESULTS", os.path.join("artifacts", "go-verify", "results"))
 print("=== HUMAN SL (app level vs KataGo human profile) ===")
 for path in sorted(glob.glob(os.path.join(base, "human-*.csv"))):
     rows = list(csv.DictReader(open(path, encoding="utf-8"), delimiter=";"))
@@ -40,7 +40,7 @@ for fname in ("gnugo-13x13.csv", "gnugo-19x19.csv"):
             print(f"{r['app_level']} {r['app_color']} {r['winner']} {r['black']}:{r['white']} {r['moves']} {r['seconds']}s")
 
 print("\n=== Internal calibration (artifacts/recheck) ===")
-for path in sorted(glob.glob(r"D:\Harness\Work\Go-Engine\artifacts\recheck\*.csv")):
+for path in sorted(glob.glob(os.path.join("artifacts", "recheck", "*.csv"))):
     print("--", os.path.basename(path))
     rows = list(csv.DictReader(open(path, encoding="utf-8"), delimiter=";"))
     for r in rows:

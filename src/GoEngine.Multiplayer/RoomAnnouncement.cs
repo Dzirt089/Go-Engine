@@ -9,7 +9,8 @@ internal sealed class RoomAnnouncement
         int roomNumber,
         int boardSize,
         int tcpPort,
-        int protocolVersion)
+        int protocolVersion,
+        string hostFingerprint)
     {
         GameId = gameId;
         HostAvatarId = hostAvatarId;
@@ -17,6 +18,7 @@ internal sealed class RoomAnnouncement
         BoardSize = boardSize;
         TcpPort = tcpPort;
         ProtocolVersion = protocolVersion;
+        HostFingerprint = hostFingerprint;
     }
 
     internal string GameId { get; }
@@ -30,4 +32,7 @@ internal sealed class RoomAnnouncement
     internal int TcpPort { get; }
 
     internal int ProtocolVersion { get; }
+
+    /// <summary>SHA-256 открытого ключа TLS-сертификата хозяина (hex в нижнем регистре).</summary>
+    internal string HostFingerprint { get; }
 }

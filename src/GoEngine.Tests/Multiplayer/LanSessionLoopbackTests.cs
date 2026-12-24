@@ -1,3 +1,4 @@
+using System.Reflection;
 using GoEngine.Core;
 using GoEngine.Multiplayer;
 
@@ -65,8 +66,8 @@ public sealed class LanSessionLoopbackTests
         var options = new MultiplayerOptions
         {
             PreferredTcpPort = 0,
-            HandshakeTimeout = TimeSpan.FromSeconds(5),
-            JoinDecisionTimeout = TimeSpan.FromSeconds(20)
+            HandshakeTimeout = TimeSpan.FromMilliseconds(300),
+            JoinDecisionTimeout = TimeSpan.FromSeconds(10)
         };
         await using var host = new LanGameHost(options);
         var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 43, boardSize: 9, timeout.Token);
@@ -81,7 +82,7 @@ public sealed class LanSessionLoopbackTests
         // Хозяин получил заявку, но думает дольше HandshakeTimeout: гость обязан ждать
         // решения человека (JoinDecisionTimeout), а не обрывать соединение.
         await requested.Task.WaitAsync(TimeSpan.FromSeconds(15), timeout.Token);
-        await Task.Delay(TimeSpan.FromSeconds(7), timeout.Token);
+        await Task.Delay(TimeSpan.FromMilliseconds(700), timeout.Token);
 
         var accepted = await host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
         Assert.True(accepted.IsSuccess, accepted.Error);
@@ -200,12 +201,138 @@ public sealed class LanSessionLoopbackTests
             var rejected = await resume.ReceiveAsync(timeout.Token);
 
             Assert.False(rejected.Accepted);
+            Assert.Equal(LanErrorCodes.GameNotFound, rejected.Code);
             Assert.Equal("Партия уже окончена.", rejected.Message);
         }
         finally
         {
             await resume.DisposeAsync();
         }
+    }
+
+    [TlsFact]
+    public async Task Второй_Гость_Получает_Отказ_Занятой_Комнаты()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 50, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+
+        await using var firstGuest = new LanGameClient(options);
+        var started = await firstGuest.JoinAsync(room, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+
+        var rejected = await LanTlsConnection.ConnectAsync(room.HostAddress, room.TcpPort, options.TimeProvider, timeout.Token);
+        try
+        {
+            await rejected.SendAsync(new LanMessage
+            {
+                Type = LanMessageTypes.Join,
+                ProtocolVersion = options.ProtocolVersion,
+                GameId = room.GameId,
+                AvatarId = 2
+            }, timeout.Token);
+            var answer = await rejected.ReceiveAsync(timeout.Token);
+
+            Assert.False(answer.Accepted);
+            Assert.Equal(LanErrorCodes.RoomBusy, answer.Code);
+            Assert.Equal("Комната уже занята.", answer.Message);
+        }
+        finally
+        {
+            await rejected.DisposeAsync();
+        }
+    }
+
+    [TlsFact]
+    public async Task Уход_Во_Время_Ожидания_Join_Не_Бросает_Наружу()
+    {
+        // A16: при освобождении соединения, пока JoinAsync ждёт решения хозяина, гость
+        // не бросает ObjectDisposedException наружу, а возвращает точное сообщение.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 51, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => requested.TrySetResult();
+
+        await using var guest = new LanGameClient(options);
+        var join = guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+        await requested.Task.WaitAsync(timeout.Token);
+
+        var joinConnectionField = typeof(LanGameClient).GetField("_joinConnection", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(joinConnectionField);
+        var connection = Assert.IsType<LanTlsConnection>(joinConnectionField.GetValue(guest));
+        var receiveLockField = typeof(LanTlsConnection).GetField("_receiveLock", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(receiveLockField);
+        var receiveLock = Assert.IsType<SemaphoreSlim>(receiveLockField.GetValue(connection));
+
+        // Ждём, пока ReceiveAsync возьмёт приёмный семафор и встанет на чтение: с этого момента
+        // отмена decision не участвует, и закрытие соединения даёт именно ObjectDisposedException.
+        while (receiveLock.CurrentCount != 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(1), timeout.Token);
+        }
+
+        // Токены не отменяем: освобождаем соединение, как при гонке DisposeAsync во время
+        // ReceiveAsync. Закрытый поток прерывает чтение, а освобождённый семафор делает
+        // исключение в finally именно ObjectDisposedException — JoinAsync ловит его сам.
+        receiveLock.Dispose();
+        await connection.DisposeAsync();
+
+        var result = await join.WaitAsync(timeout.Token);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Соединение закрыто.", result.Error);
+    }
+
+    [TlsFact]
+    public async Task Терминальная_Ошибка_Не_Запускает_Переподключение()
+    {
+        // Регрессия G6#9: сообщение Error терминально — клиент не должен поднимать
+        // Disconnected, повторять Resume или получать Reconnected.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions
+        {
+            PreferredTcpPort = 0,
+            ReconnectRetryInterval = TimeSpan.FromMilliseconds(100),
+            ReconnectTimeout = TimeSpan.FromSeconds(2)
+        };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 52, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+
+        await using var guest = new LanGameClient(options);
+        var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failedCount = 0;
+        guest.Failed += (_, _) =>
+        {
+            Interlocked.Increment(ref failedCount);
+            failed.TrySetResult();
+        };
+        guest.Disconnected += (_, _) => disconnected.TrySetResult();
+        guest.Reconnected += (_, _) => reconnected.TrySetResult();
+
+        var sent = await host.SendErrorAsync(LanErrorCodes.Stalled, "Игра прервана.", timeout.Token);
+        Assert.True(sent.IsSuccess, sent.Error);
+        await failed.Task.WaitAsync(timeout.Token);
+        await Task.Delay(300, timeout.Token);
+
+        Assert.Equal(1, Volatile.Read(ref failedCount));
+        Assert.False(disconnected.Task.IsCompleted, "клиент поднял Disconnected на терминальной ошибке");
+        Assert.False(reconnected.Task.IsCompleted, "клиент переподключился после терминальной ошибки");
+        Assert.False(guest.IsConnected);
     }
 
     [TlsFact]
@@ -309,7 +436,8 @@ public sealed class LanSessionLoopbackTests
         var failed = new TaskCompletionSource<LanErrorEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
         host.Failed += (_, args) => failed.TrySetResult(args);
 
-        var connection = await LanTlsConnection.ConnectAsync(room.HostAddress, room.TcpPort, options.TimeProvider, timeout.Token);
+        var connection = await LanTlsConnection.ConnectAsync(
+            room.HostAddress, room.TcpPort, options.TimeProvider, timeout.Token, room.HostFingerprint);
         try
         {
             await connection.SendAsync(new LanMessage
@@ -337,6 +465,304 @@ public sealed class LanSessionLoopbackTests
         finally
         {
             await connection.DisposeAsync();
+        }
+    }
+
+    [TlsFact]
+    public async Task Молчащий_Tcp_Клиент_Не_Задерживает_Подключение_Гостя()
+    {
+        // G6#7/G2#3: молчащий клиент не должен занимать accept-loop на 15 секунд.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 60, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+
+        using var silent = new System.Net.Sockets.TcpClient();
+        await silent.ConnectAsync(room.HostAddress, room.TcpPort, timeout.Token);
+        await Task.Delay(100, timeout.Token);
+
+        await using var guest = new LanGameClient(options);
+        var started = await guest.JoinAsync(room, avatarId: 1, timeout.Token)
+            .WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+
+        Assert.True(started.IsSuccess, started.Error);
+    }
+
+    [TlsFact]
+    public async Task Второй_Гость_Получает_Отказ_Занятости_Пока_Первый_Ждёт_Решения()
+    {
+        // G6#7/G2#3: пока хозяин думает над первой заявкой, второй гость сразу получает RoomBusy.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions
+        {
+            PreferredTcpPort = 0,
+            JoinDecisionTimeout = TimeSpan.FromSeconds(20),
+            HandshakeTimeout = TimeSpan.FromSeconds(5)
+        };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 61, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => requested.TrySetResult();
+
+        await using var firstGuest = new LanGameClient(options);
+        var firstJoin = firstGuest.JoinAsync(room, avatarId: 1, timeout.Token);
+        await requested.Task.WaitAsync(timeout.Token);
+
+        var second = await LanTlsConnection.ConnectAsync(
+            room.HostAddress, room.TcpPort, options.TimeProvider, timeout.Token, room.HostFingerprint)
+            .WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+        try
+        {
+            await second.SendAsync(new LanMessage
+            {
+                Type = LanMessageTypes.Join,
+                ProtocolVersion = options.ProtocolVersion,
+                GameId = room.GameId,
+                AvatarId = 2
+            }, timeout.Token);
+            var answer = await second.ReceiveAsync(timeout.Token).WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+
+            Assert.False(answer.Accepted);
+            Assert.Equal(LanErrorCodes.RoomBusy, answer.Code);
+        }
+        finally
+        {
+            await second.DisposeAsync();
+        }
+
+        await firstGuest.DisposeAsync();
+        _ = await firstJoin.WaitAsync(timeout.Token);
+    }
+
+    [TlsFact]
+    public async Task Отпечаток_Хозяина_Проверяется_После_Рукопожатия()
+    {
+        // G2#2: гость обязан сверить ключ сертификата с отпечатком из объявления комнаты.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 62, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        Assert.NotNull(room.HostFingerprint);
+        Assert.Equal(64, room.HostFingerprint!.Length);
+
+        var forged = new RoomInfo(
+            room.GameId,
+            room.HostAvatarId,
+            room.RoomNumber,
+            room.BoardSize,
+            room.TcpPort,
+            room.HostAddress,
+            room.ProtocolVersion,
+            room.LastSeen,
+            new string('0', 64));
+        await using var guest = new LanGameClient(options);
+        var result = await guest.JoinAsync(forged, avatarId: 1, timeout.Token);
+
+        Assert.False(result.IsSuccess);
+    }
+
+    [TlsFact]
+    public async Task Ошибка_Отправки_Resume_Не_Оставляет_Мёртвое_Соединение()
+    {
+        // G6#6: ошибка отправки JoinResult не должна оставлять _connection на мёртвом сокете.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 63, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+        host.GuestConnected += (_, _) => connected.TrySetResult();
+        await using var guest = new LanGameClient(options);
+        var started = await guest.JoinAsync(room, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+        await connected.Task.WaitAsync(timeout.Token);
+
+        var tokenField = typeof(LanGameHost).GetField("_sessionToken", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(tokenField);
+        var sessionToken = Assert.IsType<string>(tokenField.GetValue(host));
+        var method = typeof(LanGameHost).GetMethod("HandleResumeAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestDisconnected += (_, _) => disconnected.TrySetResult();
+        host.Failed += (_, _) => failed.TrySetResult();
+        host.GuestReconnected += (_, _) => reconnected.TrySetResult();
+
+        var failingConnection = await CreateLoopbackServerConnectionAsync(options.TimeProvider, timeout.Token);
+        await failingConnection.DisposeAsync();
+        var resumeTask = (Task<bool>)method.Invoke(host, [
+            failingConnection,
+            new LanMessage
+            {
+                Type = LanMessageTypes.Resume,
+                ProtocolVersion = options.ProtocolVersion,
+                GameId = room.GameId,
+                Token = sessionToken,
+                AvatarId = 1
+            },
+            timeout.Token
+        ])!;
+        var resumed = await resumeTask;
+
+        Assert.False(resumed);
+        Assert.False(host.IsConnected);
+        Assert.True(disconnected.Task.IsCompleted);
+        Assert.True(failed.Task.IsCompleted);
+        Assert.False(reconnected.Task.IsCompleted);
+
+        var livePair = await CreateLoopbackPairAsync(options.TimeProvider, timeout.Token);
+        try
+        {
+            var liveResume = (Task<bool>)method.Invoke(host, [
+                livePair.Server,
+                new LanMessage
+                {
+                    Type = LanMessageTypes.Resume,
+                    ProtocolVersion = options.ProtocolVersion,
+                    GameId = room.GameId,
+                    Token = sessionToken,
+                    AvatarId = 1
+                },
+                timeout.Token
+            ])!;
+            Assert.True(await liveResume);
+            var answer = await livePair.Client.ReceiveAsync(timeout.Token);
+            Assert.True(answer.Accepted);
+            Assert.True(reconnected.Task.IsCompleted);
+            Assert.True(host.IsConnected);
+        }
+        finally
+        {
+            await livePair.Client.DisposeAsync();
+            await livePair.Server.DisposeAsync();
+        }
+    }
+
+    [TlsFact]
+    public async Task Resume_С_Чужим_Токеном_Отклоняется()
+    {
+        // G2#5: сравнение токена сессии не должно принимать неверный ключ.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 65, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+        await using var guest = new LanGameClient(options);
+        var started = await guest.JoinAsync(room, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+
+        var connection = await LanTlsConnection.ConnectAsync(
+            room.HostAddress, room.TcpPort, options.TimeProvider, timeout.Token, room.HostFingerprint);
+        try
+        {
+            await connection.SendAsync(new LanMessage
+            {
+                Type = LanMessageTypes.Resume,
+                ProtocolVersion = options.ProtocolVersion,
+                GameId = room.GameId,
+                Token = new string('0', 32),
+                AvatarId = 1
+            }, timeout.Token);
+            var rejected = await connection.ReceiveAsync(timeout.Token);
+
+            Assert.False(rejected.Accepted);
+            Assert.Equal(LanErrorCodes.GameNotFound, rejected.Code);
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+        }
+    }
+
+    [TlsFact]
+    public async Task Остановка_Хозяина_Дожидается_Фоновых_Циклов()
+    {
+        // G3#4: после StopAsync циклы приёма и heartbeat завершены и не поднимают событий.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 64, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+        var room = hostRoom.Value!;
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+        host.GuestConnected += (_, _) => connected.TrySetResult();
+        await using var guest = new LanGameClient(options);
+        var started = await guest.JoinAsync(room, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+        await connected.Task.WaitAsync(timeout.Token);
+
+        var receiveField = typeof(LanGameHost).GetField("_receiveLoop", BindingFlags.Instance | BindingFlags.NonPublic);
+        var monitorField = typeof(LanGameHost).GetField("_monitorLoop", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(receiveField);
+        Assert.NotNull(monitorField);
+        var receive = Assert.IsAssignableFrom<Task>(receiveField.GetValue(host));
+        var monitor = Assert.IsAssignableFrom<Task>(monitorField.GetValue(host));
+
+        await host.StopAsync();
+
+        Assert.True(receive.IsCompleted);
+        Assert.True(monitor.IsCompleted);
+        await host.DisposeAsync();
+    }
+
+    private static async Task<LanTlsConnection> CreateLoopbackServerConnectionAsync(
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var accept = Task.Run(async () =>
+            {
+                var tcp = await listener.AcceptTcpClientAsync(cancellationToken);
+                return await LanTlsConnection.AcceptAsync(tcp, timeProvider, cancellationToken);
+            }, cancellationToken);
+            await using var client = await LanTlsConnection.ConnectAsync("127.0.0.1", port, timeProvider, cancellationToken);
+            return await accept;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private static async Task<(LanTlsConnection Server, LanTlsConnection Client)> CreateLoopbackPairAsync(
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var accept = Task.Run(async () =>
+            {
+                var tcp = await listener.AcceptTcpClientAsync(cancellationToken);
+                return await LanTlsConnection.AcceptAsync(tcp, timeProvider, cancellationToken);
+            }, cancellationToken);
+            var client = await LanTlsConnection.ConnectAsync("127.0.0.1", port, timeProvider, cancellationToken);
+            var server = await accept;
+            return (server, client);
+        }
+        finally
+        {
+            listener.Stop();
         }
     }
 }

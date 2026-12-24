@@ -60,7 +60,7 @@ public sealed class ColorDrawNetworkTests
             await WaitUntilAsync(() => host.ColorDrawOffers.Count == 1, "нет предложения");
 
             Assert.Contains("В твоей горсти", model.ColorDrawStateText, StringComparison.Ordinal);
-            Assert.Contains("камней", model.ColorDrawStateText, StringComparison.Ordinal);
+            Assert.Matches(@"В твоей горсти [1-9] (камень|камня|камней) \((чёт|нечёт)\)", model.ColorDrawStateText);
             Assert.Contains("не видит число", model.ColorDrawStateText, StringComparison.Ordinal);
         }
         finally
@@ -331,20 +331,22 @@ public sealed class ColorDrawNetworkTests
     {
         ArgumentNullException.ThrowIfNull(condition);
 
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
         try
         {
-            await PollAsync(condition).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await PollAsync(condition, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException)
         {
             Assert.Fail($"Не дождались: {what}");
         }
 
-        static async Task PollAsync(Func<bool> condition)
+        static async Task PollAsync(Func<bool> condition, CancellationToken cancellationToken)
         {
             while (!condition())
             {
-                await Task.Delay(10).ConfigureAwait(false);
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
             }
         }
     }

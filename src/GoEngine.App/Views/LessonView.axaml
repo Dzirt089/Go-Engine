@@ -114,6 +114,7 @@
             <TextBlock x:Name="MessageText"
                        Text="{Binding Message}"
                        IsVisible="{Binding HasMessage}"
+                       AutomationProperties.LiveSetting="Polite"
                        TextWrapping="Wrap"
                        FontWeight="SemiBold" />
 

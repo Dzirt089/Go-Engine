@@ -257,7 +257,12 @@ public sealed class AppMenuViewTests
     {
         var settings = AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(settings, game, new ProblemViewModel(), new Random(TestViewModel.Seed));
+        var shell = new ShellViewModel(
+            settings,
+            game,
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
 
         return (new AppMenuView(shell), shell);
     }

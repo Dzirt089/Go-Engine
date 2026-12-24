@@ -32,6 +32,23 @@ public sealed class FileLogWriterTests : IDisposable
     }
 
     [Fact]
+    public void Смена_Месяца_С_Тем_Же_Числом_Открывает_Новый_Файл()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
+        using var writer = new FileLogWriter(_directory, clock, retentionDays: 60);
+
+        writer.Write("январь");
+        clock.Now = new DateTimeOffset(2026, 2, 15, 12, 0, 0, TimeSpan.Zero);
+        writer.Write("февраль");
+
+        var january = Path.Combine(_directory, "goengine-20260115.log");
+        var february = Path.Combine(_directory, "goengine-20260215.log");
+        Assert.True(File.Exists(february));
+        Assert.Equal(["январь"], LogFile.Lines(january));
+        Assert.Equal(["февраль"], LogFile.Lines(february));
+    }
+
+    [Fact]
     public void Старые_Файлы_Удаляются_При_Создании_Писателя()
     {
         Directory.CreateDirectory(_directory);
@@ -118,6 +135,43 @@ public sealed class FileLogWriterTests : IDisposable
         Assert.NotNull(copy);
         Assert.StartsWith("crash-20260929-120000", Path.GetFileName(copy), StringComparison.Ordinal);
         Assert.Equal(["до сбоя, строка 1", "до сбоя, строка 2"], LogFile.Lines(copy!));
+    }
+
+    [Fact]
+    public void Управляющие_Символы_Не_Создают_Поддельных_Строк()
+    {
+        // Регрессия G2#11: текст сетевого сообщения не должен подделывать строки лога.
+        using var writer = new FileLogWriter(_directory, Clock());
+
+        writer.Write("сетевое сообщение\r\n2026-01-01 [INF] Подделка\u001b[31m");
+
+        var lines = LogFile.Lines(Path.Combine(_directory, "goengine-20260929.log"));
+
+        Assert.Single(lines);
+        Assert.Contains("Подделка", lines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', lines[0]);
+    }
+
+    [Fact]
+    public void Домашний_Каталог_Пользователя_Сокращается_В_Логе()
+    {
+        // Регрессия G2#11: путь с именем пользователя не уходит в присылаемый лог как есть.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        if (string.IsNullOrEmpty(home) || home.Length <= 1)
+        {
+            return;
+        }
+
+        var sample = Path.Combine(home, "secret", "game.sgf");
+        using var writer = new FileLogWriter(_directory, Clock());
+
+        writer.Write("файл: " + sample);
+
+        var text = LogFile.Text(Path.Combine(_directory, "goengine-20260929.log"));
+
+        Assert.DoesNotContain(home, text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("~", text, StringComparison.Ordinal);
     }
 
     /// <inheritdoc />

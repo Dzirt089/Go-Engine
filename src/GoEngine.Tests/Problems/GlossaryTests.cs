@@ -77,6 +77,18 @@ public sealed class GlossaryTests
     }
 
     [Fact]
+    public void Порядок_Терминов_НеЗависитОтКультуры()
+    {
+        // При InvariantGlobalization культура сравнения всегда инвариантная (лингвистическая),
+        // а порядок словаря обязан быть ординальным и одинаковым на всех машинах.
+        var parsed = GlossaryLibrary.Parse(
+            """{"terms":[{"name":"Ель","text":"раз","original":"x"},{"name":"Ёлка","text":"два","original":"y"}]}""");
+
+        Assert.True(parsed.IsSuccess, parsed.Error);
+        Assert.Equal(["Ёлка", "Ель"], parsed.Value!.Select(term => term.Name).ToArray());
+    }
+
+    [Fact]
     public void Текст_Уроков_На_Русском()
     {
         foreach (var lesson in LessonLibrary.All)

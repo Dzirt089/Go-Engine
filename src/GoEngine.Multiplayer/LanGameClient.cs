@@ -179,7 +179,8 @@ public sealed class LanGameClient : INetworkGameClient
                 room.HostAddress,
                 room.TcpPort,
                 _options.TimeProvider,
-                handshake.Token).ConfigureAwait(false);
+                handshake.Token,
+                room.HostFingerprint).ConfigureAwait(false);
 
             lock (_sync)
             {
@@ -256,6 +257,10 @@ public sealed class LanGameClient : INetworkGameClient
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return Result<GuestSessionStarted>.Fail("Хозяин не ответил вовремя.");
+        }
+        catch (ObjectDisposedException)
+        {
+            return Result<GuestSessionStarted>.Fail("Соединение закрыто.");
         }
         catch (Exception exception) when (exception is IOException or SocketException or System.Security.Authentication.AuthenticationException or LanProtocolException or LanConnectionClosedException)
         {
@@ -487,13 +492,20 @@ public sealed class LanGameClient : INetworkGameClient
                         break;
 
                     case LanMessageTypes.Error:
+                        // Терминальная ошибка хозяина: партия больше не продолжится.
+                        // Соединение снимается до Failed: обработчик события или heartbeat
+                        // иначе видели бы живое соединение и поднимали Disconnected с
+                        // переподключением после уже показанной причины (G6#9).
+                        DetachTerminal(connection);
                         RaiseFailed(message.Code ?? LanErrorCodes.ProtocolError, message.Message ?? "Сетевая ошибка.");
-                        OnConnectionLost(connection);
+                        await ReleaseTerminalAsync(connection).ConfigureAwait(false);
                         return;
 
                     case LanMessageTypes.Bye:
+                        // Хозяин вышел: партия терминально окончена, обрыв и возврат не нужны.
+                        DetachTerminal(connection);
                         RaiseFailed(LanErrorCodes.HostLeft, "Хозяин вышел из игры.");
-                        OnConnectionLost(connection, allowReconnect: false);
+                        await ReleaseTerminalAsync(connection).ConfigureAwait(false);
                         return;
                 }
             }
@@ -602,6 +614,39 @@ public sealed class LanGameClient : INetworkGameClient
         }
     }
 
+    /// <summary>Снимает соединение с учётом терминального исхода до поднятия события.</summary>
+    /// <param name="connection">Соединение, по которому пришла терминальная ошибка или прощание.</param>
+    /// <remarks>
+    /// Пока <c>_connection</c> указывает на это соединение, <see cref="OnConnectionLost"/> считает
+    /// обрыв обычным и поднимает <c>Disconnected</c> с переподключением. Снятие под замком до
+    /// <c>Failed</c> закрывает это окно и для обработчика события, и для фонового heartbeat (G6#9).
+    /// </remarks>
+    private void DetachTerminal(LanTlsConnection connection)
+    {
+        lock (_sync)
+        {
+            if (ReferenceEquals(_connection, connection))
+            {
+                _connection = null;
+            }
+        }
+    }
+
+    /// <summary>Закрывает соединение после терминальной ошибки без событий обрыва.</summary>
+    /// <param name="connection">Соединение, снятое <see cref="DetachTerminal"/>.</param>
+    private static async Task ReleaseTerminalAsync(LanTlsConnection connection)
+    {
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
+        {
+            // Соединение уже могло закрыться: после терминальной ошибки это не меняет итог.
+            _ = exception;
+        }
+    }
+
     private void OnConnectionLost(LanTlsConnection connection, bool allowReconnect = true)
     {
         bool lost;
@@ -664,7 +709,8 @@ public sealed class LanGameClient : INetworkGameClient
                         room.HostAddress,
                         room.TcpPort,
                         _options.TimeProvider,
-                        handshake.Token).ConfigureAwait(false);
+                        handshake.Token,
+                        room.HostFingerprint).ConfigureAwait(false);
                     try
                     {
                         await connection.SendAsync(new LanMessage
@@ -770,5 +816,7 @@ public sealed class LanGameClient : INetworkGameClient
     }
 
     private void RaiseFailed(string code, string message) =>
-        Failed?.Invoke(this, new LanErrorEventArgs(code, message));
+        Failed?.Invoke(this, new LanErrorEventArgs(
+            LanGameHost.SanitizeForDisplay(code),
+            LanGameHost.SanitizeForDisplay(message)));
 }

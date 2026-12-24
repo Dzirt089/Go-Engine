@@ -55,11 +55,46 @@ public sealed class NamespaceConventionTests
         Assert.Equal(["GoEngine.AI.Onnx"], spaces);
     }
 
-    /// <summary>Собирает пространства имён публичных типов сборки — по одному на проект.</summary>
+    /// <summary>Внутренний тип в чужом namespace тоже нарушение: проверяются все типы сборки.</summary>
+    [Fact]
+    public void Пространства_Имён_Учитывают_Внутренние_Типы()
+    {
+        // ProblemPathResourceProbe объявлен внутренним в GoEngine.Problems специально для
+        // архитектурных образцов; GetExportedTypes его не видел, а GetTypes обязан видеть.
+        Assert.False(typeof(GoEngine.Problems.ProblemPathResourceProbe).IsVisible);
+        Assert.Contains("GoEngine.Problems", Namespaces(typeof(LayerBoundaryTests).Assembly));
+    }
+
+    /// <summary>Собирает пространства имён всех типов сборки — публичных и внутренних.</summary>
+    /// <remarks>
+    /// Служебные типы компилятора (<c>&lt;Module&gt;</c>, <c>&lt;PrivateImplementationDetails&gt;</c>,
+    /// синтезированные атрибуты и вложенные в них типы вроде <c>&lt;&gt;z__ReadOnlySingleElementList</c>)
+    /// не объявлены в исходниках и живут вне пространств имён; их исключаем, иначе пустой
+    /// namespace давал бы ложное нарушение. Внутренние типы авторского кода остаются в проверке.
+    /// </remarks>
     private static string[] Namespaces(System.Reflection.Assembly assembly) =>
-        assembly.GetExportedTypes()
+        assembly.GetTypes()
+            .Where(static type => !IsCompilerGenerated(type))
             .Select(static type => type.Namespace ?? string.Empty)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
+
+    /// <summary>Проверяет, что тип или его объявляющий тип создан компилятором.</summary>
+    /// <param name="type">Проверяемый тип.</param>
+    /// <returns><c>true</c> для служебных типов без объявления в исходниках.</returns>
+    private static bool IsCompilerGenerated(Type type)
+    {
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            if (current.Name == "<Module>"
+                || current.Name.StartsWith('<')
+                || current.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

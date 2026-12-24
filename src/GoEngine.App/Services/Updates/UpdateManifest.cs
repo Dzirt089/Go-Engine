@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using GoEngine.Core;
 
@@ -30,6 +31,11 @@ public sealed record UpdateManifest(
             return Result<UpdateManifest>.Fail("Манифест обновления пуст.");
         }
 
+        if (Encoding.UTF8.GetByteCount(json) > UpdateAssetValidation.MaxManifestBytes)
+        {
+            return Result<UpdateManifest>.Fail("Манифест обновления слишком большой.");
+        }
+
         try
         {
             using var document = JsonDocument.Parse(json);
@@ -47,6 +53,13 @@ public sealed record UpdateManifest(
                 return Result<UpdateManifest>.Fail(version.Error!);
             }
 
+            var tag = Text(root, "tag");
+
+            if (!UpdateAssetValidation.IsValidTag(tag))
+            {
+                return Result<UpdateManifest>.Fail("В манифесте обновления недопустимый тег выпуска.");
+            }
+
             if (!root.TryGetProperty("assets", out var assetsElement) || assetsElement.ValueKind != JsonValueKind.Object)
             {
                 return Result<UpdateManifest>.Fail("В манифесте обновления нет списка файлов.");
@@ -56,14 +69,22 @@ public sealed record UpdateManifest(
 
             foreach (var property in assetsElement.EnumerateObject())
             {
+                if (!UpdateAssetValidation.IsValidPlatformKey(property.Name))
+                {
+                    return Result<UpdateManifest>.Fail($"В манифесте обновления неизвестный ключ платформы «{property.Name}».");
+                }
+
                 var asset = ReadAsset(property.Value);
 
                 if (asset is null)
                 {
-                    return Result<UpdateManifest>.Fail($"Файл обновления для «{property.Name}» описан не полностью.");
+                    return Result<UpdateManifest>.Fail($"Файл обновления для «{property.Name}» описан неверно: недопустимое имя, адрес, размер или контрольная сумма.");
                 }
 
-                assets[property.Name] = asset;
+                if (!assets.TryAdd(property.Name, asset))
+                {
+                    return Result<UpdateManifest>.Fail($"Файл обновления для «{property.Name}» указан дважды.");
+                }
             }
 
             if (assets.Count == 0)
@@ -73,7 +94,7 @@ public sealed record UpdateManifest(
 
             return Result<UpdateManifest>.Ok(new UpdateManifest(
                 version.Value,
-                Text(root, "tag") ?? string.Empty,
+                tag,
                 ReadDate(root),
                 assets));
         }
@@ -106,7 +127,7 @@ public sealed record UpdateManifest(
 
     /// <summary>Читает дату выпуска.</summary>
     /// <param name="root">Корень манифеста.</param>
-    /// <returns>Дата или текущее время, если поле не разбирается.</returns>
+    /// <returns>Дата или <see cref="DateTimeOffset.UnixEpoch"/>, если поле отсутствует или не разбирается.</returns>
     private static DateTimeOffset ReadDate(JsonElement root) =>
         DateTimeOffset.TryParse(Text(root, "publishedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var published)
             ? published
@@ -126,12 +147,22 @@ public sealed record UpdateManifest(
         var url = Text(element, "url");
         var sha = Text(element, "sha256");
 
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(sha))
+        if (string.IsNullOrWhiteSpace(name)
+            || string.IsNullOrWhiteSpace(url)
+            || string.IsNullOrWhiteSpace(sha)
+            || !UpdateAssetValidation.IsValidName(name)
+            || !UpdateAssetValidation.TryCreateDownloadUri(url, out _)
+            || !UpdateAssetValidation.IsValidSha256(sha))
         {
             return null;
         }
 
         var size = element.TryGetProperty("size", out var sizeElement) && sizeElement.TryGetInt64(out var value) ? value : 0;
+
+        if (size <= 0 || size > UpdateAssetValidation.MaxDownloadBytes)
+        {
+            return null;
+        }
 
         return new UpdateAsset(name, url, size, sha);
     }

@@ -6,8 +6,10 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
 using GoEngine.Core;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -21,6 +23,12 @@ public sealed partial class MainWindow : Window
 {
     /// <summary>Оболочка режимов, созданная с явной моделью.</summary>
     private readonly ShellView _shell;
+
+    /// <summary>Логгер окна: сюда попадают отказы сохранения настроек.</summary>
+    private readonly ILogger _log = AppLog.For<MainWindow>();
+
+    /// <summary>Сохранение настроек партии: по умолчанию в файл, в тестах подменяется.</summary>
+    internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
 
     /// <summary>Создаёт окно партии с готовой моделью оболочки.</summary>
     /// <param name="shell">Модель оболочки: режимы, партия, обучение и обновление.</param>
@@ -67,7 +75,8 @@ public sealed partial class MainWindow : Window
         // раскладке событие открывает окно.
         // Сохранение и загрузку вид делает сам (через потоки), поэтому пункты меню
         // вызывают те же методы вида — второго пути для этих действий нет.
-        Board.SettingsRequested += (_, _) => _ = OpenSettingsAsync();
+        Board.SettingsRequested += (_, _) =>
+            _ = ViewTasks.RunAsync(OpenSettingsAsync, _log, "Открытие настроек");
 
         // Меню действует на партию: в режиме задач его пункты недоступны, чтобы «Новая партия»
         // и «Сохранить» не срабатывали неожиданно.
@@ -166,7 +175,8 @@ public sealed partial class MainWindow : Window
     /// Обработчик синхронный, а ожидание диалога вынесено в <see cref="OpenSettingsAsync"/>:
     /// <c>async void</c> в проекте запрещён (<c>AGENTS.md</c>, п. 11), а блокировать поток UI нельзя.
     /// </remarks>
-    private void OnSettingsClick(object? sender, RoutedEventArgs e) => _ = OpenSettingsAsync();
+    private void OnSettingsClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(OpenSettingsAsync, _log, "Открытие настроек");
 
     /// <summary>Возвращает на главный экран — выбор режима.</summary>
     /// <param name="sender">Пункт «Вид → Главная».</param>
@@ -182,9 +192,11 @@ public sealed partial class MainWindow : Window
     /// <param name="e">Событие нажатия.</param>
     private void OnNetworkClick(object? sender, RoutedEventArgs e) => Shell.ShowNetworkLobby();
 
-    private void OnLeaveNetworkClick(object? sender, RoutedEventArgs e) => _ = ViewModel.LeaveNetworkGameAsync();
+    private void OnLeaveNetworkClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ViewModel.LeaveNetworkGameAsync, _log, "Выход из сети");
 
-    private void OnResignNetworkClick(object? sender, RoutedEventArgs e) => _ = ViewModel.ResignNetworkAsync();
+    private void OnResignNetworkClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ViewModel.ResignNetworkAsync, _log, "Сдача в сетевой партии");
 
     /// <summary>Спрашивает подтверждение конца партии — тем же вопросом, что и телефон.</summary>
     /// <param name="sender">Пункт меню «Закончить партию…».</param>
@@ -241,19 +253,46 @@ public sealed partial class MainWindow : Window
         // «Сохранить»: выбор попадает в файл и приводится в соответствие с партией — уровень
         // начинает играть со следующего хода соперника, а новый размер доски, цвет или коми
         // начинают новую партию. Иначе панель и настройки снова разошлись бы (жалоба 2026-10-03).
-        _ = SettingsStore.Save(chosen);
+        SaveChosenSettings(chosen);
         _ = ViewModel.ApplyChosenSettings(chosen);
+    }
+
+    /// <summary>Сохраняет выбранные настройки и сообщает игроку об отказе записи.</summary>
+    /// <param name="chosen">Выбранные настройки партии.</param>
+    /// <returns><c>true</c>, если файл настроек записан.</returns>
+    /// <remarks>
+    /// Отказ записи не мешает применению выбора к партии, но игрок видит причину подсказкой
+    /// партии, а не узнаёт о потере настроек только после перезапуска (G1#2).
+    /// </remarks>
+    internal bool SaveChosenSettings(AppSettings chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+
+        var saved = SaveSettings(chosen);
+
+        if (saved.IsSuccess)
+        {
+            return true;
+        }
+
+        var reason = saved.Error ?? "Не удалось сохранить настройки.";
+        ViewLogMessages.SettingsSaveFailed(_log, reason);
+        Board.ShowHint(reason);
+
+        return false;
     }
 
     /// <summary>Сохраняет партию в SGF.</summary>
     /// <param name="sender">Пункт меню.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnSaveGameClick(object? sender, RoutedEventArgs e) => _ = Board.SaveGameAsync();
+    private void OnSaveGameClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(Board.SaveGameAsync, _log, "Сохранение партии");
 
     /// <summary>Загружает партию из SGF.</summary>
     /// <param name="sender">Пункт меню.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnLoadGameClick(object? sender, RoutedEventArgs e) => _ = Board.LoadGameAsync();
+    private void OnLoadGameClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(Board.LoadGameAsync, _log, "Загрузка партии");
 
     /// <summary>Закрывает окно.</summary>
     /// <param name="sender">Пункт меню.</param>
@@ -267,9 +306,10 @@ public sealed partial class MainWindow : Window
     /// Обработчик синхронный, а ожидание диалога вынесено в <see cref="OpenAboutAsync"/>:
     /// <c>async void</c> в проекте запрещён (<c>AGENTS.md</c>, п. 11), а блокировать поток UI нельзя.
     /// </remarks>
-    private void OnAboutClick(object? sender, RoutedEventArgs e) => _ = OpenAboutAsync();
+    private void OnAboutClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(OpenAboutAsync, _log, "О программе");
 
     /// <summary>Открывает окно «О программе» как диалог главного окна.</summary>
     /// <returns>Задача показа диалога.</returns>
-    private async Task OpenAboutAsync() => await new AboutWindow().ShowDialog(this);
+    private async Task OpenAboutAsync() => await new AboutWindow(Shell.Shell.Updates).ShowDialog(this);
 }

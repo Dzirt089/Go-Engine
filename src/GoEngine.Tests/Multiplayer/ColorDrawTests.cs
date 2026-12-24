@@ -20,6 +20,28 @@ public sealed class ColorDrawTests
     }
 
     [Fact]
+    public void Nonce_Из_Криптографического_Генератора_Имеет_Полную_Длину()
+    {
+        // Регрессия G2#5: соль нигири должна браться из CSPRNG, а не из Random.Shared.
+        var first = ColorDraw.CreateNonce();
+        var second = ColorDraw.CreateNonce();
+
+        Assert.Equal(32, first.Length);
+        Assert.All(first, static symbol => Assert.True(char.IsAsciiHexDigitLower(symbol)));
+        Assert.NotEqual(first, second);
+        Assert.InRange(ColorDraw.CreateCount(), ColorDraw.MinCount, ColorDraw.MaxCount);
+    }
+
+    [Fact]
+    public void Обязательство_Сравнивается_Без_Учёта_Регистра()
+    {
+        var nonce = ColorDraw.CreateNonce();
+        var commitment = ColorDraw.Commitment(5, nonce);
+
+        Assert.True(ColorDraw.Verify(5, nonce, commitment.ToUpperInvariant()));
+    }
+
+    [Fact]
     public void Гость_Угадал_Когда_Чётность_Совпала()
     {
         Assert.True(ColorDraw.IsGuessCorrect(7, ColorDraw.GuessOdd));

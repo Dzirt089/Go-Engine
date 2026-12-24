@@ -1,3 +1,4 @@
+using System.Globalization;
 using GoEngine.Core;
 
 namespace GoEngine.Tests;
@@ -149,6 +150,27 @@ public sealed class ScorerTests
     public void Score_Margin_Без_Знака()
     {
         Assert.Equal(4.5, new Score(12, 7.5).Margin);
+    }
+
+    [Fact]
+    public void Score_Строка_НеЗависитОтКультуры()
+    {
+        // Проект собирается с InvariantGlobalization: именованную культуру не создать,
+        // но клон инвариантной с запятой-разделителем воспроизводит ru/de-формат.
+        var previous = CultureInfo.CurrentCulture;
+        var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+
+        try
+        {
+            CultureInfo.CurrentCulture = comma;
+
+            Assert.Equal("Чёрные 12 : 7.5 Белые", new Score(12, 7.5).ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]

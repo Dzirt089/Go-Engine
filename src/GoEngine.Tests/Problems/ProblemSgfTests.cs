@@ -117,6 +117,21 @@ public sealed class ProblemSgfTests
         Assert.All(reply.Moves, move => Assert.Equal(StoneColor.White, move.Move.Color));
     }
 
+    [Fact]
+    public void Разбор_УзелБезХодаВоВложеннойВетви_ДаётОтказ()
+    {
+        // Регрессия (A4): Solution() брал .Value! у неуспешного вложенного разбора и возвращал
+        // Ok с ProblemNode, у которого Next == null; дальше — NullReferenceException.
+        const string text = "(;SZ[9]GN[Битая ветвь]GC[Условие]GE[capture]PL[B]GT[ai]AB[ah]AB[bh]AW[ai]AW[bi]"
+            + ";B[ci];W[di];C[узел без хода])";
+
+        var parsed = ProblemSgf.Parse(text, "test-broken-branch");
+
+        Assert.False(parsed.IsSuccess);
+        Assert.False(string.IsNullOrWhiteSpace(parsed.Error));
+        Assert.Contains("B или W", parsed.Error!, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("SZ[9]")]
     [InlineData("(;SZ[9]GN[Без цели]PL[B]AB[ai];B[bi])")]
@@ -181,6 +196,57 @@ public sealed class ProblemSgfTests
         Assert.True(parsed.IsSuccess, parsed.Error);
         Assert.Equal(ProblemGoal.Reference, parsed.Value!.Goal);
         Assert.Equal("пример.сайт, задача 1", parsed.Value!.Source);
+    }
+
+    [Fact]
+    public void Запись_БелыйПас_СохраняетЦвет()
+    {
+        // Регрессия (A5): WriteMoves выбирал метку по Type == Play && Color == White,
+        // поэтому белый пас писался как B[] и читался обратно чёрным пасом.
+        var parsed = ProblemSgf.Parse(
+            "(;SZ[9]GN[С белым пасом]GC[Условие]GE[capture]PL[B]GT[ai]AB[ah]AB[bh]AW[ai];B[ci];W[])",
+            "test-white-pass");
+
+        Assert.True(parsed.IsSuccess, parsed.Error);
+
+        var text = ProblemSgf.Write(parsed.Value!);
+        var restored = ProblemSgf.Parse(text, "test-white-pass");
+
+        Assert.True(restored.IsSuccess, restored.Error);
+        var pass = restored.Value!.Solution.Moves[0].Next.Moves[0].Move;
+        Assert.Equal(MoveType.Pass, pass.Type);
+        Assert.Equal(StoneColor.White, pass.Color);
+    }
+
+    [Fact]
+    public void Запись_ТекстСоСкобкамиИБэкслэшем_ЧитаетсяОбратно()
+    {
+        // Регрессия (A5): GN/GC/SO вставлялись в [...] без экранирования: «]» обрывал
+        // значение, а «\» съедал следующий символ при обратном разборе.
+        var source = ProblemSgf.Parse(Simple, "test-escape").Value!;
+        var original = new Problem(
+            source.Id,
+            "Имя с ] и \\",
+            source.Size,
+            source.Komi,
+            source.SolverColor,
+            source.Goal,
+            source.Stones,
+            source.Target,
+            source.Rank,
+            "Условие с ] и \\",
+            source.Solution,
+            source.CheckDepth,
+            source.WindowRadius,
+            "Источник с ] и \\");
+
+        var text = ProblemSgf.Write(original);
+        var parsed = ProblemSgf.Parse(text, original.Id);
+
+        Assert.True(parsed.IsSuccess, parsed.Error);
+        Assert.Equal(original.Name, parsed.Value!.Name);
+        Assert.Equal(original.Description, parsed.Value!.Description);
+        Assert.Equal(original.Source, parsed.Value!.Source);
     }
 
     [Fact]

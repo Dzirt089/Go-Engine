@@ -9,7 +9,7 @@
 
        Обновления: версия видна всегда, проверка и установка — по кнопке. Проверка ходит
        за манифестом в плавающий релиз latest, установка отличается от системы к системе.
-       Состояние и ход загрузки берутся у общей модели обновления (App.Updates) — той же,
+       Состояние и ход загрузки берутся у модели обновления, переданной оболочкой, — той же,
        что показывает приглашение в оболочке, поэтому числа здесь и там совпадают. -->
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="16" Spacing="10">
@@ -32,6 +32,32 @@
 
       <Button x:Name="OpenLogsButton"
               Content="Открыть папку с логами"
+              Classes="app-action"
+              HorizontalAlignment="Left"
+              IsVisible="False" />
+
+      <!-- Как сообщить о проблеме (G1#10): раньше эти шаги были только во внутренней
+           документации. Теперь они видны там, где игрок и так смотрит версию и путь логов. -->
+      <TextBlock x:Name="ReportProblemTitle"
+                 Classes="app-subtitle"
+                 Text="Как сообщить о проблеме"
+                 Margin="0,8,0,0" />
+      <TextBlock x:Name="ReportProblemText"
+                 Classes="app-label"
+                 TextWrapping="Wrap" />
+      <Button x:Name="CopyReportButton"
+              Content="Скопировать сведения о проблеме"
+              Classes="app-action"
+              HorizontalAlignment="Left" />
+      <!-- Конкретный канал обратной связи (F9): без ссылки игроку некуда прислать сведения. -->
+      <Button x:Name="OpenIssuesButton"
+              Content="Открыть Issues"
+              Classes="app-action"
+              HorizontalAlignment="Left"
+              ToolTip.Tip="https://github.com/Dzirt089/Go-Engine/issues" />
+      <!-- Шаринг лога через системное меню Android; без зарегистрированного действия скрыт. -->
+      <Button x:Name="ShareLogButton"
+              Content="Поделиться логом"
               Classes="app-action"
               HorizontalAlignment="Left"
               IsVisible="False" />

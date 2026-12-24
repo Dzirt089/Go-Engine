@@ -12,8 +12,8 @@ using System.Globalization;
 /// <para>
 /// <see cref="ToGameState"/> — единственный способ получить позицию партии с форой: она ставит
 /// <c>AB</c>/<c>AW</c>, снимает <c>AE</c> до ходов и выбирает очередь по <c>PL</c>/<c>HA</c> корня. <see cref="ToSgfGame"/>
-/// отказывает, если в дереве есть свойства расстановки или результата: линейная модель не умеет
-/// их хранить, а терять данные молча нельзя.
+/// отказывает, если в дереве есть свойства расстановки: линейная модель не умеет их хранить,
+/// а терять данные молча нельзя. Результат <c>RE</c> линейная модель теперь хранит.
 /// </para>
 /// </remarks>
 public sealed class SgfTree
@@ -26,7 +26,6 @@ public sealed class SgfTree
         SgfPropertyNames.AddEmpty,
         SgfPropertyNames.Handicap,
         SgfPropertyNames.PlayerToMove,
-        SgfPropertyNames.Result,
         SgfPropertyNames.BlackTerritory,
         SgfPropertyNames.WhiteTerritory
     ];
@@ -82,9 +81,10 @@ public sealed class SgfTree
     /// не указывать: по FF[4] тогда берётся 19. Координата хода не переворачивается.
     /// </para>
     /// <para>
-    /// Если в дереве есть <c>AB</c>, <c>AW</c>, <c>AE</c>, <c>HA</c>, <c>PL</c>, <c>RE</c>,
-    /// <c>TB</c> или <c>TW</c>, возвращается отказ: <see cref="SgfGame"/> не хранит эти данные, и молча
-    /// их потерять нельзя. Для такой партии есть <see cref="ToGameState"/>.
+    /// Если в дереве есть <c>AB</c>, <c>AW</c>, <c>AE</c>, <c>HA</c>, <c>PL</c>, <c>TB</c>
+    /// или <c>TW</c>, возвращается отказ: <see cref="SgfGame"/> не хранит эти данные, и молча
+    /// их потерять нельзя. Результат <c>RE</c> переносится в <see cref="SgfGame.Result"/>.
+    /// Для такой партии есть <see cref="ToGameState"/>.
     /// </para>
     /// </remarks>
     public Result<SgfGame> ToSgfGame()

@@ -13,41 +13,79 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Ключ платформы (его знает приложение) → чем узнаётся файл. Первое совпадение и берётся,
-# поэтому подписанный APK имеет приоритет над неподписанным.
+# Ключ платформы (его знает приложение) → точные шаблоны имени файла. Плейсхолдер {suffix} —
+# необязательный версионный суффикс (-vX.Y.Z): имена latest его не содержат. Сравнение имён
+# точное, а не по окончанию строки: иначе old-GoEngine-Setup-vX.Y.Z.exe сошёл бы за установщик.
+# Для Android имя подписанного APK задаёт ApplicationId com.goengine.app и суффикс -Signed
+# (docs/06-release-and-quality.md); неподписанный пакет в манифест не попадает вовсе.
 PLATFORMS = {
-    "win-x64": ["GoEngine-Setup.exe"],
-    "android": ["-Signed.apk", ".apk"],
-    "linux-x64": ["go-engine-linux-x64.tar.gz"],
-    "osx-x64": ["go-engine-osx-x64.tar.gz"],
-    "osx-arm64": ["go-engine-osx-arm64.tar.gz"],
+    "win-x64": ["GoEngine-Setup{suffix}.exe"],
+    "android": ["com.goengine.app{suffix}-Signed.apk"],
+    "linux-x64": ["go-engine-linux-x64{suffix}.tar.gz"],
+    "osx-x64": ["go-engine-osx-x64{suffix}.tar.gz"],
+    "osx-arm64": ["go-engine-osx-arm64{suffix}.tar.gz"],
 }
 
+REQUIRED_ENV = ("VERSION", "TAG", "REPO")
 
-def pick(files, patterns):
-    """Возвращает первый файл, подходящий под шаблоны по приоритету."""
+
+def read_metadata():
+    """Читает обязательные VERSION, TAG, REPO и падает, если хоть одно пустое.
+
+    Пустые поля дали бы манифест с version="" и ссылками вида /releases/download//...:
+    приложение не смогло бы сравнить версии и скачать обновление, поэтому лучше
+    остановить выпуск до публикации.
+    """
+    values = {}
+    missing = []
+
+    for name in REQUIRED_ENV:
+        value = os.environ.get(name, "").strip()
+        values[name] = value
+        if not value:
+            missing.append(name)
+
+    if missing:
+        raise SystemExit(
+            "не заданы обязательные переменные окружения: "
+            + ", ".join(missing)
+            + " — без них манифест обновления получится с пустыми полями и ссылками"
+        )
+
+    return values["VERSION"], values["TAG"], values["REPO"]
+
+
+def pick(files, patterns, tag):
+    """Возвращает первый файл с точным именем из шаблонов по приоритету.
+
+    Для каждого шаблона сначала ищется версионное имя с суффиксом -<tag>,
+    затем имя без суффикса (плавающий релиз latest). Совпадение только точное:
+    файл с чужим префиксом или другим расширением не подходит.
+    """
+    suffix = f"-{tag}"
+
     for pattern in patterns:
-        matches = sorted((f for f in files if f.name.endswith(pattern)), key=lambda p: p.name)
-        if matches:
-            return matches[0]
+        for expanded in (pattern.format(suffix=suffix), pattern.format(suffix="")):
+            matches = sorted((f for f in files if f.name == expanded), key=lambda p: p.name)
+            if matches:
+                return matches[0]
 
     return None
 
 
 def main():
     dist = Path(sys.argv[1] if len(sys.argv) > 1 else "dist")
-    version = os.environ["VERSION"]
-    tag = os.environ["TAG"]
-    repo = os.environ["REPO"]
+    version, tag, repo = read_metadata()
 
     files = [p for p in dist.rglob("*") if p.is_file() and p.name != "update.json"]
     assets = {}
+    missing = []
 
     for key, patterns in PLATFORMS.items():
-        chosen = pick(files, patterns)
+        chosen = pick(files, patterns, tag)
 
         if chosen is None:
-            print(f"::warning::в выпуске нет файла для платформы {key}")
+            missing.append(key)
             continue
 
         digest = hashlib.sha256(chosen.read_bytes()).hexdigest().upper()
@@ -59,8 +97,14 @@ def main():
         }
         print(f"{key}: {chosen.name} — {chosen.stat().st_size} байт, SHA-256 {digest[:16]}…")
 
-    if not assets:
-        raise SystemExit("в выпуске нет ни одного файла для манифеста обновления")
+    # Частичный манифест опаснее отсутствующего: приложение предложило бы обновление
+    # и не смогло бы скачать файл для своей платформы. Поэтому выпуск падает целиком.
+    if missing:
+        raise SystemExit(
+            "в выпуске нет файлов для платформ: "
+            + ", ".join(missing)
+            + " — манифест обновления не записан"
+        )
 
     manifest = {
         "version": version,

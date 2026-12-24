@@ -163,8 +163,12 @@ public sealed class MctsTree
                 continue;
             }
 
-            foreach (var child in current.Children)
+            var children = current.Children;
+
+            for (var index = 0; index < children.Count; index++)
             {
+                var child = children[index];
+
                 if (played.Contains(child.Move))
                 {
                     child.RegisterRaveResult(winner);
@@ -183,10 +187,13 @@ public sealed class MctsTree
     /// <returns>Лучший ребёнок; при равных оценках — первый.</returns>
     private MctsNode BestChild(MctsNode node)
     {
-        var best = node.Children[0];
+        var children = node.Children;
+        var best = children[0];
 
-        foreach (var child in node.Children)
+        for (var index = 0; index < children.Count; index++)
         {
+            var child = children[index];
+
             if (Score(child) > Score(best))
             {
                 best = child;

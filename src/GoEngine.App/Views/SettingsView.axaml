@@ -25,10 +25,14 @@
         <StackPanel Margin="16" Spacing="10">
 
           <TextBlock Text="Размер доски" FontWeight="SemiBold" />
-          <ComboBox x:Name="SizeBox" HorizontalAlignment="Stretch" MinHeight="48" />
+          <ComboBox x:Name="SizeBox"
+                    AutomationProperties.Name="Размер доски"
+                    HorizontalAlignment="Stretch"
+                    MinHeight="48" />
 
           <TextBlock Text="Уровень AI" FontWeight="SemiBold" />
           <ComboBox x:Name="LevelBox"
+                    AutomationProperties.Name="Уровень AI"
                     HorizontalAlignment="Stretch"
                     MinHeight="48"
                     ToolTip.Tip="Кю и дан — сила соперника: с загруженной нейросетью ранги откалиброваны под выбранную доску, без неё — перебор и номинальные ранги. Меньше кю — сильнее, 30 кю — самый слабый; 1 кю сильнее 10 кю, дан сильнее любого кю." />
@@ -40,7 +44,10 @@
                      Text="Кю и дан — сила соперника: с загруженной нейросетью ранги откалиброваны под выбранную доску, без неё — перебор и номинальные ранги. 30 кю — самый слабый, 1 кю сильнее 10 кю, дан сильнее любого кю. «Нейросеть» — соперник оценивает позицию обученной сетью, «перебор» — считает варианты ходы за ходом." />
 
           <TextBlock Text="Мой цвет" FontWeight="SemiBold" />
-          <ComboBox x:Name="ColorBox" HorizontalAlignment="Stretch" MinHeight="48" />
+          <ComboBox x:Name="ColorBox"
+                    AutomationProperties.Name="Мой цвет"
+                    HorizontalAlignment="Stretch"
+                    MinHeight="48" />
           <TextBlock x:Name="ColorHintText"
                      Classes="app-label"
                      TextWrapping="Wrap"
@@ -48,6 +55,7 @@
 
           <TextBlock Text="Коми" FontWeight="SemiBold" />
           <NumericUpDown x:Name="KomiBox"
+                         AutomationProperties.Name="Коми"
                          Minimum="0"
                          Maximum="20"
                          Increment="0.5"
@@ -91,7 +99,10 @@
         <StackPanel Margin="16" Spacing="10">
 
           <TextBlock Text="Система подсчёта" FontWeight="SemiBold" />
-          <ComboBox x:Name="ScoringBox" MinHeight="48" HorizontalAlignment="Stretch">
+          <ComboBox x:Name="ScoringBox"
+                    AutomationProperties.Name="Система подсчёта"
+                    MinHeight="48"
+                    HorizontalAlignment="Stretch">
             <ComboBox.ItemTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="320" />

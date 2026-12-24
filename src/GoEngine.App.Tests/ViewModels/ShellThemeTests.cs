@@ -85,8 +85,7 @@ public sealed class ShellThemeTests
         var shell = ShellViewModel.Create(
             AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
             new Random(TestViewModel.Seed),
-            null,
-            null,
+            new UpdateViewModel(null),
             theme: ThemeChoice.Dark);
 
         Assert.True(shell.IsDarkTheme);
@@ -96,6 +95,5 @@ public sealed class ShellThemeTests
         ShellViewModel.Create(
             AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
             new Random(TestViewModel.Seed),
-            null,
-            null);
+            new UpdateViewModel(null));
 }

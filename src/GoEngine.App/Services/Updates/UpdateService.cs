@@ -184,6 +184,11 @@ public sealed class UpdateService
     /// <returns>Сообщение игроку об исходе.</returns>
     public Result<string> OpenDownloadPage(UpdateCheck check)
     {
+        if (!UpdateAssetValidation.IsValidTag(check.Manifest.Tag))
+        {
+            return Result<string>.Fail("В манифесте обновления недопустимый тег выпуска.");
+        }
+
         var url = string.Create(
             CultureInfo.InvariantCulture,
             $"https://github.com/Dzirt089/Go-Engine/releases/tag/{check.Manifest.Tag}");

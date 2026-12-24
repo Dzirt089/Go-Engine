@@ -35,6 +35,11 @@ public sealed class CrashReporterTests : IDisposable
             var again = CrashReporter.Report(new InvalidOperationException("второй сбой"), "Тест");
 
             Assert.Equal(report.Value.CrashFile, again!.Value.CrashFile);
+
+            // Регрессия G4#10: второй сбой не теряется молча — он остаётся в логе отдельной записью.
+            var log = LogFile.Text(AppLog.CurrentFile!);
+            Assert.Contains("Повторный сбой", log, StringComparison.Ordinal);
+            Assert.Contains("второй сбой", log, StringComparison.Ordinal);
         }
         finally
         {

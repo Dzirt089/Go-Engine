@@ -4,9 +4,9 @@
 
 | Инструмент | Версия | Зачем |
 |---|---|---|
-| .NET SDK | 8.0.x (см. `global.json`) | сборка и тесты |
+| .NET SDK | 8.0.x (CI и Android-голова; у головы свой `global.json`); корневой `global.json` допускает более новый SDK для настольной части (`rollForward: latestMajor`) | сборка и тесты |
 | PowerShell 7 (`pwsh`) | любая | `check.ps1`, вспомогательные скрипты (Windows) |
-| Android SDK + workload `android` | для APK | **APK локально собирается только Debug под `net10.0-android36.0`** (SDK 10 vs `net8.0-android`; подтверждено артефактами T-086); релизная сборка под `net8.0-android` — в CI |
+| Android SDK + workload `android` | для APK | штатная цель проекта — `net8.0-android34.0` (`csproj`, `build.yml`, `global.json` головы). В среде без .NET SDK 8 APK под неё не собирается; в T-086 Debug-APK был собран временной головой `net10.0-android36.0`. В CI `build.yml` собирает подписанный Release под `net8.0-android34.0`, а `ci.yml` — Debug-сборку головы без подписи |
 | Эмулятор Android | AVD `Android_Emulator_35` | живые проверки |
 
 Остальное — пакеты NuGet, версии централизованы в `Directory.Packages.props`.
@@ -36,16 +36,17 @@ $env:TEMP='artifacts/test-temp'; $env:TMP=$env:TEMP
 dotnet build src/GoEngine.sln
 dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Tests/bin/Debug/net8.0/GoEngine.Tests.dll
 dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.App.Tests/bin/Debug/net8.0/GoEngine.App.Tests.dll
+dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.App.Headless.Tests/bin/Debug/net8.0/GoEngine.App.Headless.Tests.dll
 ```
 
 ## Что делает `check.ps1`
 
 1. Собирает решение без предупреждений (warnings-as-errors).
-2. Гоняет **оба** набора тестов: домен (`GoEngine.Tests`) и приложение (`GoEngine.App.Tests`).
+2. Гоняет **три** набора тестов: домен (`GoEngine.Tests`), приложение (`GoEngine.App.Tests`) и headless-UI (`GoEngine.App.Headless.Tests`).
 3. Прогоняет проверочные режимы приложения без окна: список — в `check.ps1`, описание — ниже.
 4. Опционально `--stress` — много партий подряд.
 
-Код возврата ≠ 0 — проверка не пройдена. CI использует те же команды (`ci.yml`).
+Код возврата ≠ 0 — проверка не пройдена. CI (`ci.yml`) выполняет те же шаги раздельно, чтобы в списке шагов было видно, что упало: Linux — сборка, `dotnet test`, те же проверочные режимы (включая `--stress`) и аудит пакетов; Windows — `./check.ps1` целиком. Android-голова собирается в `ci.yml` Debug-сборкой без подписи; релизная сборка APK и установщика — в `build.yml` (вызывается из `latest.yml` после `verify` с `check.sh` и из `release.yml` по тегу).
 
 ## Проверочные режимы без окна
 
@@ -72,8 +73,10 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 | `--strength` | ручной замер силы уровня против эталонного KataGo Human SL (в `check` не входит: минуты) |
 | `--crash-test` | проверка лога падений (в `check` не входит: падает намеренно) |
 
-Новый проверочный режим: константа в `ModeArguments`, ветка в `ModeRunner`, запуск в `check.ps1` и в `ci.yml`.
+Новый проверочный режим: константа в `ModeArguments`, ветка в `ModeRunner`, запуск в `check.ps1`, `check.sh` и в `ci.yml`.
 Ручные режимы (`--calibrate`, `--strength`, `--crash-test`) в `check` не входят.
+`check.ps1` на Windows дополнительно имеет запасной прогон через `GoEngine.Tools.TestRunner`, если
+хост vstest не стартует в среде (раздел «Быстрый старт»); на Linux-агенте используется обычный `dotnet test`.
 
 Калибровка: `dotnet run --project src/GoEngine.App.Desktop --no-build -- --calibrate --size 9 --games 10 --pairs all --seed 20261213 --out artifacts/calibration-9x9.csv`.
 Аргументы `--size 9|13|19`, `--games N`, `--pairs all|adjacent`, `--seed N`, `--out <путь>`;

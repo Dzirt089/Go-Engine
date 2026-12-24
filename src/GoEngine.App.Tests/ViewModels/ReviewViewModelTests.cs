@@ -742,20 +742,26 @@ public sealed class ReviewViewModelTests
         }
     }
 
-    /// <summary>Ждёт выполнения условия с конечным сроком: фоновая оценка приходит не сразу.</summary>
+    /// <summary>Ждёт выполнения условия, уступая планировщику, без привязки к реальному времени.</summary>
     /// <param name="condition">Условие готовности.</param>
     /// <param name="because">Что именно не дождались.</param>
     /// <returns>Задача ожидания.</returns>
+    /// <remarks>
+    /// G4#5: раньше ожидание опиралось на <c>Task.Delay(10)</c> и реальные миллисекунды, из-за
+    /// чего на медленном раннере тест мог не успеть. Теперь продолжение уступает планировщику
+    /// (<see cref="Task.Yield()"/>) и проверяет условие, а число попыток ограничено только
+    /// от зацикливания, а не от продолжительности работы фона.
+    /// </remarks>
     private static async Task WaitAsync(Func<bool> condition, string because)
     {
-        for (var attempt = 0; attempt < 500; attempt++)
+        for (var attempt = 0; attempt < 100_000; attempt++)
         {
             if (condition())
             {
                 return;
             }
 
-            await Task.Delay(10);
+            await Task.Yield();
         }
 
         Assert.Fail($"не дождались: {because}");

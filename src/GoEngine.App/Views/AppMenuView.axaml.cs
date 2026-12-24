@@ -72,6 +72,19 @@ public sealed partial class AppMenuView : UserControl
     /// <summary>Модель оболочки: её раздел показывает вид.</summary>
     public ShellViewModel Shell { get; }
 
+    /// <summary>Показывает причину отказа сохранения оформления или прячет её.</summary>
+    /// <param name="message">Текст ошибки; <c>null</c> — отказа нет.</param>
+    internal void ShowThemeError(string? message)
+    {
+        if (this.FindControl<TextBlock>("ThemeErrorText") is not { } error)
+        {
+            return;
+        }
+
+        error.Text = message ?? string.Empty;
+        error.IsVisible = !string.IsNullOrWhiteSpace(message);
+    }
+
     /// <summary>Просит главный экран: его показывает оболочка, он заменяет содержимое раздела.</summary>
     /// <param name="sender">Строка «Главная».</param>
     /// <param name="e">Событие нажатия.</param>

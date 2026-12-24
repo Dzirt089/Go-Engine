@@ -17,9 +17,12 @@
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
 
-    <!-- Сборка Android SDK предупреждает о подписи, ресурсах и линковке: это не наш код.
-         Сборка релиза не должна из-за него падать; анализаторы остаются включёнными. -->
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Предупреждения своего кода — ошибки, как во всех проектах (backend.md §4).
+         Исключение только для известного SDK-предупреждения XA1006 о targetSdkVersion из
+         старого манифеста (T-085-report): новые предупреждения SDK не подавляем вслепую —
+         их ловит Debug-сборка Android в ci.yml до релиза. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);XA1006</NoWarn>
 
     <!-- Проверку «срок поддержки цели» выключаем только здесь: на машине сборки может стоять
          SDK новее восьмого, и тогда net8.0-android объявляется вне поддержки. В CI стоит SDK 8. -->

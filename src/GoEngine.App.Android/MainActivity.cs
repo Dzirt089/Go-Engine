@@ -92,6 +92,7 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         global::GoEngine.App.App.Prepare = () => AndroidModelStartup.Prepare(activity);
         global::GoEngine.App.App.Sound = new AndroidSoundPlayer(this);
         global::GoEngine.App.App.ExitRequested = ExitGame;
+        global::GoEngine.App.Services.LogSharing.Register(ShareLog);
         ConfigureUpdates();
 
         // Платформенные зависимости регистрируются в композиционном корне до первого разрешения
@@ -304,5 +305,72 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
 
         global::GoEngine.App.App.UpdateInstaller = new Updates.AndroidUpdateInstaller();
         global::GoEngine.App.App.UpdateDownloadDirectory = Path.Combine(root, "updates");
+    }
+
+    /// <summary>Отдаёт лог системному меню «Поделиться» через <c>Intent.ActionSend</c>.</summary>
+    /// <returns>Успех или причина отказа словами.</returns>
+    /// <remarks>
+    /// Файл лога лежит в каталоге приложения на внешнем носителе, поэтому прямой
+    /// <c>file://</c> запрещён с Android 7: ссылку отдаёт <c>FileProvider</c>, чей путь
+    /// <c>logs/</c> объявлен в <c>Resources/xml/file_paths.xml</c>.
+    /// </remarks>
+    private static global::GoEngine.Core.Result ShareLog()
+    {
+        var path = CurrentLogFile();
+        if (path is null)
+        {
+            return global::GoEngine.Core.Result.Fail("Файл лога не найден.");
+        }
+
+        try
+        {
+            var context = global::Android.App.Application.Context;
+            var file = new Java.IO.File(path);
+            var authority = context.PackageName + ".fileprovider";
+            var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(context, authority, file);
+            var intent = new Intent(Intent.ActionSend);
+            intent.SetType("text/plain");
+            intent.PutExtra(Intent.ExtraStream, uri);
+            // ClipData нужен получателям на Android 10+: без него часть почтовых клиентов
+            // и системное меню не видят вложение и не получают grant на чтение URI (F9).
+            intent.ClipData = ClipData.NewUri(context.ContentResolver, "log", uri);
+            intent.PutExtra(Intent.ExtraSubject, "Лог Go Engine");
+            intent.AddFlags(ActivityFlags.GrantReadUriPermission);
+            intent.AddFlags(ActivityFlags.NewTask);
+            context.StartActivity(Intent.CreateChooser(intent, "Поделиться логом"));
+
+            return global::GoEngine.Core.Result.Ok();
+        }
+        catch (ActivityNotFoundException)
+        {
+            return global::GoEngine.Core.Result.Fail("Нет приложения, чтобы поделиться логом.");
+        }
+        catch (Java.Lang.Exception exception)
+        {
+            return global::GoEngine.Core.Result.Fail($"Не удалось поделиться логом: {exception.Message}");
+        }
+    }
+
+    /// <summary>Находит текущий или последний файл лога.</summary>
+    /// <returns>Полный путь к файлу или <c>null</c>, если логов нет.</returns>
+    private static string? CurrentLogFile()
+    {
+        var current = global::GoEngine.App.Services.Logging.AppLog.CurrentFile;
+        if (!string.IsNullOrWhiteSpace(current) && File.Exists(current))
+        {
+            return current;
+        }
+
+        var directory = global::GoEngine.App.Services.Logging.AppLog.Directory;
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return new DirectoryInfo(directory)
+            .GetFiles("*.log")
+            .OrderByDescending(file => file.LastWriteTimeUtc)
+            .FirstOrDefault()
+            ?.FullName;
     }
 }

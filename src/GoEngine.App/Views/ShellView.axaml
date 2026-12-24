@@ -307,6 +307,36 @@
            HorizontalAlignment="Stretch"
            VerticalAlignment="Stretch" />
 
+    <!-- Уведомление о восстановлении повреждённых файлов данных: неблокирующий баннер поверх
+         содержимого. Показывает, что файл повреждён, данные сброшены к значениям по умолчанию,
+         а копия сохранена рядом (.corrupt). Закрывается кнопкой «Понятно»; модальных затемнений
+         нет, поэтому играть и переходить по разделам оно не мешает. -->
+    <Border x:Name="RecoveryBanner"
+            Grid.Row="1"
+            IsVisible="{Binding HasRecoveryNotice}"
+            Classes="app-banner"
+            MaxWidth="720"
+            Margin="12"
+            Padding="12,10"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            BoxShadow="{DynamicResource AppShadowCard}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="RecoveryNoticeText"
+                   Grid.Column="0"
+                   Text="{Binding RecoveryNotice}"
+                   Classes="app-banner-detail"
+                   VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="RecoveryDismissButton"
+                Grid.Column="1"
+                Content="Понятно"
+                Classes="app-banner-action"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
     <!-- Подтверждение выхода: выход закрывает программу, поэтому спрашиваем — случайное нажатие
          не должно уносить несохранённую партию (замечание пользователя 2026-10-06). Затемнение
          берётся из темы, карточка стоит по центру. -->
@@ -314,6 +344,7 @@
             Grid.Row="0"
             Grid.RowSpan="3"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border Classes="app-banner app-overlay-card"
               MaxWidth="420"
@@ -353,6 +384,7 @@
             Grid.Row="0"
             Grid.RowSpan="3"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border Classes="app-banner app-overlay-card"
               MaxWidth="420"

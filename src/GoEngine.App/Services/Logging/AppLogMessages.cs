@@ -10,9 +10,13 @@ namespace GoEngine.App.Services.Logging;
 /// </remarks>
 public static partial class AppLogMessages
 {
-    /// <summary>Запуск приложения: версия, система, среда и каталог логов.</summary>
-    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "Запуск приложения: версия {Version}, система {Os}, среда {Runtime}, каталог логов {Directory}")]
-    public static partial void AppStarting(ILogger logger, string version, string os, string runtime, string directory);
+    /// <summary>Запуск приложения: версия, сборка, система, среда и каталог логов.</summary>
+    /// <remarks>
+    /// Сборка — строка <c>InformationalVersion</c> вместе с хвостом коммита: по ней в присланном
+    /// логе видно, какая именно ревизия упала (G4#10).
+    /// </remarks>
+    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "Запуск приложения: версия {Version}, сборка {Build}, система {Os}, среда {Runtime}, каталог логов {Directory}")]
+    public static partial void AppStarting(ILogger logger, string version, string build, string os, string runtime, string directory);
 
     /// <summary>Завершение приложения.</summary>
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "Приложение завершено, код возврата {ExitCode}")]
@@ -103,6 +107,18 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1044, Level = LogLevel.Warning, Message = "Прогресс обучения не сохранён: {Reason}")]
     public static partial void ProgressSaveFailed(ILogger logger, string reason);
 
+    /// <summary>Файл прогресса обучения повреждён при чтении.</summary>
+    [LoggerMessage(EventId = 1046, Level = LogLevel.Warning, Message = "Прогресс обучения не прочитан: {Reason}")]
+    public static partial void ProgressLoadFailed(ILogger logger, string reason);
+
+    /// <summary>Файл настроек повреждён при чтении.</summary>
+    [LoggerMessage(EventId = 1047, Level = LogLevel.Warning, Message = "Настройки не прочитаны: {Reason}")]
+    public static partial void SettingsLoadFailed(ILogger logger, string reason);
+
+    /// <summary>Файл оформления повреждён при чтении.</summary>
+    [LoggerMessage(EventId = 1048, Level = LogLevel.Warning, Message = "Оформление не прочитано: {Reason}")]
+    public static partial void ThemeLoadFailed(ILogger logger, string reason);
+
     /// <summary>Начат разбор обучающей партии.</summary>
     [LoggerMessage(EventId = 1038, Level = LogLevel.Information, Message = "Партия {GameId}: начало разбора")]
     public static partial void ReviewStarted(ILogger logger, string gameId);
@@ -162,6 +178,10 @@ public static partial class AppLogMessages
     /// <summary>Сбой в приложении.</summary>
     [LoggerMessage(EventId = 1090, Level = LogLevel.Critical, Message = "СБОЙ ({Source})")]
     public static partial void Crash(ILogger logger, string source, Exception exception);
+
+    /// <summary>Повторный сбой за запуск: первая запись сохранена, но второй сбой тоже остаётся в логе.</summary>
+    [LoggerMessage(EventId = 1092, Level = LogLevel.Error, Message = "Повторный сбой ({Source})")]
+    public static partial void CrashAdditional(ILogger logger, string source, Exception exception);
 
     /// <summary>Копия лога, снятая при сбое: этот файл игрок и присылает.</summary>
     [LoggerMessage(EventId = 1091, Level = LogLevel.Critical, Message = "Копия лога для отправки: {CrashFile}")]

@@ -148,6 +148,80 @@ public sealed class SgfStoreTests
         Assert.Equal(HandicapStones, loaded.Root.GetValues("AB"));
     }
 
+    [Fact]
+    public void Слишком_Большой_Поток_Даёт_Отказ_С_Причиной()
+    {
+        // Регрессия G2#7: импорт SGF извне не должен читать в память поток без предела.
+        var bytes = new byte[(6 * 1024 * 1024) + 1];
+        using var stream = new MemoryStream(bytes);
+
+        var loaded = SgfStore.Load(stream);
+
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains("больш", loaded.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Слишком_Большое_Дерево_В_Потоке_Даёт_Отказ_С_Причиной()
+    {
+        // Регрессия G2#7: то же ограничение для дерева вариантов.
+        var bytes = new byte[(6 * 1024 * 1024) + 1];
+        using var stream = new MemoryStream(bytes);
+
+        var loaded = SgfStore.LoadTree(stream);
+
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains("больш", loaded.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Слишком_Большой_Файл_Даёт_Отказ_С_Причиной()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"goengine-sgf-big-{Guid.NewGuid():N}.sgf");
+
+        try
+        {
+            using (var stream = File.Create(path))
+            {
+                stream.SetLength((6 * 1024 * 1024) + 1);
+            }
+
+            var loaded = SgfStore.Load(path);
+
+            Assert.False(loaded.IsSuccess);
+            Assert.Contains("больш", loaded.Error, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void Save_Не_Оставляет_Временных_Файлов()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"goengine-sgf-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "game.sgf");
+
+        try
+        {
+            _ = Directory.CreateDirectory(directory);
+
+            Assert.True(SgfStore.Save(SampleGame(), path).IsSuccess);
+            Assert.Equal(["game.sgf"], Directory.GetFiles(directory).Select(static path => Path.GetFileName(path)!).ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     /// <summary>Собирает небольшую партию для круговорота.</summary>
     /// <returns>Партия 9×9 с двумя ходами.</returns>
     private static SgfGame SampleGame()

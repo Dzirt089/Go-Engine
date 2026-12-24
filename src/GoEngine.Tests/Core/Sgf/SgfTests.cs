@@ -163,6 +163,110 @@ public sealed class SgfTests
         Assert.StartsWith("(;GM[1]FF[4]", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Sgf_Сдача_НеЗаписываетсяКакПас()
+    {
+        var game = SgfGameOf(
+            Move.Play(new Point(4, 4), StoneColor.Black),
+            Move.Resign(StoneColor.White));
+
+        var text = SgfWriter.Write(game);
+
+        Assert.DoesNotContain("W[]", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("B[]", text, StringComparison.Ordinal);
+        Assert.Contains("RE[B+R]", text, StringComparison.Ordinal);
+        var restored = SgfReader.Read(text);
+        Assert.True(restored.IsSuccess, restored.Error);
+        Assert.Equal("B+R", restored.Value.Result);
+        Assert.Single(restored.Value.Moves);
+        Assert.Equal(MoveType.Play, restored.Value.Moves[0].Type);
+        var state = restored.Value.ToGameState();
+        Assert.True(state.IsSuccess, state.Error);
+        Assert.Equal(GameStatus.FinishedByResign, state.Value!.Status);
+        var result = state.Value.Finish();
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(GameStatus.FinishedByResign, result.Value.Status);
+        Assert.Equal(StoneColor.Black, result.Value.Winner);
+    }
+
+    [Fact]
+    public void Sgf_Сдача_Белых_Даёт_Результат_W_R()
+    {
+        var game = SgfGameOf(Move.Resign(StoneColor.Black));
+
+        var text = SgfWriter.Write(game);
+
+        Assert.Contains("RE[W+R]", text, StringComparison.Ordinal);
+        var restored = SgfReader.Read(text);
+        Assert.True(restored.IsSuccess, restored.Error);
+        Assert.Empty(restored.Value.Moves);
+        var state = restored.Value.ToGameState();
+        Assert.True(state.IsSuccess, state.Error);
+        Assert.Equal(GameStatus.FinishedByResign, state.Value!.Status);
+        var result = state.Value.Finish();
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(StoneColor.White, result.Value.Winner);
+    }
+
+    [Fact]
+    public void Sgf_Результат_Сдачи_Читается_Из_RE()
+    {
+        var restored = SgfReader.Read("(;GM[1]FF[4]SZ[9]KM[5.5];B[ee];W[cc]RE[W+R])").Value;
+
+        Assert.Equal("W+R", restored.Result);
+        var state = restored.ToGameState();
+
+        Assert.True(state.IsSuccess, state.Error);
+        Assert.Equal(GameStatus.FinishedByResign, state.Value!.Status);
+        var result = state.Value.Finish();
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(StoneColor.White, result.Value.Winner);
+    }
+
+    [Fact]
+    public void Sgf_Результат_ПоОчкам_Сохраняется_При_Чтении_И_Записи()
+    {
+        var restored = SgfReader.Read("(;GM[1]FF[4]SZ[9];B[ee]RE[W+2.5])").Value;
+
+        Assert.Equal("W+2.5", restored.Result);
+        var text = SgfWriter.Write(restored);
+
+        Assert.Contains("RE[W+2.5]", text, StringComparison.Ordinal);
+        var reread = SgfReader.Read(text);
+        Assert.True(reread.IsSuccess, reread.Error);
+        Assert.Equal("W+2.5", reread.Value.Result);
+    }
+
+    [Fact]
+    public void Sgf_ПустойХод_НеЗаписывается()
+    {
+        var game = SgfGameOf(Move.None);
+
+        var text = SgfWriter.Write(game);
+
+        Assert.DoesNotContain("W[]", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("B[]", text, StringComparison.Ordinal);
+        Assert.Empty(SgfReader.Read(text).Value.Moves);
+    }
+
+    [Fact]
+    public void Sgf_СлишкомБольшойТекст_Отказ()
+    {
+        var text = "(;GM[1]SZ[9];B[aa])" + new string(' ', 2_100_000);
+
+        Assert.False(SgfReader.Read(text).IsSuccess);
+        Assert.False(SgfReader.ReadTree(text).IsSuccess);
+    }
+
+    [Fact]
+    public void Sgf_СлишкомМногоУзлов_Отказ()
+    {
+        var text = "(;SZ[9]" + new string(';', 10_500) + ")";
+
+        Assert.False(SgfReader.Read(text).IsSuccess);
+        Assert.False(SgfReader.ReadTree(text).IsSuccess);
+    }
+
     /// <summary>Создаёт партию SGF с ходами на доске 9×9.</summary>
     /// <param name="moves">Ходы партии.</param>
     /// <returns>Партия для записи.</returns>

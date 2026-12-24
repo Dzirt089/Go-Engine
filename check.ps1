@@ -3,7 +3,7 @@
     Полная проверка Go Engine: сборка, тесты и проверочные режимы приложения.
 
 .DESCRIPTION
-    Одна команда для «definition of done»: собрать решение без предупреждений, прогнать оба
+    Одна команда для «definition of done»: собрать решение без предупреждений, прогнать три
     тестовых проекта, затем проверить приложение во всех режимах без окна — геометрию щелчка,
     панель статуса с ходом AI, настройки, SGF, анимацию, полный сценарий партии и нагрузку.
 
@@ -84,9 +84,13 @@ function Invoke-Tests {
     $env:TMP = $env:TEMP
     New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
 
+    # Три набора тестов: домен, приложение и headless-UI (GoEngine.App.Headless.Tests).
+    # Headless-набор проходит через TestRunner без Avalonia-платформы: проверено прогоном,
+    # 0 провалов, поэтому входит в запасной путь наравне с первыми двумя.
     foreach ($assembly in @(
         (Join-Path $src 'GoEngine.Tests/bin/Debug/net8.0/GoEngine.Tests.dll'),
-        (Join-Path $src 'GoEngine.App.Tests/bin/Debug/net8.0/GoEngine.App.Tests.dll'))) {
+        (Join-Path $src 'GoEngine.App.Tests/bin/Debug/net8.0/GoEngine.App.Tests.dll'),
+        (Join-Path $src 'GoEngine.App.Headless.Tests/bin/Debug/net8.0/GoEngine.App.Headless.Tests.dll'))) {
         dotnet run --project $runner --no-build -- $assembly 2>&1 | Tee-Object -FilePath $log -Append
         if ($LASTEXITCODE -ne 0) {
             $global:LASTEXITCODE = 1

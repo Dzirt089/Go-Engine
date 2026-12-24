@@ -27,13 +27,29 @@ dotnet run --project src/GoEngine.App.Desktop
 - [DECISIONS.md](DECISIONS.md) — архитектурные решения.
 - [REQUIREMENTS.md](REQUIREMENTS.md) — реестр требований: что просили, статус, критерий приёмки.
 - [docs/10-implementation-log.md](docs/10-implementation-log.md) — хронология реализации.
+- [PRIVACY.md](PRIVACY.md) — что приложение делает с данными (черновик фактов, не юридическое заключение).
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) — сторонние компоненты и лицензии.
+- [docs/tasks/T-089-unverified-device-only.md](docs/tasks/T-089-unverified-device-only.md) — что не
+  проверено без устройства и какие внешние ограничения остаются.
 
 ## Выпуск
 
-Push в `main` запускает CI и публикацию релиза (`v0.2.<N>`, плавающий `latest`, `update.json`).
-APK — `com.goengine.app-Signed.apk` из релиза. Перед публикацией обязателен смоук на устройстве —
-подробно в [docs/06-release-and-quality.md](docs/06-release-and-quality.md).
+Push в `main` запускает CI и сборку `latest` (публикация — только после зелёной проверки `verify`);
+релиз `v0.2.<N>` (плавающий `latest`, `update.json`) собирается из `main`, а версионная веха — по тегу
+(ассеты существующего релиза тега не перезаписываются). APK — `com.goengine.app-Signed.apk` из релиза.
+Перед публикацией обязателен смоук на устройстве — подробно в
+[docs/06-release-and-quality.md](docs/06-release-and-quality.md).
+
+## Обратная связь
+
+О проблемах и предложениях — [Issues репозитория](https://github.com/Dzirt089/Go-Engine/issues)
+или письмом/через владельца проекта. В приложении на экране «О программе» есть раздел
+«Как сообщить о проблеме»: инструкция, кнопка «Скопировать сведения о проблеме» и ссылка на
+Issues; на Android там же — кнопка «Поделиться логом» (системное меню отправки через
+`FileProvider`).
 
 ## Лицензия
 
-Проект распространяется по лицензии MIT — полный текст в [LICENSE](LICENSE).
+Проект распространяется по лицензии MIT — полный текст в [LICENSE](LICENSE). Сторонние компоненты
+и их лицензии перечислены в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); файлы `models/reference/`
+(в том числе GNU Go под GPLv3) — dev-only и в релизные архивы/установщик/APK не входят.

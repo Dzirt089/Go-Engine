@@ -75,4 +75,70 @@ public sealed class TurnTimerTests
         Assert.Equal(0, expired);
         Assert.Equal(TimeSpan.Zero, timer.Remaining);
     }
+
+    [Fact]
+    public void Колбэк_Старого_Таймера_Не_Гасит_Новый_Ход()
+    {
+        // Регрессия G6#8/G3#2: отменённый таймер предыдущего хода мог вызвать колбэк
+        // после Start нового хода и поднять устаревший Expired.
+        var time = new ManualTimeProvider();
+        using var timer = new TurnTimer(time);
+        var expired = 0;
+        timer.Expired += (_, _) => expired++;
+
+        timer.Start(TimeSpan.FromSeconds(90));
+        var previous = time.LastTimer!;
+        timer.Start(TimeSpan.FromSeconds(90));
+        var current = time.LastTimer!;
+
+        previous.Fire();
+
+        Assert.Equal(0, expired);
+        Assert.True(timer.IsRunning);
+        Assert.True(timer.Remaining > TimeSpan.Zero);
+
+        current.Fire();
+
+        Assert.Equal(1, expired);
+    }
+
+    /// <summary>Ручной источник времени: тест сам решает, когда сработает колбэк таймера.</summary>
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        internal ManualTimer? LastTimer { get; private set; }
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state);
+            LastTimer = timer;
+            return timer;
+        }
+    }
+
+    /// <summary>Таймер, колбэк которого вызывается вручную, даже после Dispose.</summary>
+    private sealed class ManualTimer : ITimer
+    {
+        private readonly TimerCallback _callback;
+        private readonly object? _state;
+
+        internal ManualTimer(TimerCallback callback, object? state)
+        {
+            _callback = callback;
+            _state = state;
+        }
+
+        internal void Fire() => _callback(_state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

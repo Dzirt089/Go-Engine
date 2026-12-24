@@ -183,7 +183,7 @@ public sealed class UpdateViewModelTests
 
         var handler = new StubHandler(Manifest("0.2.15"), Payload, offline: false);
         var model = new UpdateViewModel(Service(handler, new StubInstaller(), directory.Path));
-        var shell = ShellViewModel.Create(Settings(), new Random(TestViewModel.Seed), null, null, updates: model);
+        var shell = ShellViewModel.Create(Settings(), new Random(TestViewModel.Seed), updates: model);
 
         await shell.CheckUpdatesOnStartAsync();
         await shell.CheckUpdatesOnStartAsync();
@@ -191,6 +191,32 @@ public sealed class UpdateViewModelTests
         // Проверка при запуске одна: повторный показ вида не должен снова ходить в сеть.
         Assert.Equal(1, handler.ManifestRequests);
         Assert.Equal(UpdateStage.Available, model.Stage);
+    }
+
+    [Fact]
+    public async Task Повторная_Загрузка_Во_Время_Идущей_Отклоняется()
+    {
+        // Регрессия G3#10: один экземпляр модели на оболочку и настройки — второй запуск
+        // не должен открывать второй писатель в тот же .part и перезаписывать отмену.
+        using var directory = new TempDirectory();
+        var handler = new GatedHandler(Manifest("0.2.15"), Payload);
+        var model = new UpdateViewModel(Service(handler, new StubInstaller(), directory.Path));
+        await model.CheckAsync();
+
+        var first = model.DownloadAndInstallAsync();
+        await handler.DownloadStarted.Task;
+
+        var second = model.DownloadAndInstallAsync();
+        handler.Release.TrySetResult();
+
+        var secondResult = await second;
+        var firstResult = await first;
+
+        Assert.False(secondResult.IsSuccess);
+        Assert.Contains("уже", secondResult.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, handler.AssetRequests);
+        Assert.True(firstResult.IsSuccess, firstResult.Error);
+        Assert.Equal(UpdateStage.Done, model.Stage);
     }
 
     /// <summary>Настройки партии для сборки оболочки.</summary>
@@ -216,11 +242,11 @@ public sealed class UpdateViewModelTests
     /// Текущая версия задана явно: сравнение с выпуском не должно зависеть от того, какой сборкой
     /// оказались тесты — иначе локальная сборка всегда считала бы себя новее выпуска.
     /// </remarks>
-    private static UpdateService Service(StubHandler handler, IUpdateInstaller installer, string directory) =>
+    private static UpdateService Service(HttpMessageHandler handler, IUpdateInstaller installer, string directory) =>
         new(
             new UpdateChecker(
                 new HttpClient(handler),
-                new Uri("https://example.org/update.json"),
+                new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"),
                 new AppVersion(0, 1, 0),
                 localBuild: false),
             new UpdateDownloader(new HttpClient(handler)),
@@ -239,7 +265,7 @@ public sealed class UpdateViewModelTests
           "assets": {
             "win-x64": {
               "name": "update.bin",
-              "url": "https://example.org/update.bin",
+              "url": "https://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin",
               "size": {{Payload.Length}},
               "sha256": "{{sha ?? Convert.ToHexString(SHA256.HashData(Payload))}}"
             }
@@ -291,6 +317,42 @@ public sealed class UpdateViewModelTests
             {
                 Content = new ByteArrayContent(payload)
             });
+        }
+    }
+
+    /// <summary>Подставной обработчик HTTP с задержкой файла: проверяет одновременный запуск загрузки.</summary>
+    /// <param name="manifest">Манифест обновления в формате JSON.</param>
+    /// <param name="payload">Тело файла обновления.</param>
+    private sealed class GatedHandler(string manifest, byte[] payload) : HttpMessageHandler
+    {
+        /// <summary>Сигнал, что загрузка файла началась.</summary>
+        public TaskCompletionSource DownloadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Разрешение продолжить ответ с файлом.</summary>
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Сколько раз запрошен файл обновления.</summary>
+        public int AssetRequests { get; private set; }
+
+        /// <inheritdoc />
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("update.json", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(manifest)
+                };
+            }
+
+            AssetRequests++;
+            DownloadStarted.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload)
+            };
         }
     }
 

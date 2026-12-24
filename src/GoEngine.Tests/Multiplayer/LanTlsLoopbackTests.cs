@@ -10,6 +10,17 @@ namespace GoEngine.Tests;
 public sealed class LanTlsLoopbackTests
 {
     [TlsFact]
+    public void Сертификат_Имеет_Отпечаток_Открытого_Ключа()
+    {
+        using var certificate = EphemeralTlsCertificate.Create(TimeProvider.System);
+        var expected = TlsCertificateValidator.GetPublicKeyFingerprint(certificate.Certificate);
+
+        Assert.NotNull(expected);
+        Assert.Equal(64, expected!.Length);
+        Assert.Equal(expected, certificate.PublicKeyFingerprint);
+    }
+
+    [TlsFact]
     public async Task Tls_Соединение_Доставляет_Сообщение()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

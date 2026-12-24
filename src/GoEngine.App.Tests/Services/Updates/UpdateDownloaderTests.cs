@@ -170,6 +170,164 @@ public sealed class UpdateDownloaderTests
         }
     }
 
+    [Theory]
+    [InlineData("..\\..\\evil.exe")]
+    [InlineData("sub/evil.exe")]
+    [InlineData("..")]
+    public async Task Загрузка_Отказывает_При_Враждебном_Имени_Файла(string name)
+    {
+        var root = NewDirectory();
+        var directory = Path.Combine(root, "work", "downloads");
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Name = name }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("имя", result.Error, StringComparison.Ordinal);
+            Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Загрузка_Отказывает_При_Абсолютном_Пути_Имени()
+    {
+        var root = NewDirectory();
+        var directory = Path.Combine(root, "downloads");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(outside);
+        var hostile = Path.Combine(outside, "evil.exe");
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Name = hostile }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.False(File.Exists(hostile));
+            Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("http://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin")]
+    [InlineData("file:///C:/evil.exe")]
+    [InlineData("мусор")]
+    [InlineData("https://updates.invalid/update.bin")]
+    [InlineData("https://github.com/Other/Repo/releases/download/v0.2.15/update.bin")]
+    public async Task Загрузка_Отказывает_При_Недопустимом_Адресе(string url)
+    {
+        var root = NewDirectory();
+        var directory = Path.Combine(root, "downloads");
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Url = url }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("адрес", result.Error, StringComparison.Ordinal);
+            Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Загрузка_Отказывает_Без_Размера()
+    {
+        // Регрессия G2#12: без размера файл копировался бы до конца потока без предела.
+        var directory = NewDirectory();
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Size = 0 }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("Размер", result.Error, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Загрузка_Отказывает_При_Слишком_Большом_Размере()
+    {
+        var directory = NewDirectory();
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Size = 400L * 1024 * 1024 }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("больш", result.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Загрузка_Отказывает_При_Недопустимой_Контрольной_Сумме()
+    {
+        // Регрессия G2#12: формат SHA-256 проверяется до обращения к сети.
+        var directory = NewDirectory();
+        var noNetwork = new HttpClient(new StubHttpHandler(_ => throw new HttpRequestException("сеть не должна вызываться")));
+
+        try
+        {
+            var result = await new UpdateDownloader(noNetwork)
+                .DownloadAsync(Asset(Payload) with { Sha256 = "AA11" }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("контрольн", result.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Загрузка_Отказывает_Если_Сервер_Прислал_Больше_Заявленного()
+    {
+        // Регрессия G2#12: поток ответа обрывается при превышении заявленного размера.
+        var directory = NewDirectory();
+
+        try
+        {
+            var result = await Downloader(Payload, HttpStatusCode.OK)
+                .DownloadAsync(Asset(Payload) with { Size = Payload.Length - 1 }, directory);
+
+            Assert.False(result.IsSuccess);
+            Assert.Contains("превыс", result.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string NewDirectory()
     {
         var directory = Path.Combine(Path.GetTempPath(), "goengine-update-tests", Guid.NewGuid().ToString("N"));
@@ -180,7 +338,7 @@ public sealed class UpdateDownloaderTests
 
     private static UpdateAsset Asset(byte[] payload) => new(
         "update.bin",
-        "https://example.org/update.bin",
+        "https://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin",
         payload.Length,
         Convert.ToHexString(SHA256.HashData(payload)));
 

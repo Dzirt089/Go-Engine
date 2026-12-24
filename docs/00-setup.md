@@ -35,7 +35,7 @@
 
 | Что | Зачем | Где нужно |
 |---|---|---|
-| .NET SDK 8.0.x | сборка и тесты; версия закреплена в `global.json` | везде |
+| .NET SDK 8.0.x | сборка и тесты; CI и Android-голова используют 8.0.x (у головы свой `global.json`), корневой `global.json` допускает более новый SDK для настольной части (`rollForward: latestMajor`) | везде |
 | PowerShell 7 (`pwsh`) | `check.ps1`, `build.ps1` | Windows; на Linux/macOS — по желанию, там `check.sh` |
 | Git | клон, ветки, пуш | везде |
 | Интернет | первый `dotnet restore` тянет пакеты NuGet; модели уже в клоне | везде |
@@ -114,7 +114,7 @@ dotnet run --project src/GoEngine.App.Desktop       # приложение с о
 ./check.sh                 # Linux/macOS; --skip-stress пропускает нагрузку
 ```
 
-`check.ps1` делает четыре вещи: собирает решение, гоняет оба набора тестов, прогоняет
+`check.ps1` делает четыре вещи: собирает решение, гоняет три набора тестов, прогоняет
 проверочные режимы приложения без окна, по желанию — нагрузку. Код возврата ≠ 0 означает, что
 проверка не пройдена. Windows-скрипт дополнительно переносит `TEMP`/`TMP` в `artifacts/test-temp`:
 пользовательский временный каталог в некоторых средах закрыт, и отказ доступа выглядел бы как
@@ -136,27 +136,29 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 Утилита не входит в решение и частью продукта не является: на сборочном агенте источником
 истины остаётся `dotnet test`.
 
-Числа тестов: ориентир на 2026-12-15 — 1410 доменных (`GoEngine.Tests`: 1399 пройдено,
-11 пропусков; на машинах с TLS-хранилищем ожидается 1408/2, напрямую не перемерялось) и 1207
-приложения (`GoEngine.App.Tests`; ещё 44 headless-теста); точные значения печатает сам прогон, и они
-меняются от задачи к задаче.
+Числа тестов: ориентир на 2026-12-23 — около 1500 доменных (`GoEngine.Tests`), 1350
+приложения (`GoEngine.App.Tests`) и 57 headless-тестов (`GoEngine.App.Headless.Tests`);
+точные значения (пройдено/пропущено) печатает сам прогон, и они меняются от задачи к задаче.
 Ориентир нужен не для отчёта, а чтобы заметить обвал: если тестов стало заметно меньше, значит
 часть набора не запустилась.
 
-Сборка переносимых архивов (то же, что делает CI):
+Локальная проверочная сборка (те же RID, что собирает CI, но не релизный конвейер):
 
 ```powershell
-./build.ps1                    # win-x64, osx-x64, linux-x64 в artifacts/
+./build.ps1                    # win-x64, osx-x64, osx-arm64, linux-x64 в artifacts/
 ./build.ps1 -Runtime win-x64   # только одна система
 ```
 
 ```bash
-./build.sh                     # те же три системы
+./build.sh                     # те же четыре системы; VERSION=<x.y.z> — необязательно
 ```
 
-`build.ps1` сначала прогоняет тесты и останавливается, если они красные, затем публикует
-самодостаточные сборки в `artifacts/<rid>` и на Windows проверяет запуск режимом `--smoke`.
-На чужой системе запуск не проверяется: бинарник под другую ОС здесь просто не стартует.
+`build.ps1`/`build.sh` сначала прогоняют тесты и останавливаются, если они красные, затем
+публикуют самодостаточные сборки в `artifacts/<rid>` (с `-p:DebugType=none -p:DebugSymbols=false`)
+и на своей системе проверяют запуск режимом `--smoke`. Это локальная проверка, а не релиз:
+установщик Windows, архивы `.zip`/`.tar.gz`, APK, метка `OfficialBuild` и подпись собираются
+только в CI (`.github/workflows/build.yml`). На чужой системе запуск не проверяется: бинарник
+под другую ОС здесь просто не стартует.
 
 ## 6. Модели нейросети
 
@@ -233,17 +235,19 @@ dotnet build GoEngine.App.Android.csproj -c Debug
 
 | Workflow | Когда | Что делает |
 |---|---|---|
-| `ci.yml` | push в `main`, pull request, вручную | Linux: сборка, тесты, все проверочные режимы; Windows: `./check.ps1 -SkipStress` |
-| `latest.yml` | push в `main`, вручную | версия `0.2.<run_number>`, тег `v<версия>`, сборка через `build.yml`, публикация плавающего `latest` и `update.json` |
-| `build.yml` | вызывается из `latest.yml`/`release.yml` | общая сборка: win/linux/macOS и APK; шаги описаны один раз |
-| `release.yml` | push тега `v*`, вручную | версия `X.Y.N` и `versionCode` из тега, проверка `check.sh`, публикация вехи |
+| `ci.yml` | push в `main`, pull request, вручную | Linux: сборка, тесты, все проверочные режимы, аудит пакетов; Windows: `./check.ps1` целиком (включая `--stress`); Android: Debug-сборка головы без подписи |
+| `latest.yml` | push в `main`, вручную | версия `0.2.<run_number>`, тег `v<версия>`, сначала job `verify` (`./check.sh`), затем сборка через `build.yml`, публикация плавающего `latest` и `update.json` — только после зелёной проверки |
+| `build.yml` | вызывается из `latest.yml`/`release.yml` | общая сборка: win/linux/macOS и APK; шаги описаны один раз; параметр `ref` задаёт коммит/тег для checkout |
+| `release.yml` | push тега `v*`, вручную | версия `X.Y.N` и `versionCode` из тега, checkout по тегу, проверка `check.sh`, сборка, `update.json`, публикация вехи; существующий релиз тега не перезаписывается (ошибка) |
 
 Артефакты релиза:
 
 - APK `com.goengine.app-Signed.apk` — только подписанный; неподписанные пакеты из выпуска
   удаляются на шаге публикации, потому что Android их не поставит;
-- Windows: `go-engine-win-x64.zip` и установщик `GoEngine-Setup.exe`;
+- Windows: `go-engine-win-x64.zip` и установщик `GoEngine-Setup.exe`; в архивы и установщик
+  кладутся `LICENSE` и `THIRD-PARTY-NOTICES.md`;
 - Linux/macOS: `go-engine-linux-x64.tar.gz`, `go-engine-osx-x64.tar.gz`, `go-engine-osx-arm64.tar.gz`;
+- `update.json` — в обоих каналах (`latest` и версионный релиз);
 - у вехи к именам добавляется суффикс `-vX.Y.N`.
 
 Установщик Windows собирается только в CI на `windows-latest`: workflow сам ставит Inno Setup
@@ -335,7 +339,7 @@ ANDROID_KEYSTORE_BASE64: подписывать нечем» — это не п�
 3. [ ] `git remote -v` — один `origin` на GitHub, локального бэкапа нет.
 4. [ ] `Get-FileHash models/*.onnx -Algorithm SHA256` (или `sha256sum`) — оба хеша из §6 сходятся.
 5. [ ] `dotnet build src/GoEngine.sln` — зелёная сборка без предупреждений.
-6. [ ] `dotnet test src/GoEngine.sln` — оба набора зелёные.
+6. [ ] `dotnet test src/GoEngine.sln` — все три набора зелёные.
 7. [ ] `dotnet run --project src/GoEngine.App.Desktop` — поиграть 10 минут: партия, задача, урок.
 8. [ ] `./check.ps1` (Windows) или `./check.sh` (Linux/macOS) — «всё зелёное».
 9. [ ] Прочитать `docs/05-development.md` и `AGENTS.md` — процесс и правила кода.

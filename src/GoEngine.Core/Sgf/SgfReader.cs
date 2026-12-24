@@ -7,7 +7,7 @@ using System.Text;
 /// <remarks>
 /// <para>
 /// <see cref="Read(string)"/> разбирает линейную партию минимальным набором свойств:
-/// <c>SZ</c>, <c>KM</c>, <c>C</c> и ходы <c>B</c>/<c>W</c>. Варианты (<c>(…)</c> после узла)
+/// <c>SZ</c>, <c>KM</c>, <c>C</c>, <c>RE</c> и ходы <c>B</c>/<c>W</c>. Варианты (<c>(…)</c> после узла)
 /// в этом режиме пропускаются: старый контракт линейной партии не изменился. Неизвестные
 /// свойства игнорируются — так открываются файлы других программ.
 /// </para>
@@ -29,6 +29,12 @@ public static class SgfReader
     /// <summary>Метка порядка байтов в начале текста.</summary>
     private const char ByteOrderMark = '\uFEFF';
 
+    /// <summary>Предел размера текста SGF в символах: защита от гигантских файлов.</summary>
+    private const int MaxTextLength = 2_000_000;
+
+    /// <summary>Предел числа узлов дерева: больше не бывает у настоящей партии.</summary>
+    private const int MaxNodes = 10_000;
+
     /// <summary>Размер доски по умолчанию, если в дереве нет <c>SZ</c> (FF[4]).</summary>
     private static readonly BoardSize DefaultTreeSize = BoardSize.Size19;
 
@@ -40,7 +46,8 @@ public static class SgfReader
         SgfPropertyNames.Size,
         SgfPropertyNames.Komi,
         SgfPropertyNames.Handicap,
-        SgfPropertyNames.PlayerToMove
+        SgfPropertyNames.PlayerToMove,
+        SgfPropertyNames.Result
     ];
 
     /// <summary>Читает линейную партию из текста SGF.</summary>
@@ -56,12 +63,24 @@ public static class SgfReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sgf);
 
+        if (sgf.Length > MaxTextLength)
+        {
+            return Result<SgfGame>.Fail(
+                $"Файл SGF слишком большой: {sgf.Length} символов при пределе {MaxTextLength}.");
+        }
+
         var reader = new Cursor(sgf);
         List<(string Name, string Value)> properties = [];
         var hasNodes = false;
+        var nodes = 0;
 
         while (reader.TryReadNode(out var nodeProperties))
         {
+            if (++nodes > MaxNodes)
+            {
+                return Result<SgfGame>.Fail($"В файле SGF слишком много узлов: предел {MaxNodes}.");
+            }
+
             hasNodes = true;
 
             var cardinality = ValidateCardinality(nodeProperties);
@@ -102,6 +121,12 @@ public static class SgfReader
     public static Result<SgfTree> ReadTree(string sgf)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sgf);
+
+        if (sgf.Length > MaxTextLength)
+        {
+            return Result<SgfTree>.Fail(
+                $"Файл SGF слишком большой: {sgf.Length} символов при пределе {MaxTextLength}.");
+        }
 
         var parsed = new TreeParser(sgf).Parse();
 
@@ -175,6 +200,7 @@ public static class SgfReader
         var size = sizeResult.Value;
         double? komi = null;
         string? comment = null;
+        string? result = null;
         List<Move> moves = [];
         List<string?> moveComments = [];
 
@@ -195,6 +221,14 @@ public static class SgfReader
                     }
 
                     komi = parsedKomi;
+                    break;
+
+                case SgfPropertyNames.Result:
+                    if (!string.IsNullOrWhiteSpace(value))
+                    {
+                        result = value.Trim();
+                    }
+
                     break;
 
                 case SgfPropertyNames.Comment:
@@ -255,7 +289,8 @@ public static class SgfReader
             new Komi(komiValue),
             moves.AsReadOnly(),
             comment,
-            hasMoveComments ? moveComments.AsReadOnly() : null));
+            hasMoveComments ? moveComments.AsReadOnly() : null,
+            result));
     }
 
     /// <summary>Определяет размер доски по значениям <c>SZ</c>.</summary>
@@ -830,6 +865,7 @@ public static class SgfReader
 
         private readonly string _text;
         private int _position;
+        private int _nodes;
         private string? _error;
 
         internal TreeParser(string text) => _text = text;
@@ -963,6 +999,13 @@ public static class SgfReader
             if (!TryConsume(';'))
             {
                 _error = "Неожиданный конец файла SGF: ожидался узел «;».";
+
+                return null;
+            }
+
+            if (++_nodes > MaxNodes)
+            {
+                _error = $"В файле SGF слишком много узлов: предел {MaxNodes}.";
 
                 return null;
             }

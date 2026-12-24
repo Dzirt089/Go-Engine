@@ -72,6 +72,8 @@ public sealed partial class LessonView : UserControl
         if (_boardControl is not null)
         {
             _boardControl.MoveRequested += OnMoveRequested;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+            StudyBoardAutomation.Initialize(_boardControl, "Доска урока");
         }
 
         if (_lessonBox is not null)
@@ -102,6 +104,7 @@ public sealed partial class LessonView : UserControl
         ApplyLayout(Bounds.Width, Bounds.Height);
         SyncLessonBox();
         RefreshMessage();
+        RefreshBoardAutomation();
     }
 
     /// <summary>Запрошен словарь терминов: экран показывает оболочка.</summary>
@@ -126,6 +129,11 @@ public sealed partial class LessonView : UserControl
         if (e.PropertyName is nameof(LessonViewModel.SelectedIndex))
         {
             SyncLessonBox();
+        }
+
+        if (e.PropertyName is nameof(LessonViewModel.Board))
+        {
+            RefreshBoardAutomation();
         }
 
         if (e.PropertyName is nameof(LessonViewModel.LastMove))
@@ -240,6 +248,26 @@ public sealed partial class LessonView : UserControl
         // ни одной буквы, хотя место под сообщение было занято (находка ревизии 2026-10-15).
         _message.Classes.Set("message-good", ViewModel.IsMessageGood);
         _message.Classes.Set("message-bad", !ViewModel.IsMessageGood);
+    }
+
+    /// <summary>Обновляет состояние доски для диктора при смене позиции курсора.</summary>
+    /// <param name="sender">Элемент доски.</param>
+    /// <param name="e">Изменившееся свойство.</param>
+    private void OnBoardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoardControl.CursorPointProperty)
+        {
+            RefreshBoardAutomation();
+        }
+    }
+
+    /// <summary>Обновляет состояние курсора доски для экранного диктора.</summary>
+    private void RefreshBoardAutomation()
+    {
+        if (_boardControl is not null)
+        {
+            StudyBoardAutomation.RefreshCursor(_boardControl, ViewModel.Board);
+        }
     }
 
     /// <summary>Перестраивает раскладку при изменении размера вида.</summary>

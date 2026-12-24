@@ -129,7 +129,7 @@
 1. `git clone https://github.com/Dzirt089/Go-Engine.git` (публичный, без LFS; клон ~100 МБ из-за моделей).
 2. Проверить SHA-256 моделей по §4; при несовпадении — остановиться и сообщить владельцу.
 3. `dotnet build src/GoEngine.sln`, затем тесты и `check.ps1`/`check.sh`. Зафиксировать реальные числа тестов и список предупреждений (ожидается 0).
-4. `git remote -v`. На новой машине `origin` будет указывать на GitHub. Запомнить это; схему remote описать в `docs/00-setup.md` (§7, A3) и не предполагать наличие локального `D:\Harness\go-engine.git`.
+4. `git remote -v`. На новой машине `origin` будет указывать на GitHub. Запомнить это; схему remote описать в `docs/00-setup.md` (§7, A3) и не предполагать наличие локального резервного клона репозитория на прежней машине.
 5. Создать ветку `task/T-085-portable-onboarding-and-di`.
 6. Записать в отчёт исходный HEAD, числа тестов, время проверки.
 
@@ -214,7 +214,7 @@
 Текущие точки ручной сборки (изучить в коде):
 - `ShellView()` (по умолчанию) собирает оболочку: `ShellViewModel.Create(SettingsStore.Load(), App.Evaluator, theme: ThemeStore.Load(), progress: ProgressStore.Load())`.
 - `ShellViewModel.Create` создаёт `MainViewModel`, `ProblemViewModel`, `LessonViewModel`, `ReviewViewModel`.
-- `App.Updates` — ленивая статическая модель обновления; `App.Evaluator`, `App.UpdateInstaller`, `App.Sound`, `App.Prepare`, `App.OpenLogsDirectory`, `App.ExitRequested` задают головы.
+- `UpdateViewModel` — модель обновления из `AppComposition` (статического `App.Updates` больше нет); `App.Evaluator`, `App.UpdateInstaller`, `App.Sound`, `App.Prepare`, `App.OpenLogsDirectory`, `App.ExitRequested` задают головы.
 - Виды имеют параметризованные конструкторы (`ProblemView(ProblemViewModel)`, `LessonView(...)`, `ReviewView(...)`, `ShellView(ShellViewModel)`) и удобные по умолчанию для тестов.
 
 Требования к реализации:

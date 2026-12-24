@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.Views;
 
 namespace GoEngine.App.Tests;
@@ -84,19 +85,41 @@ public sealed class LoadingViewTests
     public async Task Отказ_Подготовки_Не_Мешает_Запуску()
     {
         // Отказ сети не должен оставить игрока без интерфейса: играются уровни кю (D-038).
+        // Исключение подготовки перехватывает App.PrepareAsync и передаёт в CrashReporter,
+        // поэтому задача обязана завершиться успешно — иначе окно партии не откроется.
+        // Проверяется наблюдаемый результат перехвата: причина попала в лог, а не потерялась.
+        var directory = Path.Combine(Path.GetTempPath(), "goengine-tests", Guid.NewGuid().ToString("N"));
+        var clock = new TestClock(new DateTimeOffset(2026, 9, 29, 12, 0, 0, TimeSpan.Zero));
         var view = new LoadingView();
+        AppLog.Initialize(directory, clock);
         App.Prepare = () => throw new InvalidOperationException("модель не найдена");
 
         try
         {
             await App.PrepareAsync(view);
+
+            var log = LogFile.Text(AppLog.CurrentFile!);
+
+            Assert.Contains("App.Prepare", log, StringComparison.Ordinal);
+            Assert.Contains("модель не найдена", log, StringComparison.Ordinal);
         }
         finally
         {
             App.Prepare = null;
-        }
+            AppLog.Shutdown();
 
-        Assert.True(true, "подготовка с отказом завершилась без исключения");
+            try
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+            catch
+            {
+                // Временный каталог мог остаться занятым: уборка теста не влияет на результат.
+            }
+        }
     }
 
     /// <summary>Укладывает вид в заданный размер: раскладка вида зависит от размера.</summary>

@@ -40,7 +40,7 @@ public sealed class FileLogWriter : IDisposable
     private FileStream? _stream;
     private StreamWriter? _writer;
     private string? _currentPath;
-    private int _currentDay;
+    private DateOnly _currentDate;
     private long _currentBytes;
 
     /// <summary>Создаёт писатель для каталога.</summary>
@@ -92,6 +92,8 @@ public sealed class FileLogWriter : IDisposable
             return;
         }
 
+        var prepared = LogSanitizer.PrepareLine(line);
+
         try
         {
             lock (_gate)
@@ -108,11 +110,11 @@ public sealed class FileLogWriter : IDisposable
 
                 // Размер считается в байтах, а не в символах: русский текст в UTF-8 занимает
                 // два байта на букву, и по символам файл вырастал бы втрое против предела.
-                var bytes = Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length;
+                var bytes = Encoding.UTF8.GetByteCount(prepared) + Environment.NewLine.Length;
 
                 RollIfFull(bytes);
 
-                _writer.WriteLine(line);
+                _writer.WriteLine(prepared);
                 _writer.Flush();
                 _stream?.Flush(flushToDisk: true);
                 _currentBytes += bytes;
@@ -218,7 +220,8 @@ public sealed class FileLogWriter : IDisposable
 
     /// <summary>Проверяет, что запись идёт в файл текущих суток.</summary>
     /// <returns><c>true</c>, если сутки сменились.</returns>
-    private bool IsNewDay() => _time.GetLocalNow().Day != _currentDay;
+    private bool IsNewDay() =>
+        DateOnly.FromDateTime(_time.GetLocalNow().DateTime) != _currentDate;
 
     /// <summary>Открывает файл текущих суток, продолжая последнюю часть.</summary>
     private void Reopen()
@@ -230,7 +233,7 @@ public sealed class FileLogWriter : IDisposable
             System.IO.Directory.CreateDirectory(_directory);
 
             var now = _time.GetLocalNow();
-            _currentDay = now.Day;
+            _currentDate = DateOnly.FromDateTime(now.DateTime);
 
             var parts = PartsOfDay(now.Year, now.Month, now.Day);
             var path = parts.Count == 0 ? PartPath(now, 1) : parts[^1];

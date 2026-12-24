@@ -2,7 +2,9 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -46,6 +48,9 @@ public sealed partial class GameResultBanner : UserControl
 
     /// <summary>Класс крупной кнопки для телефона: в настольной раскладке его нет.</summary>
     private const string TouchClass = "touch";
+
+    /// <summary>Логгер баннера: непредвиденные ошибки его действий не теряются.</summary>
+    private readonly ILogger _log = AppLog.For<GameResultBanner>();
 
     /// <summary>Кнопки карточки: на телефоне всем им нужен размер пальца.</summary>
     private static readonly string[] ActionButtons = ["ResumeButton", "NewGameButton", "LeaveNetworkButton", "CloseButton"];
@@ -314,7 +319,10 @@ public sealed partial class GameResultBanner : UserControl
             return;
         }
 
-        _ = _viewModel?.StartNewGameAsync();
+        if (_viewModel is not null)
+        {
+            _ = ViewTasks.RunAsync(_viewModel.StartNewGameAsync, _log, "Новая партия из итога");
+        }
     }
 
     /// <summary>Выходит из сетевой партии прямо из карточки итога.</summary>
@@ -329,6 +337,9 @@ public sealed partial class GameResultBanner : UserControl
         _ = sender;
         _ = e;
 
-        _ = _viewModel?.LeaveNetworkGameAsync();
+        if (_viewModel is not null)
+        {
+            _ = ViewTasks.RunAsync(_viewModel.LeaveNetworkGameAsync, _log, "Выход из сети из итога");
+        }
     }
 }

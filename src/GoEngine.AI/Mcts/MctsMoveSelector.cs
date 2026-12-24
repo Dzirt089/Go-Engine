@@ -117,8 +117,12 @@ public sealed class MctsMoveSelector : IMoveSelector
         var root = Search(board, color, komi, history);
         List<MctsNode> candidates = [];
 
-        foreach (var child in root.Children)
+        var children = root.Children;
+
+        for (var index = 0; index < children.Count; index++)
         {
+            var child = children[index];
+
             // Поиск идёт по доске без истории, поэтому суперко проверяется здесь, на настоящей доске:
             // ход, повторяющий позицию партии, играть нельзя (GO_RULES.md, п. 6).
             if (board.IsLegal(child.Move).IsSuccess)

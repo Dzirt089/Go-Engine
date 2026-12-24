@@ -1,3 +1,4 @@
+using System.Reflection;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.Core;
@@ -173,6 +174,99 @@ public sealed class NetworkLobbyViewModelTests
         var room = lobby.CreateManualRoom("192.168.1.2", 47810, "abc");
 
         Assert.Equal(now, room.LastSeen);
+    }
+
+    [Fact]
+    public async Task Закрытие_Лобби_Во_Время_Создания_Комнаты_Освобождает_Хозяина()
+    {
+        // G1#3: продолжение CreateRoomAsync после закрытия лобби не должно публиковать
+        // «комнату-призрак» и оставлять слушатель/анонсер живыми.
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<Result<RoomInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        LanGameHost? createdHost = null;
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0, PreferredTcpPort = 0 },
+            (host, _, _, _, _) =>
+            {
+                createdHost = host;
+                entered.TrySetResult();
+                return release.Task;
+            });
+
+        var create = lobby.CreateRoomAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await lobby.CancelAsync();
+        var room = new RoomInfo(
+            "042317",
+            0,
+            1,
+            9,
+            47810,
+            "127.0.0.1",
+            2,
+            time.GetUtcNow(),
+            new string('a', 64));
+        release.TrySetResult(Result<RoomInfo>.Ok(room));
+        await create.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(lobby.IsHosting);
+        Assert.Null(lobby.HostAddress);
+        Assert.NotNull(createdHost);
+        var disposedField = typeof(LanGameHost).GetField("_disposed", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(disposedField);
+        Assert.True(Assert.IsType<bool>(disposedField.GetValue(createdHost)));
+    }
+
+    [Fact]
+    public async Task Закрытие_Лобби_Дожидается_Освобождения_Наблюдателя()
+    {
+        // G3#5: StopWatcher больше не fire-and-forget — циклы наблюдателя завершены к закрытию.
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await lobby.ActivateAsync();
+        var watcherField = typeof(NetworkLobbyViewModel).GetField("_watcher", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(watcherField);
+        var watcher = Assert.IsType<RoomWatcher>(watcherField.GetValue(lobby));
+        var receiveField = typeof(RoomWatcher).GetField("_receiveLoop", BindingFlags.Instance | BindingFlags.NonPublic);
+        var expiryField = typeof(RoomWatcher).GetField("_expiryLoop", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(receiveField);
+        Assert.NotNull(expiryField);
+        var receive = Assert.IsAssignableFrom<Task>(receiveField.GetValue(watcher));
+        var expiry = Assert.IsAssignableFrom<Task>(expiryField.GetValue(watcher));
+
+        await lobby.CancelAsync();
+
+        Assert.True(receive.IsCompleted);
+        Assert.True(expiry.IsCompleted);
+    }
+
+    [Fact]
+    public void Сетевые_Строки_Очищаются_От_Управляющих_Символов()
+    {
+        // G2#11: peer не должен вставлять переводы строк и управляющие символы в лог/экран.
+        var sanitized = NetworkText.Sanitize("Ошибка\r\nПодделка\u0007");
+
+        Assert.DoesNotContain('\r', sanitized);
+        Assert.DoesNotContain('\n', sanitized);
+        Assert.DoesNotContain('\u0007', sanitized);
+        Assert.Contains("Подделка", sanitized, StringComparison.Ordinal);
     }
 
     [Fact]

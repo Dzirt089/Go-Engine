@@ -10,7 +10,6 @@ using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
-using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
 
 namespace GoEngine.App;
@@ -171,14 +170,6 @@ public sealed partial class App : Application
             ? UpdateService.CreateDefault(installer, UpdateDownloadDirectory)
             : null;
 
-    /// <summary>Модель обновления: общая для приглашения в оболочке и блока обновлений в настройках.</summary>
-    /// <remarks>
-    /// Одна на приложение: иначе проверка в настройках и приглашение при запуске показывали бы
-    /// разные состояния одного и того же обновления, а скачивание шло бы дважды. Приходит из
-    /// композиционного корня, поэтому вид «О программе» и оболочка видят один экземпляр.
-    /// </remarks>
-    public static UpdateViewModel Updates => AppComposition.Resolve<UpdateViewModel>();
-
     /// <summary>Размер окна загрузки: небольшая карточка по центру экрана.</summary>
     private const double LoadingWidth = 420;
 
@@ -198,14 +189,16 @@ public sealed partial class App : Application
     {
         Dispatcher.UIThread.UnhandledException += (_, e) => CrashReporter.Report(e.Exception, "Dispatcher.UIThread");
 
-        // Оформление применяется до создания окна: иначе окно успело бы мигнуть светлым
-        // на тёмной системе — а на телефоне это заметно сильнее, чем на настольном экране.
-        ApplyTheme(ThemeStore.Load());
-
         // Провайдер строится до окон: и окно, и оболочка, и модель обновления приходят из
         // одного места. Головы успели зарегистрировать платформенные зависимости в Program.Main
         // или в активности; фабрики читают App.* в момент разрешения, уже после подготовки.
         AppComposition.Build();
+
+        // Оформление применяется до создания окна: иначе окно успело бы мигнуть светлым
+        // на тёмной системе — а на телефоне это заметно сильнее, чем на настольном экране.
+        // Читается оно через контейнер: тот же вызов хранилища собирает уведомление о порче файла
+        // и не читает theme.json дважды за запуск.
+        ApplyTheme(AppComposition.Resolve<ThemeChoice>());
 
         switch (ApplicationLifetime)
         {
@@ -267,14 +260,52 @@ public sealed partial class App : Application
         Window loading,
         LoadingView view)
     {
+        await OpenDesktopWindowCoreAsync(
+            view,
+            window =>
+            {
+                desktop.MainWindow = window;
+                window.Show();
+                loading.Close();
+            }).ConfigureAwait(true);
+    }
+
+    /// <summary>Готовит приложение и показывает главное окно через переданное действие.</summary>
+    /// <param name="view">Экран загрузки: на нём показывается ход подготовки и отказ старта.</param>
+    /// <param name="present">Показ окна: назначение главным и закрытие экрана загрузки.</param>
+    /// <param name="resolve">Создание окна; <c>null</c> — через композиционный корень.</param>
+    /// <returns>Задача, завершающаяся после показа окна или сообщения об отказе.</returns>
+    /// <remarks>
+    /// Отдельным швом сделано ради проверки отказа после подготовки: подставное создание окна
+    /// бросает исключение, а экран загрузки обязан сказать игроку, что случилось (G1#8/G3#1).
+    /// </remarks>
+    internal static async Task OpenDesktopWindowCoreAsync(
+        LoadingView view,
+        Action<MainWindow> present,
+        Func<MainWindow>? resolve = null)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(present);
+
         await PrepareAsync(view).ConfigureAwait(true);
 
-        var window = AppComposition.Resolve<MainWindow>();
-
-        desktop.MainWindow = window;
-        window.Show();
-        loading.Close();
+        try
+        {
+            var window = (resolve ?? (() => AppComposition.Resolve<MainWindow>()))();
+            present(window);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Исключение после подготовки раньше выходило из fire-and-forget задачи, и экран
+            // загрузки оставался навсегда (G1#8/G3#1). Причина попадает в отчёт о сбое,
+            // а экран говорит игроку, что случилось.
+            CrashReporter.Report(exception, "App.OpenDesktopWindow");
+            view.Show(StartupFailureMessage);
+        }
     }
+
+    /// <summary>Сообщение экрана загрузки, когда окно или оболочку открыть не удалось.</summary>
+    internal const string StartupFailureMessage = "Не удалось открыть игру. Подробности — в логе.";
 
     /// <summary>Готовит приложение в фоне и показывает оболочку вместо экрана загрузки.</summary>
     /// <param name="mobile">Жизненный цикл телефона.</param>
@@ -310,7 +341,7 @@ public sealed partial class App : Application
         catch (Exception exception)
         {
             CrashReporter.Report(exception, "App.OpenShellView");
-            loading.Show("Не удалось открыть игру. Подробности — в логе.");
+            loading.Show(StartupFailureMessage);
         }
     }
 

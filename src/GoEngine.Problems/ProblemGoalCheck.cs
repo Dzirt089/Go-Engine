@@ -8,10 +8,11 @@ using GoEngine.Core;
 /// Для <see cref="ProblemGoal.Capture"/> цель достигнута, когда все камни целевой группы исчезли
 /// с доски. Для <see cref="ProblemGoal.Live"/> — когда у выжившей части целевой группы есть два
 /// настоящих глаза: глаза считает <see cref="EyeDetector"/> из слоя AI, своего второго определения
-/// глаза здесь нет. Для <see cref="ProblemGoal.Dead"/> приговор выносит <see cref="ForcedCapture(Board, Problem, int)"/>
-/// (факт уровня правил: атакующий форсирует захват за заявленную границу), а глазная проверка
-/// <see cref="DefenderCanForceEyes"/> остаётся вспомогательной: она даёт достаточное условие жизни,
-/// но не необходимое, и потому приговором быть не может.
+/// глаза здесь нет. Для <see cref="ProblemGoal.Dead"/> приговор выносит четырёхаргументная
+/// перегрузка <see cref="ForcedCapture(Board, Problem, int, StoneColor)"/> с <see cref="Problem.TargetColor"/>
+/// (защищающийся ходит первым; факт уровня правил — захват группы форсирован за заявленную границу),
+/// а глазная проверка <see cref="DefenderCanForceEyes"/> остаётся вспомогательной: она даёт достаточное
+/// условие жизни, но не необходимое, и потому приговором быть не может.
 /// </remarks>
 
 public static class ProblemGoalCheck
@@ -171,12 +172,14 @@ public static class ProblemGoalCheck
             return ProblemLife.CanSurvive(board, problem.TargetColor, group, horizon, radius).Forced;
         }
 
-        // «Мертва» — факт уровня правил: атакующий форсирует захват группы за горизонт.
+        // «Мертва» — факт уровня правил: защищающийся ходит первым, приговор выносит перегрузка
+        // ForcedCapture с problem.TargetColor — захват группы форсирован за горизонт даже при
+        // первом ходе защищающегося.
         // Модель «за горизонт не построены два глаза» приговором здесь быть не может: на коротком
         // горизонте «не успел построить» неотличимо от «не построит никогда», и первая версия
         // объявляла мёртвыми уже живые группы (тесты библиотеки это поймали). Глаза как критерий
         // жизни остаются достаточным условием, а не приговором о смерти.
-        return ForcedCapture(board, problem, horizon);
+        return ForcedCapture(board, problem, horizon, problem.TargetColor);
     }
 
     /// <summary>Стоит ли целевая группа на доске: её опорный камень ещё занят цветом цели.</summary>
@@ -195,7 +198,7 @@ public static class ProblemGoalCheck
         return board.At(problem.Target) == problem.TargetColor;
     }
 
-    /// <summary>Форсирует ли атакующий захват целевой группы за указанную глубину.</summary>
+    /// <summary>Форсирует ли атакующий захват целевой группы, когда первым ходит атакующий.</summary>
     /// <param name="board">Позиция.</param>
     /// <param name="problem">Задача: из неё берутся целевая точка и цвет группы.</param>
     /// <param name="depth">Граница перебора в полуходах.</param>
@@ -203,8 +206,11 @@ public static class ProblemGoalCheck
     /// <remarks>
     /// Считается тем же <see cref="ProblemSolver"/>, вторым перебором не дублируется. Атакующий
     /// (противник цвета цели) ходит первым; цель перебора — <see cref="ProblemGoal.Capture"/>.
-    /// Это факт уровня правил, а не глазная эвристика: глазами жизнь доказывается достаточно,
-    /// но не необходимо, поэтому приговором они быть не могут.
+    /// Это проверка сценария «атакующий ходит первым»; в <see cref="IsAchieved(Problem, Board, int)"/>
+    /// перегрузка не используется: приговор по <see cref="ProblemGoal.Dead"/> выносит перегрузка
+    /// <see cref="ForcedCapture(Board, Problem, int, StoneColor)"/> с <see cref="Problem.TargetColor"/>
+    /// (защищающийся ходит первым). Это факт уровня правил, а не глазная эвристика: глазами жизнь
+    /// доказывается достаточно, но не необходимо, поэтому приговором они быть не могут.
     /// </remarks>
     public static bool ForcedCapture(Board board, Problem problem, int depth) =>
         ForcedCapture(board, problem, depth, problem?.TargetColor.Opponent() ?? StoneColor.Black);
@@ -270,6 +276,13 @@ public static class ProblemGoalCheck
 
             any = true;
 
+            // Ход защиты — последний полуход горизонта: атакующий уже не успевает захватить
+            // за оставшиеся ноль шагов, поэтому перебор не вызывается (Search(0) бросает).
+            if (depth <= 1)
+            {
+                return new ForcedCaptureResult(false, nodes, false);
+            }
+
             var after = board.ApplyMove(move);
             var capture = new ProblemSolver(after, ProblemGoal.Capture, attacker, problem.Target, group);
             var result = capture.Search(depth - 1);
@@ -329,7 +342,8 @@ public static class ProblemGoalCheck
     /// <remarks>
     /// <b>Вспомогательная проверка.</b> Ограниченная эвристика: даёт достаточное условие жизни,
     /// но не необходимое, поэтому в приговоре по цели <see cref="ProblemGoal.Dead"/> не участвует
-    /// (приговор — <see cref="ForcedCapture(Board, Problem, int)"/>). Второго перебора нет: используется
+    /// (приговор — <see cref="ForcedCapture(Board, Problem, int, StoneColor)"/> с <see cref="Problem.TargetColor"/>,
+    /// защищающийся ходит первым). Второго перебора нет: используется
     /// <see cref="ProblemSolver"/> с обратными ролями.
     /// </remarks>
     public static bool DefenderCanForceEyes(Board board, Problem problem, int depth)

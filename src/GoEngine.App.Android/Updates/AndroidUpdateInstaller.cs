@@ -77,7 +77,10 @@ public sealed class AndroidUpdateInstaller : IUpdateInstaller
 
     /// <summary>Собирает имя поставщика файлов.</summary>
     /// <param name="context">Контекст приложения.</param>
-    /// <returns>Имя вида <c>com.goengine.app.fileprovider</c>.</returns>
-    /// <remarks>Имя обязано совпадать с <c>android:authorities</c> в манифесте.</remarks>
+    /// <returns>Имя вида <c>&lt;applicationId&gt;.fileprovider</c>.</returns>
+    /// <remarks>
+    /// Имя совпадает с <c>android:authorities="${applicationId}.fileprovider"</c> в манифесте:
+    /// <c>PackageName</c> во время работы равен <c>applicationId</c>.
+    /// </remarks>
     private static string Authority(Context context) => context.PackageName + ".fileprovider";
 }

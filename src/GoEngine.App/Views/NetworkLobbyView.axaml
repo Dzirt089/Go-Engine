@@ -17,11 +17,13 @@
 
       <TextBlock Text="Твой зверь" FontWeight="SemiBold" />
       <ComboBox x:Name="AvatarBox"
+                AutomationProperties.Name="Твой зверь"
                 MinHeight="48"
                 HorizontalAlignment="Stretch" />
 
       <TextBlock Text="Размер доски" FontWeight="SemiBold" />
       <ComboBox x:Name="BoardBox"
+                AutomationProperties.Name="Размер доски"
                 MinHeight="48"
                 HorizontalAlignment="Stretch">
         <ComboBoxItem Content="9×9 — быстрая партия" />
@@ -58,10 +60,12 @@
       </Border>
 
       <TextBlock x:Name="StatusText"
+                 AutomationProperties.LiveSetting="Polite"
                  FontWeight="SemiBold"
                  TextWrapping="Wrap" />
       <TextBlock x:Name="ErrorText"
                  Classes="app-label"
+                 AutomationProperties.LiveSetting="Assertive"
                  Foreground="{DynamicResource AppDangerBrush}"
                  IsVisible="False"
                  TextWrapping="Wrap" />
@@ -127,12 +131,15 @@
               HorizontalAlignment="Stretch" />
       <StackPanel x:Name="ManualPanel" Spacing="8" IsVisible="False">
         <TextBox x:Name="ManualAddressBox"
+                 AutomationProperties.Name="Адрес комнаты"
                  Watermark="Адрес, например 192.168.1.10"
                  MinHeight="48" />
         <TextBox x:Name="ManualPortBox"
+                 AutomationProperties.Name="Порт комнаты"
                  Watermark="Порт, например 47810"
                  MinHeight="48" />
         <TextBox x:Name="ManualCodeBox"
+                 AutomationProperties.Name="Код комнаты"
                  Watermark="6-значный код комнаты"
                  MinHeight="48" />
         <Button x:Name="ManualJoinButton"

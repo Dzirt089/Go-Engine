@@ -81,8 +81,10 @@ public sealed class OnnxEvaluatorTests
             Assert.True(loaded.IsSuccess, loaded.Error);
 
             using var evaluator = loaded.Value!;
+            var loads = evaluator.SessionLoads;
 
             Assert.False(evaluator.LoadModelForBoardSize(9, directory));
+            Assert.Equal(loads, evaluator.SessionLoads);
 
             var evaluation = evaluator.Evaluate(new Board(BoardSize.Size19), Komi.For19x19, StoneColor.Black, []);
 
@@ -96,7 +98,7 @@ public sealed class OnnxEvaluatorTests
     }
 
     [ModelFact]
-    public void Повторный_LoadModelForBoardSize_Того_Же_Размера_Не_Пересоздаёт_Сессию()
+    public void Повторный_LoadModelForBoardSize_Того_Же_Профиля_Не_Пересоздаёт_Сессию()
     {
         var loaded = OnnxEvaluator.Load(ModelFile.FullPath);
 

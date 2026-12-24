@@ -10,9 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="D:\Harness\Work\Go-Engine\src\GoEngine.Core\GoEngine.Core.csproj" />
-    <ProjectReference Include="D:\Harness\Work\Go-Engine\src\GoEngine.AI\GoEngine.AI.csproj" />
-    <ProjectReference Include="D:\Harness\Work\Go-Engine\src\GoEngine.AI.Onnx\GoEngine.AI.Onnx.csproj" />
+    <ProjectReference Include="..\..\..\..\src\GoEngine.Core\GoEngine.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\GoEngine.AI\GoEngine.AI.csproj" />
+    <ProjectReference Include="..\..\..\..\src\GoEngine.AI.Onnx\GoEngine.AI.Onnx.csproj" />
   </ItemGroup>
 
 </Project>

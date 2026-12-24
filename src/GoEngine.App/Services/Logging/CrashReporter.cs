@@ -42,6 +42,15 @@ public static class CrashReporter
     {
         if (Interlocked.Exchange(ref _reported, 1) == 1)
         {
+            // Первая запись и копия лога остаются единственными для игрока, но второй сбой
+            // не теряется молча: он попадает в файл лога отдельной строкой (G4#10).
+            var additionalLog = AppLog.For("CrashReporter");
+            AppLogMessages.CrashAdditional(
+                additionalLog,
+                source,
+                exception ?? new InvalidOperationException("сбой без исключения"));
+            AppLog.Flush();
+
             return AppLog.LastCrash;
         }
 

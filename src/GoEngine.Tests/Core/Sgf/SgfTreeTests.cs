@@ -68,7 +68,7 @@ public sealed class SgfTreeTests
     [Fact]
     public void Дерево_ToSgfGame_Отказывает_На_Форе()
     {
-        // Линейная SgfGame не хранит HA/AB/AW/PL/RE/TB/TW: терять их молча нельзя.
+        // Линейная SgfGame не хранит HA/AB/AW/PL/TB/TW (RE хранится в Result): терять их молча нельзя.
         var tree = SgfReader.ReadTree(HandicapSgf).Value!;
 
         var game = tree.ToSgfGame();

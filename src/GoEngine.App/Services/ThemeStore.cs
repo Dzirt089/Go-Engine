@@ -2,6 +2,7 @@ namespace GoEngine.App.Services;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 /// <summary>Чтение и запись выбранного оформления.</summary>
@@ -29,8 +30,9 @@ public static class ThemeStore
 
     /// <summary>Читает оформление из файла.</summary>
     /// <param name="path">Путь к файлу; <c>null</c> — путь по умолчанию.</param>
+    /// <param name="recovery">Накопитель уведомлений о восстановлении повреждённых данных; <c>null</c> — не собирать.</param>
     /// <returns>Выбор игрока или системная тема, если файла нет или он не разбирается.</returns>
-    public static ThemeChoice Load(string? path = null)
+    public static ThemeChoice Load(string? path = null, DataRecoveryNotice? recovery = null)
     {
         var file = path ?? DefaultPath;
 
@@ -41,23 +43,48 @@ public static class ThemeStore
 
         try
         {
-            var document = JsonSerializer.Deserialize<ThemeDocument>(File.ReadAllText(file));
+            var text = File.ReadAllText(file);
+            ThemeDocument? document;
 
-            if (document?.Theme is not { Length: > 0 } name)
+            try
             {
+                document = JsonSerializer.Deserialize<ThemeDocument>(text);
+            }
+            catch (JsonException)
+            {
+                CorruptFileBackup.Preserve(
+                    file,
+                    text,
+                    recovery,
+                    reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
+
                 return ThemeChoice.System;
             }
 
-            // Поиск по имени бросает на неизвестном имени: файл правлен человеком, и «Neon»
-            // в нём — испорченные данные, а не нарушение инварианта.
-            return ThemeChoice.FromName<ThemeChoice>(name);
-        }
-        catch (JsonException)
-        {
-            return ThemeChoice.System;
-        }
-        catch (DomainException)
-        {
+            if (document?.Theme is not { } name)
+            {
+                CorruptFileBackup.Preserve(
+                    file,
+                    text,
+                    recovery,
+                    reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
+
+                return ThemeChoice.System;
+            }
+
+            // Неизвестное, пустое или пробельное имя — испорченные данные, а не нарушение
+            // инварианта: файл правлен человеком, и запуск из-за него падать не должен.
+            if (ThemeChoice.TryFromName<ThemeChoice>(name) is { } choice)
+            {
+                return choice;
+            }
+
+            CorruptFileBackup.Preserve(
+                file,
+                text,
+                recovery,
+                reason => AppLogMessages.ThemeLoadFailed(AppLog.For(nameof(ThemeStore)), reason));
+
             return ThemeChoice.System;
         }
         catch (IOException)
@@ -89,7 +116,7 @@ public static class ThemeStore
                 _ = Directory.CreateDirectory(folder);
             }
 
-            File.WriteAllText(file, JsonSerializer.Serialize(new ThemeDocument { Theme = theme.Name }, WriteOptions));
+            AtomicFile.WriteAllText(file, JsonSerializer.Serialize(new ThemeDocument { Theme = theme.Name }, WriteOptions));
 
             return Result.Ok();
         }
@@ -100,6 +127,14 @@ public static class ThemeStore
         catch (UnauthorizedAccessException exception)
         {
             return Result.Fail($"Нет доступа к файлу оформления: {exception.Message}");
+        }
+        catch (ArgumentException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу оформления: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу оформления: {exception.Message}");
         }
     }
 

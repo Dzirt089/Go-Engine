@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -178,6 +179,21 @@ public sealed class SettingsViewTests
         Assert.Contains("чёрные", hint, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("SizeBox", "Размер доски")]
+    [InlineData("LevelBox", "Уровень AI")]
+    [InlineData("ColorBox", "Мой цвет")]
+    [InlineData("KomiBox", "Коми")]
+    [InlineData("ScoringBox", "Система подсчёта")]
+    public void Поле_Настроек_Имеет_Доступное_Имя(string controlName, string expectedName)
+    {
+        // G1#5: без доступного имени диктор называет только роль поля, а не «Размер доски»,
+        // «Коми» или «Система подсчёта».
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(expectedName, AutomationProperties.GetName(view.FindControl<Control>(controlName)!));
+    }
+
     [Fact]
     public void В_Настройках_Нет_Раздела_О_Программе()
     {
@@ -215,6 +231,33 @@ public sealed class SettingsViewTests
         var view = new SettingsView(current);
 
         Assert.Equal(current, view.Collect());
+    }
+
+    [Fact]
+    public void Без_Каталога_Моделей_Настройки_Откатывают_Уровень_Дан()
+    {
+        // A10: запасной предикат вида согласован с MainViewModel.HasModelFor — наличие модели
+        // требуют оценщик, размер и каталог; без каталога уровни Дан недоступны.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, Komi.For9x9);
+        var previousEvaluator = global::GoEngine.App.App.Evaluator;
+        var previousModelSizes = global::GoEngine.App.App.ModelSizes;
+        var previousModelsDirectory = global::GoEngine.App.App.ModelsDirectory;
+        global::GoEngine.App.App.Evaluator = new FakeEvaluator();
+        global::GoEngine.App.App.ModelSizes = new HashSet<int> { 9 };
+        global::GoEngine.App.App.ModelsDirectory = null;
+
+        try
+        {
+            var view = new SettingsView(settings);
+
+            Assert.Equal(DifficultyLevel.Kyu10, view.Collect().ToDifficultyLevel());
+        }
+        finally
+        {
+            global::GoEngine.App.App.Evaluator = previousEvaluator;
+            global::GoEngine.App.App.ModelSizes = previousModelSizes;
+            global::GoEngine.App.App.ModelsDirectory = previousModelsDirectory;
+        }
     }
 
     [Fact]

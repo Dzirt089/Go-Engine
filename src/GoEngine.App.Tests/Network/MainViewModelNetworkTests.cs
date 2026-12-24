@@ -524,6 +524,24 @@ public sealed class MainViewModelNetworkTests
     }
 
     [Fact]
+    public async Task Сетевая_Ошибка_Очищается_От_Управляющих_Символов()
+    {
+        // G2#11: текст от peer не должен вставлять переводы строк в статус и лог.
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        _ = await model.StartNetworkHostAsync(host, 9, 5.5, StoneColor.Black, 1, Cancel);
+
+        host.RaiseFailed(new LanErrorEventArgs(LanErrorCodes.ProtocolError, "Сбой\r\nПодделка\u0007"));
+
+        Assert.True(model.IsNetworkTerminal);
+        Assert.DoesNotContain('\r', model.NetworkStatusText);
+        Assert.DoesNotContain('\n', model.NetworkStatusText);
+        Assert.DoesNotContain('\u0007', model.NetworkStatusText);
+        Assert.Contains("Подделка", model.NetworkStatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Баннер_Обрыва_Остаться_Скрывает_До_Нового_Обрыва()
     {
         var time = new FakeTimeProvider();

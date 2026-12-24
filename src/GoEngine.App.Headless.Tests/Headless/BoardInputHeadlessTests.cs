@@ -250,6 +250,55 @@ public sealed class BoardInputHeadlessTests
     }
 
     [Fact]
+    public void Сброс_Цвета_Во_Время_Перетаскивания_Отменяет_Его_И_Не_Ломает_Следующее()
+    {
+        // A7: если цвет камня в руке пропал (пауза, итог, решённая задача), отпускание
+        // не должно превращаться в скрытый ход, а следующий drag обязан работать.
+        var board = new BoardControl
+        {
+            Board = new Board(BoardSize.Size9),
+            PreviewColor = StoneColor.Black
+        };
+        var requested = new List<GoPoint>();
+        board.MoveRequested += (_, e) => requested.Add(e.Point);
+        var start = new GoPoint(4, 4);
+        var target = new GoPoint(3, 3);
+        var next = new GoPoint(5, 5);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = HeadlessScreen.Show(board, 400, 400);
+
+            try
+            {
+                HeadlessScreen.PressAt(window, board, Pixel(board, start));
+                HeadlessScreen.MoveTo(window, board, Pixel(board, target));
+                Assert.Equal(target, board.PreviewPoint);
+
+                board.PreviewColor = null;
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, target));
+
+                Assert.Empty(requested);
+                Assert.Null(board.PreviewPoint);
+
+                board.PreviewColor = StoneColor.Black;
+                HeadlessScreen.PressAt(window, board, Pixel(board, next));
+                Assert.Equal(next, board.PreviewPoint);
+                HeadlessScreen.ReleaseAt(window, board, Pixel(board, next));
+
+                Assert.Equal([next], requested);
+                Assert.Null(board.PreviewPoint);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Отпускание_В_Поле_Вокруг_Сетки_Отменяет_Перетаскивание()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);

@@ -2,6 +2,9 @@
 #
 # Запуск — по тегу (v0.2.138) или вручную из вкладки Actions. Перед публикацией обязательно
 # проходит проверка проекта (check.sh): релиз не собирается из красного коммита.
+# Сборка идёт строго из коммита тега (checkout с ref: TAG), а не из головы ветки: ручной запуск
+# существующего тега пересобирает именно его. Версионный релиз неизменяем: если релиз для тега
+# уже опубликован, публикация падает и ассеты не перезаписываются.
 # Сами сборки делает общий workflow build.yml — тот же, что наполняет плавающий релиз latest,
 # поэтому шаги сборки описаны в одном месте. Здесь остаются версия, проверка и публикация вехи.
 name: Release
@@ -76,8 +79,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # Ровно коммит тега: при отсутствии тега шаг падает (тег не создаётся от ветки).
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - name: Проверка проекта
@@ -92,6 +98,8 @@ jobs:
     # Секреты обязаны передаваться явно: в переиспользуемом workflow контекст secrets пуст.
     secrets: inherit
     with:
+      # Коммит тега, а не ветка: build.yml делает checkout этого ref во всех job.
+      ref: ${{ needs.version.outputs.tag }}
       # Имя архива с версией: go-engine-win-x64-v0.2.138.zip
       suffix: -${{ needs.version.outputs.tag }}
       # Версия и versionCode вехи: попадают в приложение, установщик и APK.
@@ -100,27 +108,40 @@ jobs:
 
   publish:
     name: Публикация релиза
-    needs: [build]
+    needs: [build, version]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       # gh определяет репозиторий по git-каталогу: без checkout команды релиза падают
       # с «not a git repository», хотя файлы уже скачаны (то же сделано в latest.yml).
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # Тот же проверенный тег, что собирался: публикация не может уехать на ветку.
+          ref: ${{ needs.version.outputs.tag }}
       - name: Сбор файлов релиза
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
-      - name: Список файлов
+      - name: Манифест обновления
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           # Неподписанный APK Android не поставит: в релиз идёт только подписанный,
           # как и в плавающем latest. Иначе игрок может скачать неработающий файл.
           find dist -name '*.apk' ! -name '*-Signed.apk' -delete
           find dist -type f | sort
-      - name: Создание или обновление релиза
+          # Коммит берём из checkout тега, а не из github.sha: при ручном запуске
+          # github.sha указывает на ветку, с которой запущен workflow.
+          COMMIT="$(git rev-parse HEAD)" python3 .github/scripts/make-update-manifest.py dist
+          echo "--- update.json ---"
+          cat dist/update.json
+      - name: Публикация релиза
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           flags=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.draft }}" = "true" ]; then
@@ -129,20 +150,13 @@ jobs:
           mapfile -t files < <(find dist -type f | sort)
           printf 'файлов в релизе: %s\n' "${#files[@]}"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            # Релиз для этого тега уже есть: обновляем файлы, а не падаем с «already exists».
-            # Ассеты удаляем явно: --clobber на существующем релизе отдаёт
-            # «ReleaseAsset.name already exists» и роняет публикацию (проверено на latest,
-            # тот же цикл стоит в latest.yml). Тогда повторный запуск на теге безопасен.
-            for path in "${files[@]}"; do
-              gh release delete-asset "${TAG}" "$(basename "$path")" --yes >/dev/null 2>&1 || true
-            done
-            gh release upload "${TAG}" "${files[@]}"
-          else
-            # latest=false: «самым свежим» релизом GitHub остаётся плавающий latest,
-            # у вехи своя жизнь (так же помечает свои выпуски latest.yml).
-            gh release create "${TAG}" "${files[@]}" \
-              --title "Go Engine ${TAG}" \
-              --generate-notes \
-              --latest=false \
-              $flags
+            echo "Релиз ${TAG} уже существует. Версионный релиз неизменяем: ассеты не перезаписываются; выпустите новый тег." >&2
+            exit 1
           fi
+          # latest=false: «самым свежим» релизом GitHub остаётся плавающий latest,
+          # у вехи своя жизнь (так же помечает свои выпуски latest.yml).
+          gh release create "${TAG}" "${files[@]}" \
+            --title "Go Engine ${TAG}" \
+            --generate-notes \
+            --latest=false \
+            $flags

@@ -106,10 +106,13 @@
             <TextBlock x:Name="Verdict"
                        Text="{Binding Verdict}"
                        IsVisible="{Binding HasVerdict}"
+                       AutomationProperties.LiveSetting="Polite"
                        FontWeight="SemiBold"
                        TextWrapping="Wrap" />
 
-            <TextBlock Text="{Binding StatusText}" />
+            <TextBlock x:Name="StatusText"
+                       Text="{Binding StatusText}"
+                       AutomationProperties.LiveSetting="Polite" />
 
             <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
             <!-- Цель — формулировка задачи так, как она записана в источнике. Отдельной строки
@@ -150,6 +153,7 @@
                        MaxLines="2"
                        TextWrapping="Wrap"
                        TextTrimming="CharacterEllipsis"
+                       AutomationProperties.LiveSetting="Polite"
                        FontSize="{DynamicResource AppFontBody}"
                        FontWeight="SemiBold"
                        VerticalAlignment="Center" />

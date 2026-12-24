@@ -1,4 +1,5 @@
 using GoEngine.App.Services.Logging;
+using GoEngine.App.Services.Updates;
 
 namespace GoEngine.App.Tests;
 
@@ -26,10 +27,25 @@ public sealed class AppLogTests : IDisposable
             Assert.Equal(_directory, AppLog.Directory);
 
             var text = LogFile.Text(AppLog.CurrentFile!);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var expectedDirectory = string.IsNullOrEmpty(home)
+                ? _directory
+                : _directory.Replace(home, "~", StringComparison.OrdinalIgnoreCase);
 
             Assert.Contains("Запуск приложения", text, StringComparison.Ordinal);
             Assert.Contains("версия", text, StringComparison.Ordinal);
-            Assert.Contains(_directory, text, StringComparison.Ordinal);
+            Assert.Contains(expectedDirectory, text, StringComparison.Ordinal);
+
+            if (!string.IsNullOrWhiteSpace(AppVersion.InformationalVersion))
+            {
+                // Регрессия G4#10: в стартовой строке видна строка сборки с хвостом коммита.
+                Assert.Contains(AppVersion.InformationalVersion, text, StringComparison.Ordinal);
+            }
+
+            if (!string.IsNullOrEmpty(home) && _directory.StartsWith(home, StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.DoesNotContain(home, text, StringComparison.OrdinalIgnoreCase);
+            }
         }
         finally
         {

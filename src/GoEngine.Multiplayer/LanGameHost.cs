@@ -28,6 +28,9 @@ public sealed class LanGameHost : INetworkGameHost
     private RoomAnnouncer? _announcer;
     private CancellationTokenSource? _lifetime;
     private Task? _acceptLoop;
+    private readonly HashSet<Task> _backgroundTasks = [];
+    private SemaphoreSlim? _connectionSlots;
+    private EphemeralTlsCertificate? _certificate;
     private LanTlsConnection? _connection;
     private Task? _receiveLoop;
     private Task? _monitorLoop;
@@ -203,11 +206,31 @@ public sealed class LanGameHost : INetworkGameHost
         // безопасность даёт отдельный sessionToken, а не этот код.
         var gameId = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         var sessionToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        var announcement = new RoomAnnouncement(gameId, hostAvatarId, roomNumber, boardSize, port, _options.ProtocolVersion);
+        EphemeralTlsCertificate hostCertificate;
+        try
+        {
+            hostCertificate = EphemeralTlsCertificate.Create(_options.TimeProvider);
+        }
+        catch (Exception exception) when (exception is CryptographicException or NotSupportedException)
+        {
+            listener.Stop();
+            return Result<RoomInfo>.Fail($"Не удалось подготовить TLS-сертификат: {SanitizeForDisplay(exception.Message)}");
+        }
+
+        var fingerprint = hostCertificate.PublicKeyFingerprint;
+        var announcement = new RoomAnnouncement(
+            gameId,
+            hostAvatarId,
+            roomNumber,
+            boardSize,
+            port,
+            _options.ProtocolVersion,
+            fingerprint);
         var announcer = new RoomAnnouncer(announcement, _options);
         var announced = await announcer.StartAsync().ConfigureAwait(false);
         if (!announced.IsSuccess)
         {
+            hostCertificate.Dispose();
             listener.Stop();
             return Result<RoomInfo>.Fail(announced.Error!);
         }
@@ -220,21 +243,49 @@ public sealed class LanGameHost : INetworkGameHost
             port,
             localAddress,
             _options.ProtocolVersion,
-            _options.TimeProvider.GetUtcNow());
+            _options.TimeProvider.GetUtcNow(),
+            fingerprint);
         var lifetime = new CancellationTokenSource();
+        var published = false;
         lock (_sync)
         {
-            _listener = listener;
-            _announcer = announcer;
-            _lifetime = lifetime;
-            _gameId = gameId;
-            _sessionToken = sessionToken;
-            _boardSize = boardSize;
-            _hostAvatarId = hostAvatarId;
-            _roomNumber = roomNumber;
-            _room = room;
-            _finished = false;
-            _acceptLoop = Task.Run(() => AcceptLoopAsync(listener, lifetime.Token), CancellationToken.None);
+            if (_disposed)
+            {
+                // Лобби закрылось, пока комната создавалась: не публикуем «комнату-призрак» (G1#3).
+            }
+            else
+            {
+                _listener = listener;
+                _announcer = announcer;
+                _certificate = hostCertificate;
+                _lifetime = lifetime;
+                _gameId = gameId;
+                _sessionToken = sessionToken;
+                _boardSize = boardSize;
+                _hostAvatarId = hostAvatarId;
+                _roomNumber = roomNumber;
+                _room = room;
+                _finished = false;
+                var slots = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentConnections));
+                _connectionSlots = slots;
+                _acceptLoop = Task.Run(() => AcceptLoopAsync(listener, slots, lifetime.Token), CancellationToken.None);
+                published = true;
+            }
+        }
+
+        if (!published)
+        {
+            await announcer.DisposeAsync().ConfigureAwait(false);
+            hostCertificate.Dispose();
+            listener.Stop();
+            lifetime.Dispose();
+            return Result<RoomInfo>.Fail("Хозяин комнаты уже остановлен.");
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            await StopAsync().ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         return Result<RoomInfo>.Ok(room);
@@ -499,6 +550,8 @@ public sealed class LanGameHost : INetworkGameHost
         LanTlsConnection? connection;
         TaskCompletionSource<JoinDecision>? decision;
         Task? acceptLoop;
+        EphemeralTlsCertificate? certificate;
+        SemaphoreSlim? slots;
         lock (_sync)
         {
             if (_disposed)
@@ -513,9 +566,13 @@ public sealed class LanGameHost : INetworkGameHost
             connection = _connection;
             decision = _pendingDecision;
             acceptLoop = _acceptLoop;
+            certificate = _certificate;
+            slots = _connectionSlots;
             _lifetime = null;
             _listener = null;
             _announcer = null;
+            _certificate = null;
+            _connectionSlots = null;
             _connection = null;
             _pendingDecision = null;
             _pendingJoin = null;
@@ -564,6 +621,35 @@ public sealed class LanGameHost : INetworkGameHost
             }
         }
 
+        // Дожидаемся циклов приёма/heartbeat и обработчиков подключений: после возврата
+        // StopAsync они не должны поднимать события или трогать освобождённые ресурсы (G3#4).
+        while (true)
+        {
+            Task[] pending;
+            lock (_sync)
+            {
+                pending = _backgroundTasks.ToArray();
+            }
+
+            if (pending.Length == 0)
+            {
+                break;
+            }
+
+            try
+            {
+                await Task.WhenAll(pending).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is OperationCanceledException
+                or IOException or SocketException or ObjectDisposedException
+                or AuthenticationException or LanProtocolException or LanConnectionClosedException)
+            {
+                // Отменённые и закрытые циклы при остановке — ожидаемый исход.
+            }
+        }
+
+        slots?.Dispose();
+        certificate?.Dispose();
         lifetime?.Dispose();
     }
 
@@ -595,7 +681,7 @@ public sealed class LanGameHost : INetworkGameHost
         }
     }
 
-    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
+    private async Task AcceptLoopAsync(TcpListener listener, SemaphoreSlim slots, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -622,7 +708,51 @@ public sealed class LanGameHost : INetworkGameHost
                 continue;
             }
 
+            if (!slots.Wait(0, CancellationToken.None))
+            {
+                // Предел параллельных рукопожатий: лишнее соединение закрываем, не
+                // останавливая приём и не задерживая нормальных гостей (G6#7/G2#3).
+                client.Dispose();
+                continue;
+            }
+
+            var task = RunClientAsync(client, slots, cancellationToken);
+            TrackTask(task);
+        }
+    }
+
+    private async Task RunClientAsync(TcpClient client, SemaphoreSlim slots, CancellationToken cancellationToken)
+    {
+        try
+        {
             await HandleClientAsync(client, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            slots.Release();
+        }
+    }
+
+    private void TrackTask(Task task)
+    {
+        lock (_sync)
+        {
+            _backgroundTasks.Add(task);
+        }
+
+        _ = task.ContinueWith(
+            static (completed, state) => ((LanGameHost)state!).UntrackTask(completed),
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private void UntrackTask(Task task)
+    {
+        lock (_sync)
+        {
+            _ = _backgroundTasks.Remove(task);
         }
     }
 
@@ -633,7 +763,13 @@ public sealed class LanGameHost : INetworkGameHost
         handshake.CancelAfter(_options.HandshakeTimeout);
         try
         {
-            connection = await LanTlsConnection.AcceptAsync(client, _options.TimeProvider, handshake.Token)
+            EphemeralTlsCertificate? certificate;
+            lock (_sync)
+            {
+                certificate = _certificate;
+            }
+
+            connection = await LanTlsConnection.AcceptAsync(client, _options.TimeProvider, handshake.Token, certificate)
                 .ConfigureAwait(false);
             client = null!;
 
@@ -704,22 +840,28 @@ public sealed class LanGameHost : INetworkGameHost
             return false;
         }
 
+        var decision = new TaskCompletionSource<JoinDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool busy;
         lock (_sync)
         {
             // Заявка на рассмотрении — комната тоже занята: второй гость не должен
-            // перезаписывать ожидающее решение хозяина (R-007).
-            if (_inGame || _connection is not null || _pendingDecision is not null)
+            // перезаписывать ожидающее решение хозяина (R-007). Проверка и резерв
+            // заявки атомарны: параллельные подключения больше не перетирают друг друга.
+            busy = _disposed || _inGame || _connection is not null || _pendingDecision is not null;
+            if (!busy)
             {
-                _ = TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.RoomBusy, "Комната уже занята.", cancellationToken);
-                return false;
+                _pendingJoin = new PendingJoin(connection, message.AvatarId.Value);
+                _pendingDecision = decision;
             }
         }
 
-        var decision = new TaskCompletionSource<JoinDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_sync)
+        if (busy)
         {
-            _pendingJoin = new PendingJoin(connection, message.AvatarId.Value);
-            _pendingDecision = decision;
+            // Отправка отказа — вне lock и до возврата: иначе HandleClientAsync закроет
+            // соединение раньше, и гость получит обрыв вместо причины отказа.
+            await TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.RoomBusy, "Комната уже занята.", cancellationToken).ConfigureAwait(false);
+
+            return false;
         }
 
         RaiseJoinRequested(message.AvatarId.Value, connection.RemoteAddress ?? string.Empty);
@@ -739,7 +881,7 @@ public sealed class LanGameHost : INetworkGameHost
         {
             decisionLifetime.Cancel();
             await WaitQuietlyAsync(watch).ConfigureAwait(false);
-            ClearPending();
+            ClearPending(decision);
 
             if (cancellationToken.IsCancellationRequested)
             {
@@ -753,7 +895,7 @@ public sealed class LanGameHost : INetworkGameHost
 
         decisionLifetime.Cancel();
         await WaitQuietlyAsync(watch).ConfigureAwait(false);
-        ClearPending();
+        ClearPending(decision);
 
         if (!answer.Accepted)
         {
@@ -790,6 +932,11 @@ public sealed class LanGameHost : INetworkGameHost
 
         lock (_sync)
         {
+            if (_disposed)
+            {
+                return false;
+            }
+
             _connection = connection;
             _inGame = true;
             _guestColor = guestColor;
@@ -869,26 +1016,82 @@ public sealed class LanGameHost : INetworkGameHost
     {
         var valid = message.ProtocolVersion == _options.ProtocolVersion
                     && message.GameId == _gameId
-                    && string.Equals(message.Token, _sessionToken, StringComparison.Ordinal);
+                    && SecretCompare.FixedTimeEquals(message.Token, _sessionToken);
         if (!valid)
         {
             await TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.GameNotFound, "Партия не найдена или ключ сессии не совпал.", cancellationToken).ConfigureAwait(false);
             return false;
         }
 
+        string? rejection = null;
+        int boardSize = 0;
+        double komi = 0;
+        string guestColorName = string.Empty;
+        int hostAvatarId = 0;
+        string? sessionToken = null;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                rejection = "Комната уже закрыта.";
+            }
+            else if (_finished)
+            {
+                // Оконченную партию не оживляем: иначе гость вернулся бы в завершённую игру (R-007).
+                rejection = "Партия уже окончена.";
+            }
+            else if (!_inGame)
+            {
+                rejection = "Партия ещё не началась.";
+            }
+            else
+            {
+                boardSize = _boardSize;
+                komi = _komi;
+                guestColorName = _guestColor.Name;
+                hostAvatarId = _hostAvatarId;
+                sessionToken = _sessionToken;
+            }
+        }
+
+        if (rejection is not null)
+        {
+            await TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.GameNotFound, rejection, cancellationToken).ConfigureAwait(false);
+
+            return false;
+        }
+
+        // Сначала отвечаем гостю и только после успешной отправки публикуем новое
+        // соединение: иначе ошибка отправки оставляла бы _connection на мёртвом сокете (G6#6).
+        try
+        {
+            await connection.SendAsync(new LanMessage
+            {
+                Type = LanMessageTypes.JoinResult,
+                ProtocolVersion = _options.ProtocolVersion,
+                GameId = _gameId,
+                Accepted = true,
+                BoardSize = boardSize,
+                Komi = komi,
+                GuestColor = guestColorName,
+                AvatarId = hostAvatarId,
+                Token = sessionToken
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException
+            or SocketException or AuthenticationException or LanProtocolException
+            or LanConnectionClosedException or ObjectDisposedException)
+        {
+            RaiseFailed(LanErrorCodes.ConnectionLost, $"Гость не получил ответ: {SanitizeForDisplay(exception.Message)}");
+            await DropCurrentConnectionAsync().ConfigureAwait(false);
+            return false;
+        }
+
         LanTlsConnection? previous;
         lock (_sync)
         {
-            if (_finished)
+            if (_disposed || _finished || !_inGame)
             {
-                // Оконченную партию не оживляем: иначе гость вернулся бы в завершённую игру (R-007).
-                _ = TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.GameNotFound, "Партия уже окончена.", cancellationToken);
-                return false;
-            }
-
-            if (!_inGame)
-            {
-                _ = TrySendJoinResultAsync(connection, accepted: false, LanErrorCodes.GameNotFound, "Партия ещё не началась.", cancellationToken);
                 return false;
             }
 
@@ -902,38 +1105,66 @@ public sealed class LanGameHost : INetworkGameHost
             await previous.DisposeAsync().ConfigureAwait(false);
         }
 
-        await connection.SendAsync(new LanMessage
-        {
-            Type = LanMessageTypes.JoinResult,
-            ProtocolVersion = _options.ProtocolVersion,
-            GameId = _gameId,
-            Accepted = true,
-            BoardSize = _boardSize,
-            Komi = _komi,
-            GuestColor = _guestColor.Name,
-            AvatarId = _hostAvatarId,
-            Token = _sessionToken
-        }, cancellationToken).ConfigureAwait(false);
-
         StartConnectionLoops(connection);
         GuestReconnected?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    private void StartConnectionLoops(LanTlsConnection connection)
+    private async Task DropCurrentConnectionAsync()
     {
-        var lifetime = _lifetime;
-        if (lifetime is null)
+        LanTlsConnection? lost;
+        lock (_sync)
+        {
+            lost = _connection;
+            _connection = null;
+        }
+
+        if (lost is null)
         {
             return;
         }
 
-        var receive = Task.Run(() => ReceiveLoopAsync(connection, lifetime.Token), CancellationToken.None);
-        var monitor = Task.Run(() => MonitorConnectionAsync(connection, lifetime.Token), CancellationToken.None);
+        try
+        {
+            await lost.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
+        {
+            // Соединение уже могло закрыться: повторная ошибка не мешает сигналу об обрыве.
+            _ = exception;
+        }
+
+        GuestDisconnected?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void StartConnectionLoops(LanTlsConnection connection)
+    {
         lock (_sync)
         {
+            if (_disposed || _lifetime is null)
+            {
+                return;
+            }
+
+            var token = _lifetime.Token;
+            var receive = Task.Run(() => ReceiveLoopAsync(connection, token), CancellationToken.None);
+            var monitor = Task.Run(() => MonitorConnectionAsync(connection, token), CancellationToken.None);
             _receiveLoop = receive;
             _monitorLoop = monitor;
+            _backgroundTasks.Add(receive);
+            _backgroundTasks.Add(monitor);
+            _ = receive.ContinueWith(
+                static (completed, state) => ((LanGameHost)state!).UntrackTask(completed),
+                this,
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            _ = monitor.ContinueWith(
+                static (completed, state) => ((LanGameHost)state!).UntrackTask(completed),
+                this,
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
     }
 
@@ -1128,9 +1359,9 @@ public sealed class LanGameHost : INetworkGameHost
                 Message = message
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException)
+        catch (Exception exception) when (exception is IOException or SocketException or LanConnectionClosedException or ObjectDisposedException or OperationCanceledException)
         {
-            // Отказ уже принят: peer мог закрыть соединение раньше.
+            // Отказ уже принят: peer мог закрыть соединение раньше или хозяина остановили.
         }
     }
 
@@ -1146,17 +1377,22 @@ public sealed class LanGameHost : INetworkGameHost
         }
     }
 
-    private void ClearPending()
+    private void ClearPending(TaskCompletionSource<JoinDecision>? expected = null)
     {
         lock (_sync)
         {
+            if (expected is not null && !ReferenceEquals(_pendingDecision, expected))
+            {
+                return;
+            }
+
             _pendingJoin = null;
             _pendingDecision = null;
         }
     }
 
     private void RaiseJoinRequested(int avatarId, string address) =>
-        GuestJoinRequested?.Invoke(this, new GuestJoinRequestEventArgs(avatarId, address));
+        GuestJoinRequested?.Invoke(this, new GuestJoinRequestEventArgs(avatarId, SanitizeForDisplay(address)));
 
     private void RaiseJoinCancelled() => GuestJoinCancelled?.Invoke(this, EventArgs.Empty);
 
@@ -1178,7 +1414,32 @@ public sealed class LanGameHost : INetworkGameHost
     }
 
     private void RaiseFailed(string code, string message) =>
-        Failed?.Invoke(this, new LanErrorEventArgs(code, message));
+        Failed?.Invoke(this, new LanErrorEventArgs(SanitizeForDisplay(code), SanitizeForDisplay(message)));
+
+    /// <summary>Убирает управляющие символы из сетевых строк перед событиями и логами.</summary>
+    /// <param name="text">Текст от peer или из исключения.</param>
+    /// <returns>Безопасная строка без CR/LF и прочих управляющих символов.</returns>
+    internal static string SanitizeForDisplay(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        const int MaxLength = 512;
+        var builder = new System.Text.StringBuilder(Math.Min(text.Length, MaxLength));
+        foreach (var symbol in text)
+        {
+            if (builder.Length >= MaxLength)
+            {
+                break;
+            }
+
+            builder.Append(char.IsControl(symbol) ? ' ' : symbol);
+        }
+
+        return builder.ToString().Trim();
+    }
 
     private sealed record PendingJoin(LanTlsConnection Connection, int AvatarId);
 

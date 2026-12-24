@@ -93,9 +93,10 @@ public sealed class Problem
             throw new DomainException($"Задача {id}: целевая точка {target} вне доски {size}.");
         }
 
-        // Целевая группа у соперника, когда её убивают (Capture и Dead), и своя, когда её спасают (Live).
-        // У задачи из источника цвет берётся из расстановки: она бывает и своя («спасти»),
-        // и чужая («убить»), а исход движок в этом виде не проверяет — важно лишь, о какой группе задача.
+        // Целевая группа у соперника, когда её убивают (Capture и Dead), и своя, когда её
+        // защищают (Live, Eyes и Survive). У задачи из источника цвет берётся из расстановки:
+        // она бывает и своя («спасти»), и чужая («убить»), а исход движок в этом виде не
+        // проверяет — важно лишь, о какой группе задача.
         var targetStone = stones.FirstOrDefault(stone => stone.Point == target);
 
         if (targetStone == default)
@@ -105,7 +106,7 @@ public sealed class Problem
 
         var targetColor = goal == ProblemGoal.Reference
             ? targetStone.Color
-            : goal == ProblemGoal.Live ? solverColor : solverColor.Opponent();
+            : IsSolverGroup(goal) ? solverColor : solverColor.Opponent();
 
         Id = id;
         Name = name;
@@ -160,12 +161,15 @@ public sealed class Problem
 
     /// <summary>Цвет целевой группы: у решающего или у соперника, в зависимости от цели.</summary>
     /// <remarks>
-    /// У задачи из источника цвет задан расстановкой (<see cref="ProblemGoal.Reference"/>):
-    /// такая задача бывает и про спасение своей группы, и про убийство чужой.
+    /// Своя группа у решающего в целях защиты — <see cref="ProblemGoal.Live"/>,
+    /// <see cref="ProblemGoal.Eyes"/> и <see cref="ProblemGoal.Survive"/>; чужая — в целях
+    /// убийства (<see cref="ProblemGoal.Capture"/>, <see cref="ProblemGoal.Dead"/>). У задачи
+    /// из источника цвет задан расстановкой (<see cref="ProblemGoal.Reference"/>): такая задача
+    /// бывает и про спасение своей группы, и про убийство чужой.
     /// </remarks>
     public StoneColor TargetColor => Goal == ProblemGoal.Reference
         ? _targetColor
-        : Goal == ProblemGoal.Live ? SolverColor : SolverColor.Opponent();
+        : IsSolverGroup(Goal) ? SolverColor : SolverColor.Opponent();
 
     /// <summary>Камни целевой группы в начальной позиции.</summary>
     public IReadOnlyList<Point> TargetPoints => _targetPoints;
@@ -227,6 +231,12 @@ public sealed class Problem
     /// <summary>Задача слабая: принимаемых первых ходов больше <see cref="WeakAcceptedFirstMoveCount"/>.</summary>
     /// <remarks>Слабую задачу честно помечать в интерфейсе, а не выдавать за задачу с единственным решением.</remarks>
     public bool IsWeak => AcceptedFirstMoveCount > WeakAcceptedFirstMoveCount;
+
+    /// <summary>Цель относится к защите своей группы решающего.</summary>
+    /// <param name="goal">Цель задачи.</param>
+    /// <returns><c>true</c>, для Live, Eyes и Survive.</returns>
+    private static bool IsSolverGroup(ProblemGoal goal) =>
+        goal == ProblemGoal.Live || goal == ProblemGoal.Eyes || goal == ProblemGoal.Survive;
 
     /// <summary>Собирает связную группу камней, начиная с точки.</summary>
     private static IReadOnlyList<Point> GroupOf(IReadOnlyList<ProblemStone> stones, Point start, StoneColor color)

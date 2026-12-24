@@ -14,6 +14,9 @@ namespace GoEngine.AI.Onnx;
 /// </remarks>
 public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
 {
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     /// <summary>Защищает сессию: поиск идёт в фоне, а модель меняется из потока интерфейса.</summary>
     /// <remarks>
     /// Без этой блокировки смена модели (`Replace`) освобождала сессию, пока фоновый поиск
@@ -21,10 +24,16 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// случайное завершение процесса. Заодно сериализуются одновременные `Run` — поиск один,
     /// лишняя параллельность ничего не ускоряет.
     /// </remarks>
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
     private readonly object _sync = new();
+
+    /// <summary>Сериализует загрузку модели: проверка пути, создание сессии и подмена идут целиком.</summary>
+    /// <remarks>
+    /// Без отдельной блокировки поток, начавший загрузку 9×9, мог подменить сессию после того,
+    /// как другой поток уже получил `true` для 13×13 по старому `_loadedPath` (13×13 и 19×19
+    /// используют один файл `Main19x19`). `_sync` здесь не подходит: его нельзя держать во время
+    /// `ModelSession.Create`, иначе оценка и освобождение ждали бы чтение модели с диска.
+    /// </remarks>
+    private readonly object _loadGate = new();
 
     private ModelSession _session;
 
@@ -188,7 +197,8 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// остаётся на месте: оценщик продолжает работать с тем, что было, а уровни Дан для этого
     /// размера интерфейс не предлагает. Повторная загрузка той же модели (тот же профиль и
     /// каталог) не пересоздаёт сессию: смена доски туда-обратно не должна заново читать
-    /// десятки мегабайт с диска. Другой размер заменяет сессию.
+    /// десятки мегабайт с диска. Другой файл профиля заменяет сессию (13×13 и 19×19 используют
+    /// один файл).
     /// </remarks>
     public bool LoadModelForBoardSize(int boardSize, string modelsDirectory)
     {
@@ -208,20 +218,23 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
 
         var normalized = NormalizePath(path);
 
-        lock (_sync)
+        lock (_loadGate)
         {
-            if (_disposed)
+            lock (_sync)
             {
-                return false;
+                if (_disposed)
+                {
+                    return false;
+                }
+
+                if (string.Equals(_loadedPath, normalized, PathComparison))
+                {
+                    return true;
+                }
             }
 
-            if (string.Equals(_loadedPath, normalized, PathComparison))
-            {
-                return true;
-            }
+            return Replace(path, normalized);
         }
-
-        return Replace(path, normalized);
     }
 
     /// <inheritdoc />
@@ -250,8 +263,6 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
     /// <remarks>Новая сессия создаётся до освобождения прежней: при отказе прежняя остаётся рабочей.</remarks>
     private bool Replace(string path, string normalizedPath)
     {
-        Interlocked.Increment(ref _sessionLoads);
-
         var created = ModelSession.Create(path);
 
         if (!created.IsSuccess)
@@ -281,6 +292,7 @@ public sealed class OnnxEvaluator : IPositionEvaluator, IDisposable
             var previous = _session;
             _session = created.Value!;
             _loadedPath = normalizedPath;
+            Interlocked.Increment(ref _sessionLoads);
             previous.Dispose();
         }
 

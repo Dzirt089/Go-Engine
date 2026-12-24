@@ -7,8 +7,13 @@
 #               (releases/download/latest/update.json), а не переписывается под каждый выпуск.
 #
 # Версия — 0.2.<номер прогона>. Номер прогона в GitHub только растёт, поэтому тег не повторяется
-# и не понижается; повторный запуск на том же прогоне перезаписывает свои же файлы (--clobber),
-# то есть workflow идемпотентен.
+# и не понижается. Версионный релиз тега неизменяем: если он уже существует (например, его создал
+# release.yml для того же номера), публикация падает и ассеты не перезаписываются. Плавающий
+# релиз latest, наоборот, обновляется на месте — у него постоянные адреса файлов.
+#
+# Публикация идёт только после проверки проекта (job verify → ./check.sh): красный main не попадает
+# в latest и update.json. Проверка здесь своя, а не через workflow_run, чтобы latest оставался
+# самодостаточным при ручном запуске и не зависел от статуса соседнего workflow.
 name: Latest build
 
 on:
@@ -19,7 +24,24 @@ on:
 permissions:
   contents: write
 
+env:
+  DOTNET_VERSION: '8.0.427'
+
 jobs:
+  verify:
+    name: Проверка перед публикацией
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Проверка проекта
+        run: |
+          chmod +x ./check.sh
+          ./check.sh
+
   version:
     name: Версия выпуска
     runs-on: ubuntu-latest
@@ -41,7 +63,7 @@ jobs:
 
   build:
     name: Сборки
-    needs: [version]
+    needs: [version, verify]
     uses: ./.github/workflows/build.yml
     # Секреты обязаны передаваться явно: в переиспользуемом workflow контекст secrets пуст,
     # и без этого ключ подписи Android не доезжал до сборки.
@@ -58,10 +80,10 @@ jobs:
     steps:
       # gh определяет репозиторий по git-каталогу, поэтому checkout здесь обязателен:
       # без него команды gh падают с «not a git repository», хотя файлы уже собраны.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Сбор файлов
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
@@ -90,21 +112,18 @@ jobs:
           notes="Версия ${{ needs.version.outputs.version }}, коммит ${{ github.sha }}. Прогон: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           mapfile -t files < <(find dist -type f | sort)
           printf 'файлов в выпуске: %s\n' "${#files[@]}"
-          # Ассеты удаляем явно: gh release upload --clobber на существующем релизе отдаёт
-          # «ReleaseAsset.name already exists» и роняет публикацию (проверено на latest).
-          # Цикл вписан в каждый шаг: shell у шагов свой, функция из соседнего шага не видна.
+          # Версионный тег неизменяем: существующий релиз (в том числе созданный release.yml
+          # или прошлым запуском) не перезаписываем, а падаем — подмена файлов под руками у игрока
+          # недопустима. Обновляется только плавающий релиз latest (шаг ниже).
           if gh release view "$TAG" >/dev/null 2>&1; then
-            for path in "${files[@]}"; do
-              gh release delete-asset "$TAG" "$(basename "$path")" --yes >/dev/null 2>&1 || true
-            done
-            gh release upload "$TAG" "${files[@]}"
-          else
-            # latest=false: «самым свежим» остаётся плавающий релиз, у версии своя жизнь.
-            gh release create "$TAG" "${files[@]}" \
-              --title "Go Engine $TAG" \
-              --notes "$notes" \
-              --latest=false
+            echo "Релиз ${TAG} уже существует. Версионный релиз неизменяем: ассеты не перезаписываются; выпустите новый тег." >&2
+            exit 1
           fi
+          # latest=false: «самым свежим» остаётся плавающий релиз, у версии своя жизнь.
+          gh release create "$TAG" "${files[@]}" \
+            --title "Go Engine $TAG" \
+            --notes "$notes" \
+            --latest=false
 
       - name: Обновление плавающего релиза latest
         env:

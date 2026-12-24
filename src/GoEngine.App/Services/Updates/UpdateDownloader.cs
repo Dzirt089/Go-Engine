@@ -58,15 +58,49 @@ public sealed class UpdateDownloader
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-        var target = Path.Combine(directory, asset.Name);
+        if (!UpdateAssetValidation.IsValidName(asset.Name))
+        {
+            return Result<string>.Fail($"Недопустимое имя файла обновления: «{asset.Name}».");
+        }
+
+        if (!UpdateAssetValidation.TryCreateDownloadUri(asset.Url, out var uri))
+        {
+            return Result<string>.Fail("Недопустимый адрес файла обновления: требуется HTTPS-ссылка на GitHub.");
+        }
+
+        if (asset.Size <= 0)
+        {
+            return Result<string>.Fail("Размер файла обновления не указан.");
+        }
+
+        if (asset.Size > UpdateAssetValidation.MaxDownloadBytes)
+        {
+            return Result<string>.Fail(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Размер файла обновления слишком большой: допустимо не более {UpdateAssetValidation.MaxDownloadBytes} байт."));
+        }
+
+        if (!UpdateAssetValidation.IsValidSha256(asset.Sha256))
+        {
+            return Result<string>.Fail("Недопустимая контрольная сумма файла обновления: ожидалось 64 шестнадцатеричных символа.");
+        }
+
+        var target = UpdateAssetValidation.ResolveTarget(directory, asset.Name);
+
+        if (target is null)
+        {
+            return Result<string>.Fail($"Недопустимое имя файла обновления: «{asset.Name}».");
+        }
+
         var temporary = target + ".part";
+        var tooLarge = false;
 
         try
         {
             Directory.CreateDirectory(directory);
 
             using (var response = await _http
-                .GetAsync(new Uri(asset.Url), HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode)
@@ -74,22 +108,53 @@ public sealed class UpdateDownloader
                     return Result<string>.Fail($"Не удалось скачать обновление: сервер ответил кодом {(int)response.StatusCode}.");
                 }
 
-                // Размер из манифеста надёжнее длины ответа: сервер вправе её не называть.
-                var total = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
+                if (response.RequestMessage?.RequestUri is { } finalUri
+                    && !UpdateAssetValidation.TryCreateDownloadUri(finalUri.AbsoluteUri, out _))
+                {
+                    return Result<string>.Fail("Адрес загрузки обновления изменился на недопустимый.");
+                }
+
+                if (response.Content.Headers.ContentLength is { } contentLength
+                    && contentLength > UpdateAssetValidation.MaxDownloadBytes)
+                {
+                    return Result<string>.Fail(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Размер файла обновления слишком большой: допустимо не более {UpdateAssetValidation.MaxDownloadBytes} байт."));
+                }
+
+                // Размер из манифеста обязателен и служит пределом потока: сервер не может
+                // прислать больше, даже если его Content-Length отсутствует или занижен.
+                var total = asset.Size;
 
                 await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 await using var destination = File.Create(temporary);
 
                 var received = await CopyAsync(source, destination, total, progress, cancellationToken).ConfigureAwait(false);
 
-                // Последний отчёт — с полным числом записанных байт: полоса доходит до конца даже
-                // тогда, когда сервер назвал длину неверно, а расхождение поймает проверка размера.
-                progress?.Report(new DownloadProgress(received, total));
+                if (received < 0)
+                {
+                    tooLarge = true;
+                }
+                else
+                {
+                    // Последний отчёт — с полным числом записанных байт: полоса доходит до конца даже
+                    // тогда, когда сервер назвал длину неверно, а расхождение поймает проверка размера.
+                    progress?.Report(new DownloadProgress(received, total));
+                }
+            }
+
+            if (tooLarge)
+            {
+                Delete(temporary);
+
+                return Result<string>.Fail(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Размер файла превысил заявленный: допустимо не более {asset.Size} байт."));
             }
 
             var length = new FileInfo(temporary).Length;
 
-            if (asset.Size > 0 && length != asset.Size)
+            if (length != asset.Size)
             {
                 Delete(temporary);
 
@@ -142,10 +207,10 @@ public sealed class UpdateDownloader
     /// <summary>Переписывает ответ в файл порциями, сообщая о ходе.</summary>
     /// <param name="source">Поток ответа.</param>
     /// <param name="destination">Файл, куда пишется обновление.</param>
-    /// <param name="total">Ожидаемый размер файла; <c>0</c> — неизвестен.</param>
+    /// <param name="total">Ожидаемый размер файла и предел чтения.</param>
     /// <param name="progress">Отчёт о ходе; <c>null</c> — без отчётов.</param>
     /// <param name="cancellationToken">Признак отмены.</param>
-    /// <returns>Сколько байт записано.</returns>
+    /// <returns>Сколько байт записано или <c>-1</c>, если поток превысил предел.</returns>
     private static async Task<long> CopyAsync(
         Stream source,
         Stream destination,
@@ -166,6 +231,11 @@ public sealed class UpdateDownloader
             if (read == 0)
             {
                 return received;
+            }
+
+            if (received + read > total)
+            {
+                return -1;
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);

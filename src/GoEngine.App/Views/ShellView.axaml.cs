@@ -8,6 +8,8 @@ using Avalonia.Markup.Xaml;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
+using GoEngine.Core;
+using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -55,11 +57,26 @@ public sealed partial class ShellView : UserControl
     private readonly Panel? _networkHostPanel;
     private readonly Border? _exitOverlay;
     private readonly Border? _networkLeaveConfirmOverlay;
+
+    /// <summary>Фокус подтверждения выхода из игры: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _exitFocus = new();
+
+    /// <summary>Фокус подтверждения выхода из сети: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _networkLeaveFocus = new();
     private readonly AboutView? _aboutArea;
     private readonly UpdateBanner? _updateBanner;
 
     /// <summary>Применённая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layout;
+
+    /// <summary>Логгер оболочки: сюда попадают отказы сохранения оформления.</summary>
+    private readonly ILogger _log = AppLog.For<ShellView>();
+
+    /// <summary>Сохранение оформления: по умолчанию в файл, в тестах подменяется.</summary>
+    internal Func<ThemeChoice, Result> SaveTheme { get; set; } = static theme => ThemeStore.Save(theme);
+
+    /// <summary>Фоновая остановка лобби, закрытого кнопкой «Назад»: проверка без окна ждёт её.</summary>
+    internal Task NetworkCloseTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>Создаёт оболочку с готовой моделью.</summary>
     /// <param name="shell">Модель оболочки: модели режимов, настройки партии и модель обновления.</param>
@@ -90,6 +107,10 @@ public sealed partial class ShellView : UserControl
         _exitOverlay = this.FindControl<Border>("ExitOverlay");
         _networkLeaveConfirmOverlay = this.FindControl<Border>("NetworkLeaveConfirmOverlay");
         _aboutArea = this.FindControl<AboutView>("AboutArea");
+
+        // Экран «О программе» получает модель обновления оболочки явно: статический сервис-локатор
+        // в виде запрещён (backend.md, п. 10), а оболочка передаёт переданную ей модель (A11).
+        _aboutArea?.Attach(shell.Updates);
 
         if (this.FindControl<Panel>("HomeHost") is { } homeHost)
         {
@@ -152,6 +173,7 @@ public sealed partial class ShellView : UserControl
         WireButton("ExitConfirmButton", OnExitConfirmClick);
         WireButton("NetworkLeaveCancelButton", OnNetworkLeaveCancelClick);
         WireButton("NetworkLeaveConfirmButton", OnNetworkLeaveConfirmClick);
+        WireButton("RecoveryDismissButton", OnRecoveryDismissClick);
 
         if (HomeArea is not null)
         {
@@ -213,7 +235,7 @@ public sealed partial class ShellView : UserControl
 
         // Проверка обновления при первом показе оболочки: приложение offline-first, поэтому она
         // идёт в фоне и при отказе молчит — игрок в это время уже может ходить по доске.
-        _ = Shell.CheckUpdatesOnStartAsync();
+        _ = ViewTasks.RunAsync(Shell.CheckUpdatesOnStartAsync, _log, "Проверка обновлений при запуске");
     }
 
     /// <summary>Модель оболочки.</summary>
@@ -312,36 +334,78 @@ public sealed partial class ShellView : UserControl
     /// <summary>Показывает подтверждение выхода из игры.</summary>
     public void ShowExitConfirm()
     {
-        if (_exitOverlay is not null)
+        if (_exitOverlay is null)
         {
-            _exitOverlay.IsVisible = true;
+            return;
         }
+
+        _exitFocus.Show(_exitOverlay, this.FindControl<Button>("ExitCancelButton"));
+        SetConfirmBackgroundEnabled(false);
     }
 
     /// <summary>Закрывает подтверждение выхода: игра продолжается.</summary>
     public void HideExitConfirm()
     {
-        if (_exitOverlay is not null)
+        if (_exitOverlay is null)
         {
-            _exitOverlay.IsVisible = false;
+            return;
         }
+
+        SetConfirmBackgroundEnabled(true);
+        _exitFocus.Hide(_exitOverlay);
     }
 
     /// <summary>Показывает подтверждение выхода из сетевой партии.</summary>
     public void ShowNetworkLeaveConfirm()
     {
-        if (_networkLeaveConfirmOverlay is not null)
+        if (_networkLeaveConfirmOverlay is null)
         {
-            _networkLeaveConfirmOverlay.IsVisible = true;
+            return;
         }
+
+        _networkLeaveFocus.Show(_networkLeaveConfirmOverlay, this.FindControl<Button>("NetworkLeaveCancelButton"));
+        SetConfirmBackgroundEnabled(false);
     }
 
     /// <summary>Закрывает подтверждение выхода из сети: партия продолжается.</summary>
     public void HideNetworkLeaveConfirm()
     {
-        if (_networkLeaveConfirmOverlay is not null)
+        if (_networkLeaveConfirmOverlay is null)
         {
-            _networkLeaveConfirmOverlay.IsVisible = false;
+            return;
+        }
+
+        SetConfirmBackgroundEnabled(true);
+        _networkLeaveFocus.Hide(_networkLeaveConfirmOverlay);
+    }
+
+    /// <summary>Включает и выключает фон под модальным подтверждением оболочки.</summary>
+    /// <param name="enabled"><c>false</c> — фон не принимает фокус и нажатия.</param>
+    /// <remarks>
+    /// Отключаются содержимое раздела, верхняя полоса режимов, нижняя навигация и переключатель
+    /// подразделов обучения. Сами подтверждения — соседи этих элементов в корне оболочки,
+    /// поэтому остаются активными, а Tab и указатель не уходят на фон (G1#6).
+    /// </remarks>
+    private void SetConfirmBackgroundEnabled(bool enabled)
+    {
+        if (_content is not null)
+        {
+            _content.IsEnabled = enabled;
+        }
+
+        if (_desktopBar is not null)
+        {
+            _desktopBar.IsEnabled = enabled;
+        }
+
+        if (_mobileNav is not null)
+        {
+            _mobileNav.IsEnabled = enabled;
+        }
+
+        if (_studySwitch is not null)
+        {
+            _studySwitch.IsEnabled = enabled;
         }
     }
 
@@ -532,13 +596,18 @@ public sealed partial class ShellView : UserControl
     /// <summary>Игрок остался в сетевой партии: подтверждение закрывается.</summary>
     private void OnNetworkLeaveCancelClick(object? sender, RoutedEventArgs e) => HideNetworkLeaveConfirm();
 
+    /// <summary>Игрок прочитал уведомление о восстановлении данных и закрывает его.</summary>
+    /// <param name="sender">Кнопка «Понятно».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnRecoveryDismissClick(object? sender, RoutedEventArgs e) => Shell.DismissRecoveryNotice();
+
     /// <summary>Игрок подтвердил выход из сетевой партии.</summary>
     /// <remarks>
     /// Выход ждёт закрытия сети, поэтому обработчик не блокирует интерфейс: он запускает
     /// задачу и сразу возвращается. Ошибки выхода не роняют экран — их видит модель партии.
     /// </remarks>
     private void OnNetworkLeaveConfirmClick(object? sender, RoutedEventArgs e) =>
-        _ = LeaveNetworkAndReturnHomeAsync();
+        _ = ViewTasks.RunAsync(LeaveNetworkAndReturnHomeAsync, _log, "Выход из сети");
 
     /// <summary>Выходит из сетевой партии и возвращает игрока на главный экран.</summary>
     /// <returns>Задача выхода.</returns>
@@ -581,7 +650,20 @@ public sealed partial class ShellView : UserControl
         _ = sender;
 
         global::GoEngine.App.App.ApplyTheme(choice);
-        _ = ThemeStore.Save(choice);
+
+        // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
+        // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).
+        var saved = SaveTheme(choice);
+
+        if (saved.IsSuccess)
+        {
+            MenuArea?.ShowThemeError(null);
+            return;
+        }
+
+        var reason = saved.Error ?? "Не удалось сохранить оформление.";
+        ViewLogMessages.ThemeSaveFailed(_log, reason);
+        MenuArea?.ShowThemeError(reason);
     }
 
     /// <summary>Записывает прогресс обучения в файл.</summary>
@@ -800,14 +882,7 @@ public sealed partial class ShellView : UserControl
         {
             // Системная «Назад» на телефоне должна закрывать лобби, а не «ничего не делать»:
             // экранная стрелка для этого есть, но ребёнок жмёт системную.
-            if (_networkArea is not null)
-            {
-                _ = _networkArea.CancelAsync();
-            }
-            else
-            {
-                HideNetwork();
-            }
+            CloseNetworkLobbyByBack();
 
             return true;
         }
@@ -967,11 +1042,7 @@ public sealed partial class ShellView : UserControl
             _glossaryOverlay.IsVisible = false;
         }
 
-        if (_networkArea is not null)
-        {
-            _networkArea.Closed -= OnNetworkClosed;
-            _networkHostPanel?.Children.Remove(_networkArea);
-        }
+        _ = DetachNetworkArea();
 
         if (_networkHostPanel is not null)
         {
@@ -986,34 +1057,30 @@ public sealed partial class ShellView : UserControl
         _networkReturnStudy = Shell.IsLessonMode ? Shell.SelectedStudy : null;
         _networkOverlay.IsVisible = true;
         SyncModeButtons();
-        _ = _networkArea?.ActivateAsync();
+
+        if (_networkArea is { } networkArea)
+        {
+            _ = ViewTasks.RunAsync(networkArea.ActivateAsync, _log, "Открытие сетевого лобби");
+        }
     }
 
     /// <summary>Закрывает лобби кнопкой «Назад».</summary>
     /// <param name="sender">Кнопка «Назад».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnNetworkBackClick(object? sender, RoutedEventArgs e)
-    {
-        if (_networkArea is null)
-        {
-            HideNetwork();
-            return;
-        }
-
-        _ = _networkArea.CancelAsync();
-    }
+    private void OnNetworkBackClick(object? sender, RoutedEventArgs e) => CloseNetworkLobbyByBack();
 
     /// <summary>Лобби закрылось: партия началась или игрок вышел.</summary>
     /// <param name="sender">Лобби.</param>
     /// <param name="e">Событие закрытия.</param>
     private void OnNetworkClosed(object? sender, EventArgs e)
     {
-        if (_networkArea is not null)
+        if (!ReferenceEquals(sender, _networkArea))
         {
-            _networkArea.Closed -= OnNetworkClosed;
-            _networkHostPanel?.Children.Remove(_networkArea);
-            _networkArea = null;
+            // Поздний сигнал от уже заменённой или отписанной области: новое состояние не трогаем.
+            return;
         }
+
+        _ = DetachNetworkArea();
 
         var started = Shell.Game.IsNetworkGame;
         var returnMenu = _networkReturnMenu;
@@ -1024,6 +1091,13 @@ public sealed partial class ShellView : UserControl
         _networkReturnStudy = null;
 
         HideNetwork();
+
+        // Лобби закрыли по «Назад», а игрок успел уйти в другой раздел или открыть новое:
+        // запоздалый возврат не должен перекрывать выбранное им состояние.
+        if (!IsAtNetworkReturnSection(returnMenu, returnHome, returnStudy))
+        {
+            return;
+        }
 
         // Началась партия — показываем доску. Игрок отменил лобби — возвращаем его туда,
         // откуда он пришёл, а не всегда в «Партию» (D-075).
@@ -1047,6 +1121,68 @@ public sealed partial class ShellView : UserControl
         {
             Shell.ShowGame();
         }
+    }
+
+    /// <summary>Закрывает лобби кнопкой «Назад»: оверлей скрывается сразу, сеть освобождается в фоне.</summary>
+    /// <remarks>
+    /// Ждать асинхронной остановки наблюдателя до скрытия нельзя: кнопка обязана отвечать сразу,
+    /// а ожидание циклов сети делало момент скрытия плавающим. Возврат к прежнему разделу
+    /// выполняет <see cref="OnNetworkClosed"/>, когда освободятся сокеты; если игрок успел
+    /// открыть лобби заново или сменить раздел, старое закрытие уже отписано.
+    /// </remarks>
+    private void CloseNetworkLobbyByBack()
+    {
+        var wasVisible = _networkOverlay?.IsVisible == true;
+
+        HideNetwork();
+
+        if (!wasVisible || _networkArea is not { } area)
+        {
+            return;
+        }
+
+        NetworkCloseTask = ViewTasks.RunAsync(area.CancelAsync, _log, "Закрытие сетевого лобби");
+    }
+
+    /// <summary>Снимает текущую область лобби с панели и отписывает от события закрытия.</summary>
+    /// <returns>Снятая область или <c>null</c>, если лобби не открыто.</returns>
+    private NetworkLobbyView? DetachNetworkArea()
+    {
+        var area = _networkArea;
+        if (area is null)
+        {
+            return null;
+        }
+
+        _networkArea = null;
+        area.Closed -= OnNetworkClosed;
+        _networkHostPanel?.Children.Remove(area);
+        return area;
+    }
+
+    /// <summary>Проверяет, что игрок всё ещё в разделе, откуда открыли лобби.</summary>
+    /// <param name="returnMenu">Лобби открыли из общего меню.</param>
+    /// <param name="returnHome">Лобби открыли с главного экрана.</param>
+    /// <param name="returnStudy">Подраздел обучения, откуда открыли лобби.</param>
+    /// <returns><c>true</c> — раздел не сменился и возврат уместен.</returns>
+    private bool IsAtNetworkReturnSection(bool returnMenu, bool returnHome, StudyPart? returnStudy)
+    {
+        if (returnMenu)
+        {
+            return Shell.IsMenuSection;
+        }
+
+        if (returnHome)
+        {
+            return Shell.IsHomeSection;
+        }
+
+        if (returnStudy is { } study)
+        {
+            return Shell.IsLessonMode && Shell.SelectedStudy == study;
+        }
+
+        return Shell.IsGameSection;
     }
 
     private void HideNetwork()
@@ -1128,7 +1264,8 @@ public sealed partial class ShellView : UserControl
     /// <summary>Уходит из лобби перед переключением на другой раздел.</summary>
     private void CloseNetworkLobby()
     {
-        if (_networkOverlay?.IsVisible != true)
+        var wasVisible = _networkOverlay?.IsVisible == true;
+        if (!wasVisible && _networkArea is null)
         {
             return;
         }
@@ -1136,15 +1273,23 @@ public sealed partial class ShellView : UserControl
         if (_networkArea is not null)
         {
             // Отписываемся до CancelAsync: иначе поздний Closed вернёт прежний раздел
-            // и перекроет тот, куда игрок уже переключился.
-            var area = _networkArea;
-            _networkArea = null;
-            area.Closed -= OnNetworkClosed;
-            _networkHostPanel?.Children.Remove(area);
-            _ = area.CancelAsync();
+            // и перекроет тот, куда игрок уже переключился. Если лобби уже скрыто по «Назад»,
+            // остановка сети идёт в фоне — второй раз её не запускаем.
+            var area = DetachNetworkArea();
+            if (wasVisible && area is not null)
+            {
+                _ = ViewTasks.RunAsync(area.CancelAsync, _log, "Закрытие сетевого лобби");
+            }
         }
 
-        HideNetwork();
+        _networkReturnMenu = false;
+        _networkReturnHome = false;
+        _networkReturnStudy = null;
+
+        if (wasVisible)
+        {
+            HideNetwork();
+        }
     }
 
     /// <summary>Возвращает на главный экран из настольного меню окна.</summary>

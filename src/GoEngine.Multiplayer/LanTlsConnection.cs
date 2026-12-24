@@ -18,6 +18,7 @@ internal sealed class LanTlsConnection : IAsyncDisposable
     private readonly TcpClient _tcpClient;
     private readonly SslStream _sslStream;
     private readonly EphemeralTlsCertificate _localCertificate;
+    private readonly bool _ownsCertificate;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _receiveLock = new(1, 1);
     private readonly object _sync = new();
@@ -26,11 +27,13 @@ internal sealed class LanTlsConnection : IAsyncDisposable
     private LanTlsConnection(
         TcpClient tcpClient,
         SslStream sslStream,
-        EphemeralTlsCertificate localCertificate)
+        EphemeralTlsCertificate localCertificate,
+        bool ownsCertificate)
     {
         _tcpClient = tcpClient;
         _sslStream = sslStream;
         _localCertificate = localCertificate;
+        _ownsCertificate = ownsCertificate;
     }
 
     internal bool IsClosed
@@ -50,7 +53,8 @@ internal sealed class LanTlsConnection : IAsyncDisposable
         string host,
         int port,
         TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedHostFingerprint = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(port);
@@ -69,7 +73,8 @@ internal sealed class LanTlsConnection : IAsyncDisposable
                 (_, peerCertificate, _, _) => TlsCertificateValidator.IsAcceptable(
                     peerCertificate,
                     TlsCertificateValidator.ServerAuthenticationOid,
-                    timeProvider));
+                    timeProvider,
+                    expectedHostFingerprint));
 
             await sslStream.AuthenticateAsClientAsync(
                 new SslClientAuthenticationOptions
@@ -83,7 +88,19 @@ internal sealed class LanTlsConnection : IAsyncDisposable
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            var connection = new LanTlsConnection(tcpClient, sslStream, certificate);
+            // Повторная проверка уже после рукопожатия: отпечаток из объявления обязан
+            // совпасть с фактическим ключом хозяина (G2#2).
+            if (expectedHostFingerprint is not null
+                && !TlsCertificateValidator.IsAcceptable(
+                    sslStream.RemoteCertificate,
+                    TlsCertificateValidator.ServerAuthenticationOid,
+                    timeProvider,
+                    expectedHostFingerprint))
+            {
+                throw new AuthenticationException("Сертификат хозяина не совпал с объявлением комнаты.");
+            }
+
+            var connection = new LanTlsConnection(tcpClient, sslStream, certificate, ownsCertificate: true);
             tcpClient = null!;
             sslStream = null;
             certificate = null;
@@ -100,17 +117,18 @@ internal sealed class LanTlsConnection : IAsyncDisposable
     internal static async Task<LanTlsConnection> AcceptAsync(
         TcpClient tcpClient,
         TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        EphemeralTlsCertificate? sharedCertificate = null)
     {
         ArgumentNullException.ThrowIfNull(tcpClient);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        EphemeralTlsCertificate? certificate = null;
+        EphemeralTlsCertificate? createdCertificate = null;
         SslStream? sslStream = null;
         try
         {
             tcpClient.NoDelay = true;
-            certificate = EphemeralTlsCertificate.Create(timeProvider);
+            var certificate = sharedCertificate ?? (createdCertificate = EphemeralTlsCertificate.Create(timeProvider));
             sslStream = new SslStream(
                 tcpClient.GetStream(),
                 leaveInnerStreamOpen: false,
@@ -131,15 +149,19 @@ internal sealed class LanTlsConnection : IAsyncDisposable
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            var connection = new LanTlsConnection(tcpClient, sslStream, certificate);
+            var connection = new LanTlsConnection(
+                tcpClient,
+                sslStream,
+                certificate,
+                ownsCertificate: createdCertificate is not null);
             sslStream = null;
-            certificate = null;
+            createdCertificate = null;
             return connection;
         }
         finally
         {
             sslStream?.Dispose();
-            certificate?.Dispose();
+            createdCertificate?.Dispose();
         }
     }
 
@@ -212,7 +234,11 @@ internal sealed class LanTlsConnection : IAsyncDisposable
 
         _sslStream.Dispose();
         _tcpClient.Dispose();
-        _localCertificate.Dispose();
+        if (_ownsCertificate)
+        {
+            _localCertificate.Dispose();
+        }
+
         return ValueTask.CompletedTask;
     }
 }

@@ -1,5 +1,7 @@
 namespace GoEngine.Core;
 
+using System.Globalization;
+
 /// <summary>Счёт партии: очки чёрных и белых вместе с коми.</summary>
 /// <param name="Black">Очки чёрных: камни плюс территория.</param>
 /// <param name="White">Очки белых: камни плюс территория плюс коми.</param>
@@ -20,5 +22,6 @@ public readonly record struct Score(double Black, double White)
 
     /// <summary>Возвращает счёт в виде «Чёрные 12 : 7.5 Белые».</summary>
     /// <returns>Очки обеих сторон.</returns>
-    public override string ToString() => $"Чёрные {Black} : {White} Белые";
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"Чёрные {Black} : {White} Белые");
 }

@@ -16,6 +16,7 @@ public sealed class TurnTimer : IDisposable
     private bool _running;
     private bool _paused;
     private bool _disposed;
+    private long _generation;
 
     /// <summary>Создаёт таймер хода.</summary>
     /// <param name="timeProvider">Источник времени; в тестах — поддельный.</param>
@@ -84,7 +85,10 @@ public sealed class TurnTimer : IDisposable
             _deadline = _timeProvider.GetUtcNow() + duration;
             _running = true;
             _paused = false;
-            _timer = _timeProvider.CreateTimer(OnTimer, null, duration, Timeout.InfiniteTimeSpan);
+            // Поколение привязывает колбэк к ходу: отменённый таймер прошлого хода
+            // может вызвать колбэк уже после Start нового хода (G6#8/G3#2).
+            var generation = ++_generation;
+            _timer = _timeProvider.CreateTimer(OnTimer, generation, duration, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -101,6 +105,7 @@ public sealed class TurnTimer : IDisposable
 
             _remaining = RemainingNoLock();
             CancelTimerNoLock();
+            _generation++;
             _running = false;
             _paused = true;
         }
@@ -120,7 +125,8 @@ public sealed class TurnTimer : IDisposable
             _paused = false;
             _running = true;
             _deadline = _timeProvider.GetUtcNow() + _remaining;
-            _timer = _timeProvider.CreateTimer(OnTimer, null, _remaining, Timeout.InfiniteTimeSpan);
+            var generation = ++_generation;
+            _timer = _timeProvider.CreateTimer(OnTimer, generation, _remaining, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -135,6 +141,7 @@ public sealed class TurnTimer : IDisposable
             }
 
             CancelTimerNoLock();
+            _generation++;
             _running = false;
             _paused = false;
             _remaining = TimeSpan.Zero;
@@ -150,12 +157,20 @@ public sealed class TurnTimer : IDisposable
                 return;
             }
 
+            if (state is not long generation || generation != _generation)
+            {
+                // Колбэк отменённого таймера предыдущего хода: текущий ход не трогаем.
+                return;
+            }
+
             _running = false;
             _remaining = TimeSpan.Zero;
             CancelTimerNoLock();
-        }
 
-        Expired?.Invoke(this, EventArgs.Empty);
+            // Событие под замком: иначе между проверкой поколения и вызовом Start нового
+            // хода успел бы пройти, и устаревший Expired погасил бы уже новый ход (G3#2).
+            Expired?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private TimeSpan RemainingNoLock()
@@ -189,6 +204,7 @@ public sealed class TurnTimer : IDisposable
 
             _disposed = true;
             CancelTimerNoLock();
+            _generation++;
             _running = false;
             _paused = false;
         }

@@ -926,6 +926,13 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
+        var code = NetworkText.Sanitize(error.Code);
+        var message = NetworkText.Sanitize(error.Message);
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            message = "Сетевая ошибка.";
+        }
+
         // Обрыв во время розыгрыша: ожидания цвета больше не нужны, оверлей закрывается,
         // а терминальное сообщение остаётся тем, что пришло первым (F3).
         CancelColorDraw();
@@ -933,7 +940,7 @@ public sealed partial class MainViewModel : IDisposable
         if (error.Code == LanErrorCodes.MoveRejected)
         {
             // Отклонённый ход — не потеря связи: гость остаётся в партии и может сходить снова.
-            AppLogMessages.NetworkError(_log, error.Code, error.Message);
+            AppLogMessages.NetworkError(_log, code, message);
             _networkAwaitingConfirmation = false;
             NotifyAll();
             return;
@@ -952,12 +959,12 @@ public sealed partial class MainViewModel : IDisposable
 
         // Любая другая сетевая ошибка не имеет осмысленного «продолжить ждать»: таймер
         // остался бы замершим навсегда, а баннер показывал «0 с» (M1 ревью P4).
-        AppLogMessages.NetworkError(_log, error.Code, error.Message);
-        _networkError = error.Message;
+        AppLogMessages.NetworkError(_log, code, message);
+        _networkError = message;
         _networkFinished = true;
         _networkAwaitingConfirmation = false;
         _networkTimerPaused = true;
-        _networkTerminalMessage = error.Message;
+        _networkTerminalMessage = message;
         StopReconnectCountdown();
         _clock.Stop();
         MarkHostFinished();
@@ -1052,8 +1059,8 @@ public sealed partial class MainViewModel : IDisposable
             _colorDrawShowGuess = false;
             _colorDrawShowChoice = false;
             _colorDrawGuestWins = false;
-            _colorDrawCount = ColorDraw.CreateCount(_random);
-            _colorDrawNonce = ColorDraw.CreateNonce(_random);
+            _colorDrawCount = ColorDraw.CreateCount();
+            _colorDrawNonce = ColorDraw.CreateNonce();
             _colorDrawCommitment = ColorDraw.Commitment(_colorDrawCount, _colorDrawNonce);
             // Ребёнок-хозяин должен понимать, что он «держит в горсти»: число и чётность
             // видны только ему, гость увидит их лишь после раскрытия.
@@ -1429,22 +1436,24 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
+        var safeMessage = NetworkText.Sanitize(message);
+
         // Гость не должен остаться с оверлеем без объяснения: шлём ему ту же причину (F4).
         if (_networkHost is { } host)
         {
             _ = RunNetworkTaskAsync(async () =>
             {
-                await host.SendErrorAsync(LanErrorCodes.ProtocolError, message, CancellationToken.None).ConfigureAwait(true);
+                await host.SendErrorAsync(LanErrorCodes.ProtocolError, safeMessage, CancellationToken.None).ConfigureAwait(true);
             });
         }
 
         // Прерывание розыгрыша — терминальное состояние: партию без цветов не начать.
-        AppLogMessages.NetworkError(_log, LanErrorCodes.ProtocolError, message);
-        _networkError = message;
+        AppLogMessages.NetworkError(_log, LanErrorCodes.ProtocolError, safeMessage);
+        _networkError = safeMessage;
         _networkFinished = true;
         _networkAwaitingConfirmation = false;
         _networkTimerPaused = true;
-        _networkTerminalMessage = message;
+        _networkTerminalMessage = safeMessage;
         StopReconnectCountdown();
         _clock.Stop();
         MarkHostFinished();
@@ -1762,7 +1771,7 @@ public sealed partial class MainViewModel : IDisposable
         {
             // Любая ошибка сетевого обработчика не должна валить интерфейс партии:
             // игрок увидит причину, а приложение останется живым.
-            _networkError = $"Сетевая ошибка: {exception.Message}";
+            _networkError = $"Сетевая ошибка: {NetworkText.Sanitize(exception.Message)}";
             NotifyAll();
         }
     }
@@ -1783,4 +1792,38 @@ public sealed partial class MainViewModel : IDisposable
         19 => BoardSize.Size19,
         _ => BoardSize.Size9
     };
+}
+
+/// <summary>Санитизация строк из сетевых сообщений перед логом и интерфейсом.</summary>
+/// <remarks>
+/// Текст от peer не должен вставлять переводы строк и управляющие символы в лог или
+/// подделывать строки интерфейса (G2#11).
+/// </remarks>
+internal static class NetworkText
+{
+    private const int MaxLength = 512;
+
+    /// <summary>Убирает управляющие символы и ограничивает длину строки.</summary>
+    /// <param name="text">Исходный текст; <c>null</c> превращается в пустую строку.</param>
+    /// <returns>Безопасная строка для лога и показа.</returns>
+    internal static string Sanitize(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var builder = new System.Text.StringBuilder(Math.Min(text.Length, MaxLength));
+        foreach (var symbol in text)
+        {
+            if (builder.Length >= MaxLength)
+            {
+                break;
+            }
+
+            builder.Append(char.IsControl(symbol) ? ' ' : symbol);
+        }
+
+        return builder.ToString().Trim();
+    }
 }

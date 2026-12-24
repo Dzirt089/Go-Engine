@@ -56,18 +56,54 @@ public sealed class StudyProgress
     /// </remarks>
     public static StudyProgress Parse(string? json)
     {
+        _ = TryParse(json, out var progress);
+
+        return progress;
+    }
+
+    /// <summary>Разбирает прогресс и сообщает, был ли файл пригоден для чтения.</summary>
+    /// <param name="json">Содержимое файла.</param>
+    /// <param name="progress">Разобранный и нормализованный прогресс или пустой.</param>
+    /// <returns><c>true</c>, если JSON разобран и нормализован; иначе <c>false</c>.</returns>
+    /// <remarks>
+    /// Отдельный результат нужен хранилищу: испорченный файл обязан сохраниться резервной копией,
+    /// а не быть молча затёртым пустым прогрессом при следующей записи (регрессия G1#12).
+    /// </remarks>
+    internal static bool TryParse(string? json, out StudyProgress progress)
+    {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return new StudyProgress();
+            progress = new StudyProgress();
+
+            return false;
         }
 
         try
         {
-            return JsonSerializer.Deserialize<StudyProgress>(json) ?? new StudyProgress();
+            var document = JsonSerializer.Deserialize<StudyProgressFile>(json);
+
+            if (document is null)
+            {
+                progress = new StudyProgress();
+
+                return false;
+            }
+
+            progress = new StudyProgress
+            {
+                Lessons = Normalize(document.Lessons),
+                Games = Normalize(document.Games),
+                LastLesson = document.LastLesson,
+                LastGame = document.LastGame
+            };
+
+            return true;
         }
         catch (JsonException)
         {
-            return new StudyProgress();
+            progress = new StudyProgress();
+
+            return false;
         }
     }
 
@@ -112,4 +148,47 @@ public sealed class StudyProgress
     /// <summary>Ищет запись прогресса по идентификатору.</summary>
     private static StudyItemProgress? Find(IReadOnlyDictionary<string, StudyItemProgress> items, string id) =>
         !string.IsNullOrWhiteSpace(id) && items.TryGetValue(id, out var value) ? value : null;
+
+    /// <summary>Приводит словарь из файла к безопасному виду: без null-значений и пустых ключей.</summary>
+    /// <param name="source">Словарь из JSON; <c>null</c> допустим.</param>
+    /// <returns>Словарь с непустыми записями.</returns>
+    private static Dictionary<string, StudyItemProgress> Normalize(Dictionary<string, StudyItemProgress?>? source)
+    {
+        Dictionary<string, StudyItemProgress> result = [];
+
+        if (source is null)
+        {
+            return result;
+        }
+
+        foreach (var pair in source)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Key) && pair.Value is not null)
+            {
+                result[pair.Key] = pair.Value;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Промежуточная форма файла: позволяет отличить отсутствие словаря и null-запись.</summary>
+    private sealed class StudyProgressFile
+    {
+        /// <summary>Прогресс по урокам.</summary>
+        [JsonPropertyName("lessons")]
+        public Dictionary<string, StudyItemProgress?>? Lessons { get; init; }
+
+        /// <summary>Прогресс по обучающим партиям.</summary>
+        [JsonPropertyName("games")]
+        public Dictionary<string, StudyItemProgress?>? Games { get; init; }
+
+        /// <summary>Последний открытый урок.</summary>
+        [JsonPropertyName("lastLesson")]
+        public string? LastLesson { get; init; }
+
+        /// <summary>Последняя открытая партия.</summary>
+        [JsonPropertyName("lastGame")]
+        public string? LastGame { get; init; }
+    }
 }

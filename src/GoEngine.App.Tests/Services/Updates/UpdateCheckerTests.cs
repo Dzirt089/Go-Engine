@@ -6,8 +6,8 @@ namespace GoEngine.App.Tests;
 /// <summary>Тесты проверки обновления: сеть и битый манифест — ожидаемые исходы, а не падения.</summary>
 public sealed class UpdateCheckerTests
 {
-    private const string Newer = """
-        { "version": "0.2.15", "tag": "v0.2.15", "assets": { "win-x64": { "name": "a", "url": "u", "sha256": "s" } } }
+    private static readonly string Newer = $$"""
+        { "version": "0.2.15", "tag": "v0.2.15", "assets": { "win-x64": { "name": "update.bin", "url": "https://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin", "size": 1024, "sha256": "{{new string('A', 64)}}" } } }
         """;
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class UpdateCheckerTests
     public async Task Проверка_Переживает_Отсутствие_Сети()
     {
         var http = new HttpClient(new StubHttpHandler(_ => throw new HttpRequestException("сеть недоступна")));
-        var checker = new UpdateChecker(http, new Uri("https://example.org/update.json"), new AppVersion(0, 2, 9));
+        var checker = new UpdateChecker(http, new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"), new AppVersion(0, 2, 9));
 
         var result = await checker.CheckAsync();
 
@@ -73,7 +73,7 @@ public sealed class UpdateCheckerTests
     public async Task Проверка_Переживает_Таймаут()
     {
         var http = new HttpClient(new StubHttpHandler(_ => throw new TaskCanceledException("время вышло")));
-        var checker = new UpdateChecker(http, new Uri("https://example.org/update.json"), new AppVersion(0, 2, 9));
+        var checker = new UpdateChecker(http, new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"), new AppVersion(0, 2, 9));
 
         var result = await checker.CheckAsync();
 
@@ -90,6 +90,72 @@ public sealed class UpdateCheckerTests
 
         Assert.False(result.IsSuccess);
         Assert.False(string.IsNullOrWhiteSpace(result.Error));
+    }
+
+    [Fact]
+    public async Task Проверка_Отказывает_На_Слишком_Большом_Манифесте()
+    {
+        // Регрессия G2#12: тело ответа с манифестом читается с пределом размера.
+        var checker = Create(new string('a', 70_000), new AppVersion(0, 2, 9));
+
+        var result = await checker.CheckAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("больш", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Проверка_Отказывает_По_Длине_Без_Чтения_Тела()
+    {
+        // Регрессия F6: размер из Content-Length проверяется до чтения тела; иначе HttpClient
+        // успевает буферизовать ответ целиком ещё до проверок статуса, адреса и размера.
+        var content = new TrackedHttpContent(new byte[16], contentLength: 70_000);
+        var checker = CreateWithContent(content);
+
+        var result = await checker.CheckAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("больш", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, content.ReadCount);
+        Assert.True(content.Disposed);
+    }
+
+    [Fact]
+    public async Task Проверка_Отказывает_На_Чужом_Конечном_Адресе_Без_Чтения_Тела()
+    {
+        // Регрессия F6: конечный адрес после перенаправления проверяется до чтения тела.
+        var content = new TrackedHttpContent(new byte[16]);
+        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+            RequestMessage = new HttpRequestMessage(
+                HttpMethod.Get,
+                new Uri("https://evil.example/update.json")),
+        };
+        var http = new HttpClient(new StubHttpHandler(_ => response));
+        var checker = new UpdateChecker(
+            http,
+            new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"),
+            new AppVersion(0, 2, 9));
+
+        var result = await checker.CheckAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("недопустим", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, content.ReadCount);
+    }
+
+    [Fact]
+    public async Task Проверка_Отказывает_На_Слишком_Большом_Теле_Без_Длины()
+    {
+        // Потоковый предел 64 КБ работает и без Content-Length (chunked): тело читается частями.
+        var content = new TrackedHttpContent(new byte[70_000]);
+        var checker = CreateWithContent(content);
+
+        var result = await checker.CheckAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("больш", result.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -122,6 +188,92 @@ public sealed class UpdateCheckerTests
     {
         var http = new HttpClient(StubHttpHandler.Text(body ?? string.Empty, status));
 
-        return new UpdateChecker(http, new Uri("https://example.org/update.json"), current, localBuild);
+        return new UpdateChecker(http, new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"), current, localBuild);
+    }
+
+    private static UpdateChecker CreateWithContent(HttpContent content)
+    {
+        var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+        }));
+
+        return new UpdateChecker(
+            http,
+            new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"),
+            new AppVersion(0, 2, 9));
+    }
+
+    /// <summary>Тело ответа, считающее чтение и поддерживающее заданную длину или chunked-режим.</summary>
+    private sealed class TrackedHttpContent : HttpContent
+    {
+        private readonly byte[] _payload;
+        private int _readCount;
+
+        /// <summary>Создаёт тело с заданным содержимым и необязательным заголовком длины.</summary>
+        /// <param name="payload">Байты тела.</param>
+        /// <param name="contentLength">Заявленная длина; <c>null</c> — заголовка нет (chunked).</param>
+        public TrackedHttpContent(byte[] payload, long? contentLength = null)
+        {
+            ArgumentNullException.ThrowIfNull(payload);
+
+            _payload = payload;
+
+            if (contentLength is { } length)
+            {
+                Headers.ContentLength = length;
+            }
+        }
+
+        /// <summary>Сколько раз тело пытались прочитать или буферизовать.</summary>
+        public int ReadCount => Volatile.Read(ref _readCount);
+
+        /// <summary>Освобождено ли тело вместе с ответом.</summary>
+        public bool Disposed { get; private set; }
+
+        /// <inheritdoc />
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            Interlocked.Increment(ref _readCount);
+
+            return stream.WriteAsync(_payload.AsMemory()).AsTask();
+        }
+
+        /// <inheritdoc />
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _readCount);
+
+            return stream.WriteAsync(_payload.AsMemory(), cancellationToken).AsTask();
+        }
+
+        /// <inheritdoc />
+        protected override Task<Stream> CreateContentReadStreamAsync()
+        {
+            Interlocked.Increment(ref _readCount);
+
+            return Task.FromResult<Stream>(new MemoryStream(_payload, writable: false));
+        }
+
+        /// <summary>Не сообщает длину: так проверяется потоковый предел без Content-Length.</summary>
+        /// <param name="length">Не используется.</param>
+        /// <returns>Всегда <c>false</c>.</returns>
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+
+            return false;
+        }
+
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Disposed = true;
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

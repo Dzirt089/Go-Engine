@@ -69,6 +69,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     private readonly MultiplayerOptions _options;
     private readonly Random _random;
     private readonly Action<Action>? _dispatch;
+    private readonly Func<LanGameHost, int, int, int, CancellationToken, Task<Result<RoomInfo>>>? _startHostingAsync;
     private List<RoomCard> _rooms = [];
     private IReadOnlyList<RoomCard> _roomsView = [];
     private RoomWatcher? _watcher;
@@ -101,12 +102,27 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// скрытого общего генератора у лобби нет, поэтому выбор детерминирован в проверках.
     /// </remarks>
     public NetworkLobbyViewModel(MainViewModel game, Random random, MultiplayerOptions? options = null)
+        : this(game, random, options, startHostingAsync: null)
+    {
+    }
+
+    /// <summary>Создаёт лобби с подменяемым запуском комнаты для проверки гонки закрытия.</summary>
+    /// <param name="game">Модель партии.</param>
+    /// <param name="random">Источник случайности.</param>
+    /// <param name="options">Настройки сети.</param>
+    /// <param name="startHostingAsync">Подмена <see cref="LanGameHost.StartHostingAsync"/> в тестах.</param>
+    internal NetworkLobbyViewModel(
+        MainViewModel game,
+        Random random,
+        MultiplayerOptions? options,
+        Func<LanGameHost, int, int, int, CancellationToken, Task<Result<RoomInfo>>>? startHostingAsync)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(random);
         _game = game;
         _options = options ?? new MultiplayerOptions();
         _random = random;
+        _startHostingAsync = startHostingAsync;
 
         // Новое открытие лобби — новый зверь; дальше его можно сменить вручную.
         _selectedAvatarId = NetworkAvatars.All[_random.Next(NetworkAvatars.All.Count)].Id;
@@ -236,33 +252,40 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         var lifetime = new CancellationTokenSource();
         _lifetime?.Dispose();
         _lifetime = lifetime;
+        var token = lifetime.Token;
         var host = new LanGameHost(_options);
+        var subscribed = false;
+        var published = false;
         try
         {
             host.GuestJoinRequested += OnGuestJoinRequested;
             host.GuestJoinCancelled += OnGuestJoinCancelled;
             host.GuestConnected += OnGuestConnected;
             host.Failed += OnHostFailed;
-            var result = await host.StartHostingAsync(
-                SelectedAvatarId,
-                _random.Next(1, 1000),
-                SelectedBoardSize,
-                lifetime.Token).ConfigureAwait(true);
+            subscribed = true;
+            var roomNumber = _random.Next(1, 1000);
+            var startTask = _startHostingAsync is { } startHosting
+                ? startHosting(host, SelectedAvatarId, roomNumber, SelectedBoardSize, token)
+                : host.StartHostingAsync(SelectedAvatarId, roomNumber, SelectedBoardSize, token);
+            var result = await startTask.ConfigureAwait(true);
             if (!result.IsSuccess)
             {
-                host.GuestJoinRequested -= OnGuestJoinRequested;
-                host.GuestJoinCancelled -= OnGuestJoinCancelled;
-                host.GuestConnected -= OnGuestConnected;
-                host.Failed -= OnHostFailed;
-                await host.DisposeAsync().ConfigureAwait(true);
-                AppLogMessages.NetworkRoomCreateFailed(Log, result.Error!);
+                AppLogMessages.NetworkRoomCreateFailed(Log, NetworkText.Sanitize(result.Error));
                 SetError(result.Error);
                 StartWatcher();
                 return;
             }
 
+            if (_closed || token.IsCancellationRequested)
+            {
+                // Лобби закрыли, пока комната создавалась: локальный хозяин освобождается
+                // в finally, наружу «комната-призрак» не публикуется (G1#3).
+                return;
+            }
+
             _host = host;
             _hosting = true;
+            published = true;
             _hostRoomText = $"Комната №{result.Value!.RoomNumber}";
             SetStatus("Комната создана. Ждём друга…");
             OnPropertyChanged(nameof(IsHosting));
@@ -276,10 +299,23 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (Exception exception)
         {
             // Любая ошибка создания комнаты остаётся в лобби: игрок видит причину и может повторить.
-            SetError($"Не удалось создать комнату: {exception.Message}");
+            SetError($"Не удалось создать комнату: {NetworkText.Sanitize(exception.Message)}");
         }
         finally
         {
+            if (!published)
+            {
+                if (subscribed)
+                {
+                    host.GuestJoinRequested -= OnGuestJoinRequested;
+                    host.GuestJoinCancelled -= OnGuestJoinCancelled;
+                    host.GuestConnected -= OnGuestConnected;
+                    host.Failed -= OnHostFailed;
+                }
+
+                await host.DisposeAsync().ConfigureAwait(true);
+            }
+
             _busy = false;
             OnPropertyChanged(nameof(IsBusy));
         }
@@ -381,7 +417,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _busy = true;
         SetError(null);
         SetStatus($"Подключаемся к {room.Host.Name}…");
-        StopWatcher();
+        await StopWatcherAsync().ConfigureAwait(true);
         var lifetime = new CancellationTokenSource();
         _lifetime?.Dispose();
         _lifetime = lifetime;
@@ -498,7 +534,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         _lifetime = null;
-        StopWatcher();
+        await StopWatcherAsync().ConfigureAwait(true);
 
         var host = _host;
         _host = null;
@@ -543,7 +579,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         SetStatus(_roomsView.Count > 0 ? "Выбери комнату друга." : "Пока никого нет.");
     }
 
-    private void StopWatcher()
+    private async Task StopWatcherAsync()
     {
         var watcher = _watcher;
         _watcher = null;
@@ -553,7 +589,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         }
 
         watcher.RoomsChanged -= OnRoomsChanged;
-        _ = watcher.DisposeAsync().AsTask();
+        await watcher.DisposeAsync().ConfigureAwait(true);
     }
 
     private void OnRoomsChanged(object? sender, EventArgs e) =>
@@ -642,15 +678,19 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     private void OnHostFailed(object? sender, LanErrorEventArgs e) =>
         Dispatch(() =>
         {
-            AppLogMessages.NetworkError(Log, e.Code, e.Message);
-            SetError(e.Message);
+            var code = NetworkText.Sanitize(e.Code);
+            var message = NetworkText.Sanitize(e.Message);
+            AppLogMessages.NetworkError(Log, code, message);
+            SetError(message);
         });
 
     private void OnClientFailed(object? sender, LanErrorEventArgs e) =>
         Dispatch(() =>
         {
-            AppLogMessages.NetworkError(Log, e.Code, e.Message);
-            SetError(e.Message);
+            var code = NetworkText.Sanitize(e.Code);
+            var message = NetworkText.Sanitize(e.Message);
+            AppLogMessages.NetworkError(Log, code, message);
+            SetError(message);
         });
 
     private async Task StartHostGameAsync()
@@ -686,7 +726,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _host = null;
         _hosting = false;
         OnPropertyChanged(nameof(IsHosting));
-        StopWatcher();
+        await StopWatcherAsync().ConfigureAwait(true);
         Close();
 
         // Розыгрыш цвета идёт уже на экране партии: лобби закрыто, оверлей розыгрыша виден.

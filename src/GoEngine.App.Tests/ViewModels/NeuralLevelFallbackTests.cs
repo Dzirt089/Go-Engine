@@ -109,6 +109,110 @@ public sealed class NeuralLevelFallbackTests
     }
 
     [Fact]
+    public void Модель_Без_Каталога_Не_Считается_Доступной()
+    {
+        // A10: один предикат модели — оценщик, размер и каталог. Иначе список уровней
+        // и подпись говорили «нейросеть», а партия играла 10 кю.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, Komi.For9x9);
+        var previous = global::GoEngine.App.App.ModelsDirectory;
+        global::GoEngine.App.App.ModelsDirectory = null;
+
+        try
+        {
+            var model = new MainViewModel(settings, new Random(Seed), new FakeEvaluator(), new HashSet<int> { 9 });
+
+            Assert.False(model.HasModelFor(BoardSize.Size9));
+            Assert.DoesNotContain("нейросеть", model.LevelDescription, StringComparison.Ordinal);
+            Assert.Equal(LevelChooser.Describe(DifficultyLevel.Kyu10, BoardSize.Size9, false), model.LevelDescription);
+
+            global::GoEngine.App.App.ModelsDirectory = "models";
+
+            Assert.True(model.HasModelFor(BoardSize.Size9));
+            Assert.Contains("нейросеть", model.LevelDescription, StringComparison.Ordinal);
+            Assert.Equal(LevelChooser.Describe(DifficultyLevel.Dan5, BoardSize.Size9, true), model.LevelDescription);
+        }
+        finally
+        {
+            global::GoEngine.App.App.ModelsDirectory = previous;
+        }
+    }
+
+    [Fact]
+    public void Создание_Оболочки_Передаёт_Партии_Размеры_Моделей()
+    {
+        // A9: Create принимал оценщик, но терял набор размеров модели — уровни с сетью
+        // откатывались, хотя модель для доски есть.
+        WithModelsDirectory(() =>
+        {
+            var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, Komi.For9x9);
+            var shell = ShellViewModel.Create(
+                settings,
+                new Random(Seed),
+                new UpdateViewModel(null),
+                evaluator: new FakeEvaluator(),
+                modelSizes: new HashSet<int> { 9 });
+
+            Assert.Equal(DifficultyLevel.Dan5, shell.Game.CurrentLevel);
+            Assert.Contains(DifficultyLevel.Dan5, shell.Game.LevelOptions);
+            Assert.Equal(LevelChooser.Rank(DifficultyLevel.Dan5), shell.Game.Level);
+            Assert.Equal(
+                LevelChooser.Describe(DifficultyLevel.Dan5, BoardSize.Size9, true),
+                shell.Game.LevelDescription);
+        });
+    }
+
+    [Fact]
+    public void Создание_Оболочки_Без_Размеров_Моделей_Откатывает_Уровень()
+    {
+        // Без modelSizes модель для доски неизвестна: сохранённый 5 дан обязан откатиться на 10 кю.
+        WithModelsDirectory(() =>
+        {
+            var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, Komi.For9x9);
+            var shell = ShellViewModel.Create(
+                settings,
+                new Random(Seed),
+                new UpdateViewModel(null),
+                evaluator: new FakeEvaluator());
+
+            Assert.DoesNotContain(DifficultyLevel.Dan5, shell.Game.LevelOptions);
+            Assert.Equal(LevelChooser.Rank(DifficultyLevel.Kyu10), shell.Game.Level);
+            Assert.Equal(
+                LevelChooser.Describe(DifficultyLevel.Kyu10, BoardSize.Size9, false),
+                shell.Game.LevelDescription);
+            Assert.Equal(shell.Game.LevelOptions.ToList().IndexOf(DifficultyLevel.Kyu10), shell.Game.SelectedLevelIndex);
+        });
+    }
+
+    [Fact]
+    public void Выбор_Показанного_Индекса_Откатившегося_Уровня_Не_Начинает_Партию()
+    {
+        // A8: в списке показан откатившийся Kyu10, а сохранён Dan5. Запись того же
+        // показанного индекса не должна перезапускать идущую партию.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(Seed));
+        model.StartGame();
+
+        var index = model.SelectedLevelIndex;
+        var board = model.Board;
+        var startedNotifications = 0;
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsGameStarted))
+            {
+                startedNotifications++;
+            }
+        };
+
+        Assert.Equal(model.LevelOptions.ToList().IndexOf(DifficultyLevel.Kyu10), index);
+
+        model.SelectedLevelIndex = index;
+
+        Assert.Same(board, model.Board);
+        Assert.Equal("0", model.MoveNumber);
+        Assert.Equal(0, startedNotifications);
+    }
+
+    [Fact]
     public void Kyu5_Без_Модели_Скрыт_В_Списке()
     {
         // 5 кю теперь нейроуровень: без модели он не создаётся и не предлагается (T-086).

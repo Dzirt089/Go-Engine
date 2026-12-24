@@ -97,7 +97,7 @@ public static class KataGoFeatures
             }
         }
 
-        MarkKoBans(board, spatial, plane, side, toMove);
+        MarkKoBans(board, moves, spatial, plane, side, toMove);
         MarkHistory(board, moves, spatial, plane, side, FirstHistoryPlane, HistoryPlanes);
         MarkTerritory(board, spatial, plane, side, toMove);
 
@@ -176,27 +176,91 @@ public static class KataGoFeatures
 
     /// <summary>Отмечает точки, запрещённые ко и суперко.</summary>
     /// <param name="board">Позиция.</param>
+    /// <param name="moves">Ходы партии и пути по дереву: по ним восстанавливается история без доски с историей.</param>
     /// <param name="spatial">Плоскости.</param>
     /// <param name="plane">Число точек на плоскости.</param>
     /// <param name="side">Сторона доски.</param>
     /// <param name="toMove">Цвет, который ходит.</param>
     /// <remarks>
-    /// Точка запрещена, если ход туда легален без истории, но нелегален с ней: значит,
-    /// позиция после хода уже встречалась в партии.
+    /// Точка запрещена, если ход туда легален без истории, но позиция после него уже встречалась
+    /// в партии. Дерево MCTS ведёт доски без истории, поэтому при её отсутствии история
+    /// восстанавливается по списку ходов (регрессия G6#12); если ходы не совпадают с позицией,
+    /// запрет не выдумывается.
     /// </remarks>
-    private static void MarkKoBans(Board board, float[] spatial, int plane, int side, StoneColor toMove)
+    private static void MarkKoBans(
+        Board board,
+        IReadOnlyList<Move> moves,
+        float[] spatial,
+        int plane,
+        int side,
+        StoneColor toMove)
     {
+        var history = board.History ?? ReplayHistory(board, moves);
+
+        if (history is null)
+        {
+            return;
+        }
+
         var withoutHistory = board.WithoutHistory();
 
         foreach (var point in board.EmptyPoints())
         {
             var move = Move.Play(point, toMove);
 
-            if (withoutHistory.IsLegal(move).IsSuccess && !board.IsLegal(move).IsSuccess)
+            if (!withoutHistory.IsLegal(move).IsSuccess)
+            {
+                continue;
+            }
+
+            var probe = withoutHistory.ApplyMove(move);
+
+            if (history.Contains(probe))
             {
                 spatial[(6 * plane) + (point.Y * side) + point.X] = 1f;
             }
         }
+    }
+
+    /// <summary>Восстанавливает историю позиций по ходам, если доска пришла без истории.</summary>
+    /// <param name="board">Текущая позиция.</param>
+    /// <param name="moves">Ходы партии до позиции включительно.</param>
+    /// <returns>История или <c>null</c>, если ходы не воспроизводят позицию.</returns>
+    private static PositionHistory? ReplayHistory(Board board, IReadOnlyList<Move> moves)
+    {
+        if (moves.Count == 0)
+        {
+            return null;
+        }
+
+        var replay = new Board(board.Size);
+        var history = new PositionHistory();
+
+        foreach (var move in moves)
+        {
+            if (move.Type == MoveType.Resign)
+            {
+                continue;
+            }
+
+            if (move.Type != MoveType.Pass && !replay.IsLegal(move).IsSuccess)
+            {
+                return null;
+            }
+
+            replay = replay.ApplyMove(move);
+            history.Add(replay);
+        }
+
+        foreach (var point in board.AllPoints())
+        {
+            if (replay.At(point) != board.At(point))
+            {
+                return null;
+            }
+        }
+
+        return history;
     }
 
     /// <summary>Отмечает пять последних ходов в плоскостях истории.</summary>

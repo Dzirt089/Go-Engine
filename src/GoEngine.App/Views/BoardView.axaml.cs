@@ -128,6 +128,12 @@ public sealed partial class BoardView : UserControl
     private readonly Border? _overlay;
     private readonly Border? _abortOverlay;
     private readonly Border? _finishOverlay;
+
+    /// <summary>Фокус подтверждения отмены партии: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _abortFocus = new();
+
+    /// <summary>Фокус подтверждения конца партии: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _finishFocus = new();
     private readonly SettingsView? _settingsView;
     private readonly TextBlock? _hint;
     private readonly TextBlock? _mobileHint;
@@ -527,6 +533,9 @@ public sealed partial class BoardView : UserControl
     /// <summary>Модель представления партии.</summary>
     public MainViewModel ViewModel { get; }
 
+    /// <summary>Сохранение настроек партии: по умолчанию в файл, в тестах подменяется.</summary>
+    internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
+
     /// <summary>Шторка меню партии показана.</summary>
     /// <remarks>
     /// Нужно оболочке: системная кнопка «Назад» на телефоне закрывает сначала шторку, а не раздел
@@ -552,19 +561,25 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     public void ShowAbortConfirm()
     {
-        if (_abortOverlay is not null)
+        if (_abortOverlay is null)
         {
-            _abortOverlay.IsVisible = true;
+            return;
         }
+
+        _abortFocus.Show(_abortOverlay, this.FindControl<Button>("AbortCancelButton"));
+        SetConfirmBackgroundEnabled(false);
     }
 
     /// <summary>Закрывает подтверждение отмены: партия продолжается.</summary>
     public void HideAbortConfirm()
     {
-        if (_abortOverlay is not null)
+        if (_abortOverlay is null)
         {
-            _abortOverlay.IsVisible = false;
+            return;
         }
+
+        SetConfirmBackgroundEnabled(true);
+        _abortFocus.Hide(_abortOverlay);
     }
 
     /// <summary>Показано подтверждение конца партии.</summary>
@@ -582,18 +597,43 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     public void ShowFinishConfirm()
     {
-        if (_finishOverlay is not null)
+        if (_finishOverlay is null)
         {
-            _finishOverlay.IsVisible = true;
+            return;
         }
+
+        _finishFocus.Show(_finishOverlay, this.FindControl<Button>("FinishCancelButton"));
+        SetConfirmBackgroundEnabled(false);
     }
 
     /// <summary>Закрывает подтверждение конца: партия продолжается.</summary>
     public void HideFinishConfirm()
     {
-        if (_finishOverlay is not null)
+        if (_finishOverlay is null)
         {
-            _finishOverlay.IsVisible = false;
+            return;
+        }
+
+        SetConfirmBackgroundEnabled(true);
+        _finishFocus.Hide(_finishOverlay);
+    }
+
+    /// <summary>Включает и выключает фон под модальным подтверждением.</summary>
+    /// <param name="enabled"><c>false</c> — фон не принимает фокус и нажатия.</param>
+    /// <remarks>
+    /// Отключается содержимое партии только на время вопроса: оверлей — его сосед в корне
+    /// вида, поэтому сам он остаётся активным, а Tab и указатель не уходят на доску и кнопки.
+    /// </remarks>
+    private void SetConfirmBackgroundEnabled(bool enabled)
+    {
+        if (_layout is not null)
+        {
+            _layout.IsEnabled = enabled;
+        }
+
+        if (_mobileLayout is not null)
+        {
+            _mobileLayout.IsEnabled = enabled;
         }
     }
 
@@ -900,34 +940,53 @@ public sealed partial class BoardView : UserControl
         try
         {
             await using var stream = await file.OpenReadAsync();
-            var loaded = SgfStore.LoadTree(stream);
-
-            if (!loaded.IsSuccess)
-            {
-                AppLogMessages.SgfFailed(_log, "Загрузка партии", loaded.Error ?? "причина неизвестна");
-                ShowHint(loaded.Error ?? "Не удалось прочитать партию.");
-                return;
-            }
-
-            // Ошибку применения (расстановка, очередь хода, правила) показываем игроку:
-            // раньше Result терялся, и партия молча не загружалась.
-            var applied = await ViewModel.LoadGameAsync(loaded.Value!).ConfigureAwait(true);
-
-            if (!applied.IsSuccess)
-            {
-                AppLogMessages.SgfFailed(_log, "Загрузка партии", applied.Error ?? "причина неизвестна");
-                ShowHint(applied.Error ?? "Не удалось применить партию из файла.");
-                return;
-            }
-
-            AppLogMessages.SgfLoaded(_log, file.Name, MainLineMoveCount(loaded.Value!));
-            ShowHint($"Партия загружена: {file.Name}");
+            await LoadGameFromStreamAsync(stream, file.Name).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             AppLogMessages.SgfFailed(_log, "Загрузка партии", exception.Message);
             ShowHint($"Не удалось прочитать партию: {exception.Message}");
         }
+    }
+
+    /// <summary>Читает партию из потока и применяет её к виду.</summary>
+    /// <param name="stream">Поток выбранного файла.</param>
+    /// <param name="fileName">Имя файла для сообщения и лога.</param>
+    /// <returns>Задача загрузки.</returns>
+    /// <remarks>
+    /// Открыто проверкам: подставной поток позволяет убедиться, что разбор идёт вне UI-потока,
+    /// а обновление интерфейса происходит уже в нём (G2#7).
+    /// </remarks>
+    internal async Task LoadGameFromStreamAsync(Stream stream, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        // G2#7: разбор файла SGF не должен занимать UI-поток — большой файл вешал окно.
+        // Чтение и разбор уходят в фон, а продолжение возвращается в UI-поток (ConfigureAwait(true)):
+        // применение позиции и подсказка трогают элементы вида только там.
+        var loaded = await Task.Run(() => SgfStore.LoadTree(stream)).ConfigureAwait(true);
+
+        if (!loaded.IsSuccess)
+        {
+            AppLogMessages.SgfFailed(_log, "Загрузка партии", loaded.Error ?? "причина неизвестна");
+            ShowHint(loaded.Error ?? "Не удалось прочитать партию.");
+            return;
+        }
+
+        // Ошибку применения (расстановка, очередь хода, правила) показываем игроку:
+        // раньше Result терялся, и партия молча не загружалась.
+        var applied = await ViewModel.LoadGameAsync(loaded.Value!).ConfigureAwait(true);
+
+        if (!applied.IsSuccess)
+        {
+            AppLogMessages.SgfFailed(_log, "Загрузка партии", applied.Error ?? "причина неизвестна");
+            ShowHint(applied.Error ?? "Не удалось применить партию из файла.");
+            return;
+        }
+
+        AppLogMessages.SgfLoaded(_log, fileName, MainLineMoveCount(loaded.Value!));
+        ShowHint($"Партия загружена: {fileName}");
     }
 
     /// <summary>Считает ходы главной линии дерева для журнала загрузки.</summary>
@@ -1853,7 +1912,7 @@ public sealed partial class BoardView : UserControl
         {
             // «Новая партия» из меню: партия начинается сразу, первый ход соперника — в фоне,
             // иначе окно замирало бы на время поиска, а анимация хода не была бы видна.
-            _ = ViewModel.ApplySettingsAsync(chosen);
+            _ = ViewTasks.RunAsync(() => ViewModel.ApplySettingsAsync(chosen), _log, "Новая партия по настройкам");
         }
         else
         {
@@ -1861,10 +1920,33 @@ public sealed partial class BoardView : UserControl
             _ = ViewModel.ApplyChosenSettings(chosen);
         }
 
-        // Неудачная запись настроек не мешает играть: значения уже применены к партии.
-        _ = SettingsStore.Save(chosen);
+        // Неудачная запись настроек не мешает играть: значения уже применены к партии,
+        // но причину отказа игрок обязан увидеть, иначе после перезапуска выбор пропадёт
+        // без объяснения (G1#2).
+        SaveChosenSettings(chosen);
 
         HideSettings();
+    }
+
+    /// <summary>Сохраняет выбранные настройки и показывает игроку причину отказа записи.</summary>
+    /// <param name="chosen">Выбранные настройки партии.</param>
+    /// <returns><c>true</c>, если файл настроек записан.</returns>
+    internal bool SaveChosenSettings(AppSettings chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+
+        var saved = SaveSettings(chosen);
+
+        if (saved.IsSuccess)
+        {
+            return true;
+        }
+
+        var reason = saved.Error ?? "Не удалось сохранить настройки.";
+        ViewLogMessages.SettingsSaveFailed(_log, reason);
+        ShowHint(reason);
+
+        return false;
     }
 
     /// <summary>Закрывает настройки кнопкой «Отмена»: выбор не применяется.</summary>
@@ -1922,6 +2004,18 @@ public sealed partial class BoardView : UserControl
             // Звук — там же, где анимация: он её сопровождает, а не живёт отдельно.
             _ = StoneSoundPlayer.Shared.OnMove(ViewModel.MoveNumber, ViewModel.LastCaptured);
             RefreshSummary();
+            return;
+        }
+
+        // Отказ соперника сделать ход (отказ нейросети и т. п.): игрок видит причину
+        // подсказкой, а не зависшую партию на ходе соперника (G1#1/G3#3).
+        if (e.PropertyName == nameof(MainViewModel.AiErrorMessage))
+        {
+            if (ViewModel.AiErrorMessage is { Length: > 0 } aiError)
+            {
+                ShowHint(aiError);
+            }
+
             return;
         }
 
@@ -2107,7 +2201,7 @@ public sealed partial class BoardView : UserControl
             return;
         }
 
-        _ = HandleMoveRequestedAsync(e);
+        _ = ViewTasks.RunAsync(() => HandleMoveRequestedAsync(e), _log, "Ход по доске");
     }
 
     /// <summary>Обрабатывает щелчок по доске: первый щелчок может начать партию.</summary>
@@ -2142,7 +2236,7 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
 
-        _ = PassAsync();
+        _ = ViewTasks.RunAsync(PassAsync, _log, "Пас");
     }
 
     /// <summary>Играет пас игрока и показывает сообщение о нём.</summary>
@@ -2193,7 +2287,8 @@ public sealed partial class BoardView : UserControl
     /// <param name="sender">Кнопка «Начать партию» / «Новая партия».</param>
     /// <param name="e">Событие нажатия.</param>
     /// <remarks>Путь фоновый: первый ход соперника считается, пока окно остаётся живым.</remarks>
-    private void OnNewGameClick(object? sender, RoutedEventArgs e) => _ = ViewModel.StartGameAsync();
+    private void OnNewGameClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ViewModel.StartGameAsync, _log, "Новая партия");
 
     /// <summary>Останавливает партию или снимает паузу — одна кнопка на два состояния.</summary>
     /// <param name="sender">Кнопка «Пауза» / «Дальше».</param>
@@ -2212,7 +2307,7 @@ public sealed partial class BoardView : UserControl
     {
         if (ViewModel.CanResumeClock)
         {
-            _ = ViewModel.ResumeGameAsync();
+            _ = ViewTasks.RunAsync(ViewModel.ResumeGameAsync, _log, "Продолжение партии");
 
             return;
         }
@@ -2245,7 +2340,7 @@ public sealed partial class BoardView : UserControl
         _ = e;
 
         HideAbortConfirm();
-        _ = ViewModel.AbortGameAsync();
+        _ = ViewTasks.RunAsync(ViewModel.AbortGameAsync, _log, "Отмена партии");
     }
 
     /// <summary>Отказывается от отмены: партия остаётся как была.</summary>
@@ -2327,7 +2422,7 @@ public sealed partial class BoardView : UserControl
         _ = e;
 
         CloseMenu();
-        _ = ViewModel.StartNewGameAsync();
+        _ = ViewTasks.RunAsync(ViewModel.StartNewGameAsync, _log, "Новая партия из меню");
         ShowHint("Начата новая партия.");
     }
 
@@ -2389,7 +2484,7 @@ public sealed partial class BoardView : UserControl
     {
         _ = sender;
         _ = e;
-        _ = ViewModel.GuessColorDrawAsync(odd: true);
+        _ = ViewTasks.RunAsync(() => ViewModel.GuessColorDrawAsync(odd: true), _log, "Розыгрыш цвета");
     }
 
     /// <summary>Гость выбрал «Чёт».</summary>
@@ -2397,7 +2492,7 @@ public sealed partial class BoardView : UserControl
     {
         _ = sender;
         _ = e;
-        _ = ViewModel.GuessColorDrawAsync(odd: false);
+        _ = ViewTasks.RunAsync(() => ViewModel.GuessColorDrawAsync(odd: false), _log, "Розыгрыш цвета");
     }
 
     /// <summary>Победитель выбрал чёрные.</summary>
@@ -2405,7 +2500,10 @@ public sealed partial class BoardView : UserControl
     {
         _ = sender;
         _ = e;
-        _ = ViewModel.ChooseColorDrawColorAsync(GoEngine.Core.StoneColor.Black);
+        _ = ViewTasks.RunAsync(
+            () => ViewModel.ChooseColorDrawColorAsync(GoEngine.Core.StoneColor.Black),
+            _log,
+            "Выбор цвета");
     }
 
     /// <summary>Победитель выбрал белые.</summary>
@@ -2413,7 +2511,10 @@ public sealed partial class BoardView : UserControl
     {
         _ = sender;
         _ = e;
-        _ = ViewModel.ChooseColorDrawColorAsync(GoEngine.Core.StoneColor.White);
+        _ = ViewTasks.RunAsync(
+            () => ViewModel.ChooseColorDrawColorAsync(GoEngine.Core.StoneColor.White),
+            _log,
+            "Выбор цвета");
     }
 
     /// <summary>Показывает сетевые сообщения, баннер обрыва и терминальный итог.</summary>
@@ -2500,7 +2601,7 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
         var returnHome = ViewModel.IsNetworkTerminal;
-        _ = LeaveNetworkAsync(returnHome);
+        _ = ViewTasks.RunAsync(() => LeaveNetworkAsync(returnHome), _log, "Выход из сети");
     }
 
     /// <summary>Выходит из сети; после терминального итога возвращает на главный экран.</summary>
@@ -2536,7 +2637,7 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
         CloseMenu();
-        _ = ViewModel.LeaveNetworkGameAsync();
+        _ = ViewTasks.RunAsync(ViewModel.LeaveNetworkGameAsync, _log, "Выход из сети");
     }
 
     /// <summary>Меню: сдаться в сетевой партии.</summary>
@@ -2547,7 +2648,7 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
         CloseMenu();
-        _ = ViewModel.ResignNetworkAsync();
+        _ = ViewTasks.RunAsync(ViewModel.ResignNetworkAsync, _log, "Сдача в сетевой партии");
     }
 
     /// <summary>Меню: сохраняет партию тем же путём, что меню окна на настольной раскладке.</summary>
@@ -2585,11 +2686,13 @@ public sealed partial class BoardView : UserControl
     /// <summary>Сохраняет партию.</summary>
     /// <param name="sender">Кнопка «Сохранить».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnSaveClick(object? sender, RoutedEventArgs e) => _ = SaveGameAsync();
+    private void OnSaveClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(SaveGameAsync, _log, "Сохранение партии");
 
     /// <summary>Загружает партию.</summary>
     /// <param name="sender">Кнопка «Загрузить».</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnLoadClick(object? sender, RoutedEventArgs e) => _ = LoadGameAsync();
+    private void OnLoadClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(LoadGameAsync, _log, "Загрузка партии");
 
 }

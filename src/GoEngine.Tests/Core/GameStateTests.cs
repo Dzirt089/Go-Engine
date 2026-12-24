@@ -34,7 +34,7 @@ public sealed class GameStateTests
     {
         var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
 
-        Assert.Equal(2 * BoardSize.Size9.Area, game.MoveLimit);
+        Assert.Equal(4 * BoardSize.Size9.Area, game.MoveLimit);
     }
 
     [Fact]

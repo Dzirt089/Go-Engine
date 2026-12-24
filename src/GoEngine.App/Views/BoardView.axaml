@@ -150,6 +150,7 @@
             <!-- Сообщения о сохранении, загрузке и отказах: на телефоне системных диалогов нет.
                  Строка исчезает сама через несколько секунд (BoardView.axaml.cs). -->
             <TextBlock x:Name="Hint"
+                       AutomationProperties.LiveSetting="Polite"
                        TextWrapping="Wrap"
                        IsVisible="False"
                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
@@ -378,6 +379,7 @@
                   BorderThickness="1">
             <TextBlock x:Name="MobileHint"
                        Classes="app-label"
+                       AutomationProperties.LiveSetting="Polite"
                        TextAlignment="Center"
                        TextWrapping="Wrap" />
           </Border>
@@ -832,6 +834,7 @@
          к партии, «Отменить партию» — единственный путь отсюда к отмене. -->
     <Border x:Name="AbortOverlay"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border Classes="app-banner app-overlay-card"
               MaxWidth="420"
@@ -874,6 +877,7 @@
          вернуться к партии (N2 отчёта QA 2026-10-17). -->
     <Border x:Name="FinishOverlay"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border Classes="app-banner app-overlay-card"
               MaxWidth="420"

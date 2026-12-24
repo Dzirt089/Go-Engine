@@ -108,6 +108,7 @@ public static class AppLog
             AppLogMessages.AppStarting(
                 logger,
                 AppVersion.Display,
+                AppVersion.InformationalVersion,
                 RuntimeInformation.OSDescription,
                 RuntimeInformation.FrameworkDescription,
                 target);

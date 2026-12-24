@@ -136,6 +136,17 @@ public sealed class BoardControl : Control
             control.NormalizeCursor();
             control.CancelDrag();
         });
+
+        // Цвет камня в руке пропадает, когда ход становится недоступен (пауза, итог, решённая
+        // задача). Незавершённое перетаскивание обязано отмениться, иначе отпускание поднимет
+        // скрытый ход в запрещённом состоянии (A7).
+        PreviewColorProperty.Changed.AddClassHandler<BoardControl>(static (control, _) =>
+        {
+            if (control.PreviewColor is null)
+            {
+                control.CancelDrag();
+            }
+        });
     }
 
     /// <summary>Сколько раз изменение рисуемого свойства запросило перерисовку доски.</summary>
@@ -532,6 +543,14 @@ public sealed class BoardControl : Control
 
         if (!ReferenceEquals(_dragPointer, e.Pointer))
         {
+            return;
+        }
+
+        // Цвет мог пропасть между нажатием и отпусканием: ход недоступен, перетаскивание
+        // отменяется без запроса хода (A7).
+        if (PreviewColor is null)
+        {
+            CancelDrag();
             return;
         }
 

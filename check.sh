@@ -3,6 +3,10 @@
 #
 # Одна команда для «definition of done». Флаг --skip-stress пропускает проверку нагрузки:
 # она играет сто партий и занимает около десяти секунд.
+# CI (ci.yml, Linux) выполняет те же шаги раздельно, чтобы в отчёте было видно, что упало;
+# Windows-агент гоняет ./check.ps1 целиком (включая --stress).
+# Запасной прогон через GoEngine.Tools.TestRunner есть только в check.ps1: он обходит
+# Win32Exception (5) vstest в закрытых средах Windows, на Linux-агенте не требуется.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

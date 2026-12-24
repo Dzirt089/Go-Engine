@@ -1,3 +1,4 @@
+using GoEngine.AI;
 using GoEngine.AI.Onnx;
 using GoEngine.Core;
 
@@ -140,6 +141,29 @@ public sealed class KataGoFeaturesTests
         var board = BoardOf(moves, withHistory: true);
 
         var spatial = KataGoFeatures.EncodeSpatial(board, StoneColor.Black, moves);
+
+        Assert.Equal(1f, spatial[(6 * Plane) + (2 * Side) + 2]);
+    }
+
+    [Fact]
+    public void Кодировщик_Запрет_Суперко_ПоИсторииХодов_В_ДеревеMcts()
+    {
+        // Регрессия G6#12: дерево MCTS работает на доске без истории, поэтому плоскость запрета
+        // ко была всегда нулевой. Ходы пути передаются в оценку — по ним запрет и считается.
+        List<Move> moves =
+        [
+            Move.Play(new Point(2, 2), StoneColor.Black),
+            Move.Play(new Point(1, 2), StoneColor.White),
+            Move.Play(new Point(3, 2), StoneColor.White),
+            Move.Play(new Point(2, 3), StoneColor.White),
+            Move.Play(new Point(1, 1), StoneColor.Black),
+            Move.Play(new Point(3, 1), StoneColor.Black),
+            Move.Play(new Point(2, 0), StoneColor.Black),
+            Move.Play(new Point(2, 1), StoneColor.White)
+        ];
+        var tree = new MctsTree(BoardOf(moves), StoneColor.Black);
+
+        var spatial = KataGoFeatures.EncodeSpatial(tree.Root.Board, tree.Root.ToMove, moves);
 
         Assert.Equal(1f, spatial[(6 * Plane) + (2 * Side) + 2]);
     }

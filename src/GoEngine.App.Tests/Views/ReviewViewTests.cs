@@ -82,7 +82,68 @@ public sealed class ReviewViewTests
         Assert.True(view.FindControl<TextBlock>("MoveCounterText")!.IsVisible);
     }
 
+    [Fact]
+    public async Task Ошибка_Экспорта_SGF_Без_Доступа_К_Файлам_Показывается_В_Панели()
+    {
+        // G1#7: без окна StorageProvider недоступен, и раньше отказ оставался только в логе.
+        var view = new ReviewView();
+
+        await view.ExportSgfAsync();
+
+        var message = view.FindControl<TextBlock>("ExportMessageText")!;
+        Assert.True(message.IsVisible, "ошибка экспорта не показана в панели разбора");
+        Assert.Contains("выбору файлов", message.Text ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ошибка_Записи_SGF_Показывается_В_Панели()
+    {
+        // G1#7: занятый или доступный только для чтения файл — отказ записи обязан дойти до игрока.
+        var view = new ReviewView();
+
+        view.ExportToStream(new FailingStream(), "review.sgf");
+
+        var message = view.FindControl<TextBlock>("ExportMessageText")!;
+        Assert.True(message.IsVisible, "отказ записи не показан в панели разбора");
+        Assert.Contains("Не удалось записать партию", message.Text ?? string.Empty, StringComparison.Ordinal);
+    }
+
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    /// <summary>Поток, который отказывает при первой же записи, как занятый файл.</summary>
+    private sealed class FailingStream : Stream
+    {
+        /// <inheritdoc />
+        public override bool CanRead => false;
+
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+
+        /// <inheritdoc />
+        public override bool CanWrite => true;
+
+        /// <inheritdoc />
+        public override long Length => 0;
+
+        /// <inheritdoc />
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+
+        /// <inheritdoc />
+        public override void Flush() => throw new IOException("файл занят другим процессом");
+
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new IOException("файл занят другим процессом");
+    }
 }

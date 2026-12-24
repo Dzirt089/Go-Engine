@@ -24,7 +24,7 @@ public sealed class ViewConstructionTests
     {
         var constructors = view.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
 
-        Assert.DoesNotContain(constructors, static constructor => constructor.GetParameters().Length == 0);
+        Assert.DoesNotContain(constructors, CanConstructWithoutArguments);
     }
 
     [Fact]
@@ -34,9 +34,33 @@ public sealed class ViewConstructionTests
 
         Assert.Contains(
             constructors,
-            static constructor => constructor.GetParameters() is [{ ParameterType: var parameter }]
+            static constructor => constructor.GetParameters() is [{ ParameterType: var parameter, IsOptional: false }]
                 && parameter == typeof(ShellViewModel));
-        Assert.DoesNotContain(constructors, static constructor => constructor.GetParameters().Length == 0);
+        Assert.DoesNotContain(constructors, CanConstructWithoutArguments);
+    }
+
+    [Fact]
+    public void Проверка_Ловит_Конструктор_С_Необязательными_Параметрами()
+    {
+        // B9: конструктор с одними необязательными параметрами вызывается без аргументов
+        // и тоже является путём сборки вида в обход контейнера.
+        var constructors = typeof(OptionalOnlyView).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+
+        Assert.All(constructors, constructor => Assert.True(CanConstructWithoutArguments(constructor)));
+    }
+
+    /// <summary>Проверяет, можно ли вызвать конструктор без единого аргумента.</summary>
+    /// <param name="constructor">Конструктор вида.</param>
+    /// <returns><c>true</c>, если все параметры необязательные (в том числе если их нет).</returns>
+    private static bool CanConstructWithoutArguments(ConstructorInfo constructor) =>
+        constructor.GetParameters().All(static parameter => parameter.IsOptional);
+
+    /// <summary>Синтетический вид с конструктором, у которого все параметры необязательные.</summary>
+    private sealed class OptionalOnlyView
+    {
+        /// <summary>Создаёт вид; параметр необязательный, как у конструктора-локатора.</summary>
+        /// <param name="width">Ширина; не используется.</param>
+        public OptionalOnlyView(int width = 0) => _ = width;
     }
 
     [Fact]

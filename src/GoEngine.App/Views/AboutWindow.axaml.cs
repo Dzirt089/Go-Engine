@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.ViewModels;
 using GoEngine.Core;
 
 namespace GoEngine.App.Views;
@@ -12,10 +13,21 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class AboutWindow : Window
 {
-    /// <summary>Создаёт окно «О программе».</summary>
-    public AboutWindow()
+    /// <summary>Создаёт окно «О программе» с готовой моделью обновления.</summary>
+    /// <param name="updates">Модель обновления, которую показывают общий вид и кнопки обновления.</param>
+    /// <exception cref="ArgumentNullException">Модель обновления не задана.</exception>
+    public AboutWindow(UpdateViewModel updates)
     {
+        ArgumentNullException.ThrowIfNull(updates);
+
         AvaloniaXamlLoader.Load(this);
+
+        if (this.FindControl<AboutView>("AboutArea") is not { } about)
+        {
+            throw new DomainException("В окне «О программе» нет экрана сведений: разметка повреждена.");
+        }
+
+        about.Attach(updates);
 
         if (this.FindControl<Button>("CloseButton") is not { } closeButton)
         {

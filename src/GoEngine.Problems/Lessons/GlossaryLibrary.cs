@@ -95,7 +95,7 @@ public static class GlossaryLibrary
             }
 
             return Result<IReadOnlyList<GoTerm>>.Ok(
-                parsed.OrderBy(term => term.Name, StringComparer.CurrentCulture).ToList().AsReadOnly());
+                parsed.OrderBy(term => term.Name, StringComparer.Ordinal).ToList().AsReadOnly());
         }
     }
 

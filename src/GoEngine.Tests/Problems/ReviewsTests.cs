@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GoEngine.Core;
 using GoEngine.Problems;
 
@@ -191,6 +192,34 @@ public sealed class ReviewsTests
 
             Assert.Empty(duplicates);
         }
+    }
+
+    [Fact]
+    public void Тексты_Вопросов_Не_Называют_Ответ()
+    {
+        // Правило контента (docs/04-content.md): текст заметки не называет точку ответа до решения.
+        List<string> errors = [];
+
+        foreach (var game in ReviewLibrary.All)
+        {
+            foreach (var note in game.Notes.Where(note => note.Quiz is not null))
+            {
+                var text = note.Title + " " + note.Text;
+
+                foreach (var answer in note.Quiz!.Answer.Where(answer => answer.Type == MoveType.Play))
+                {
+                    var label = BoardCoordinates.Label(answer.Point, game.Size);
+                    var pattern = $@"(?<![A-Za-zА-Яа-я0-9]){Regex.Escape(label)}(?![0-9])";
+
+                    if (Regex.IsMatch(text, pattern))
+                    {
+                        errors.Add($"{game.Id}, заметка «{note.Title}» (ход {note.Before}): назван ответ {label}");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(errors);
     }
 
     [Fact]

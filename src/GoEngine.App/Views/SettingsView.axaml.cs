@@ -49,9 +49,9 @@ public sealed partial class SettingsView : UserControl
 
     /// <summary>Ответ на вопрос «есть ли модель для доски»: его даёт вызывающий.</summary>
     /// <remarks>
-    /// По умолчанию читаются статические <c>App.Evaluator</c>/<c>App.ModelSizes</c> — так вид
-    /// работает, когда его создал XAML. Настольное окно и мобильный вид передают ответ модели
-    /// представления, чтобы наличие модели считалось в одном месте.
+    /// По умолчанию читаются статические <c>App.Evaluator</c>/<c>App.ModelSizes</c> и каталог
+    /// моделей — так вид работает, когда его создал XAML. Настольное окно и мобильный вид передают
+    /// ответ модели представления, чтобы наличие модели считалось в одном месте.
     /// </remarks>
     private Func<BoardSize, bool> _modelAvailable = DefaultModelAvailable;
 
@@ -312,9 +312,13 @@ public sealed partial class SettingsView : UserControl
 
     /// <summary>Наличие модели по статическим данным приложения: запасной источник ответа.</summary>
     /// <param name="size">Размер доски.</param>
-    /// <returns><c>true</c>, если сеть загружена и для этого размера нашлась модель.</returns>
+    /// <returns>
+    /// <c>true</c>, если сеть загружена, каталог моделей задан и для этого размера нашлась модель.
+    /// </returns>
     private static bool DefaultModelAvailable(BoardSize size) =>
-        global::GoEngine.App.App.Evaluator is not null && global::GoEngine.App.App.ModelSizes.Contains(size.Value);
+        global::GoEngine.App.App.Evaluator is not null
+        && global::GoEngine.App.App.ModelSizes.Contains(size.Value)
+        && global::GoEngine.App.App.ModelsDirectory is not null;
 
     /// <summary>Перестраивает список уровней и подставляет правило коми при смене размера доски.</summary>
     /// <param name="sender">Список размеров.</param>

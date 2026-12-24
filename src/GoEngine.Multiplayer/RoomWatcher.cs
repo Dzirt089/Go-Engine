@@ -16,9 +16,11 @@ public sealed class RoomWatcher : IAsyncDisposable
     private readonly UdpClient _udp;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, RoomInfo> _rooms = new(StringComparer.Ordinal);
+    private readonly Dictionary<IPAddress, RateWindow> _rateWindows = [];
     private readonly object _sync = new();
     private Task? _receiveLoop;
     private Task? _expiryLoop;
+    private Task? _disposal;
     private bool _disposed;
 
     private RoomWatcher(MultiplayerOptions options, UdpClient udp)
@@ -91,23 +93,48 @@ public sealed class RoomWatcher : IAsyncDisposable
                     continue;
                 }
 
+                var now = _options.TimeProvider.GetUtcNow();
+                var address = received.RemoteEndPoint.Address;
                 var room = new RoomInfo(
                     announcement.GameId,
                     announcement.HostAvatarId,
                     announcement.RoomNumber,
                     announcement.BoardSize,
                     announcement.TcpPort,
-                    received.RemoteEndPoint.Address.ToString(),
+                    address.ToString(),
                     announcement.ProtocolVersion,
-                    _options.TimeProvider.GetUtcNow());
+                    now,
+                    announcement.HostFingerprint);
                 var changed = false;
                 lock (_sync)
                 {
-                    if (!_rooms.TryGetValue(room.GameId, out var previous)
-                        || previous.RoomNumber != room.RoomNumber
-                        || previous.TcpPort != room.TcpPort
-                        || previous.HostAddress != room.HostAddress)
+                    if (_disposed || !AllowAnnouncementNoLock(address, now))
                     {
+                        continue;
+                    }
+
+                    if (_rooms.TryGetValue(room.GameId, out var previous))
+                    {
+                        // Подмена комнаты с другого адреса, порта или ключа не должна
+                        // перезаписывать запись (last-wins): оставляем прежнего хозяина (G2#2).
+                        if (!string.Equals(previous.HostAddress, room.HostAddress, StringComparison.Ordinal)
+                            || previous.TcpPort != room.TcpPort
+                            || !string.Equals(previous.HostFingerprint, room.HostFingerprint, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        changed = previous.RoomNumber != room.RoomNumber
+                            || previous.HostAvatarId != room.HostAvatarId
+                            || previous.BoardSize != room.BoardSize;
+                    }
+                    else
+                    {
+                        if (_rooms.Count >= Math.Max(1, _options.MaxRooms))
+                        {
+                            EvictOldestNoLock();
+                        }
+
                         changed = true;
                     }
 
@@ -153,6 +180,14 @@ public sealed class RoomWatcher : IAsyncDisposable
                         _ = _rooms.Remove(gameId);
                         changed = true;
                     }
+
+                    foreach (var address in _rateWindows
+                                 .Where(pair => now - pair.Value.Start > TimeSpan.FromSeconds(2))
+                                 .Select(static pair => pair.Key)
+                                 .ToArray())
+                    {
+                        _ = _rateWindows.Remove(address);
+                    }
                 }
 
                 if (changed)
@@ -167,20 +202,107 @@ public sealed class RoomWatcher : IAsyncDisposable
         }
     }
 
-    private void RaiseRoomsChanged() => RoomsChanged?.Invoke(this, EventArgs.Empty);
+    private bool AllowAnnouncementNoLock(IPAddress address, DateTimeOffset now)
+    {
+        var limit = Math.Max(1, _options.MaxAnnouncementsPerAddressPerSecond);
+        if (!_rateWindows.TryGetValue(address, out var window) || now - window.Start >= TimeSpan.FromSeconds(1))
+        {
+            _rateWindows[address] = new RateWindow(now);
+            return true;
+        }
+
+        if (window.Count >= limit)
+        {
+            return false;
+        }
+
+        window.Count++;
+        return true;
+    }
+
+    private void EvictOldestNoLock()
+    {
+        string? oldestId = null;
+        var oldestSeen = DateTimeOffset.MaxValue;
+        foreach (var pair in _rooms)
+        {
+            if (pair.Value.LastSeen < oldestSeen)
+            {
+                oldestSeen = pair.Value.LastSeen;
+                oldestId = pair.Key;
+            }
+        }
+
+        if (oldestId is not null)
+        {
+            _ = _rooms.Remove(oldestId);
+        }
+    }
+
+    private void RaiseRoomsChanged()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+        }
+
+        RoomsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
-        if (_disposed)
+        Task completion;
+        lock (_sync)
         {
-            return ValueTask.CompletedTask;
+            _disposal ??= DisposeCoreAsync();
+            completion = _disposal;
         }
 
-        _disposed = true;
+        return new ValueTask(completion);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        Task? receiveLoop;
+        Task? expiryLoop;
+        lock (_sync)
+        {
+            _disposed = true;
+            receiveLoop = _receiveLoop;
+            expiryLoop = _expiryLoop;
+        }
+
         _lifetime.Cancel();
         _udp.Dispose();
+        try
+        {
+            await Task.WhenAll(
+                receiveLoop ?? Task.CompletedTask,
+                expiryLoop ?? Task.CompletedTask).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Остановка наблюдателя — ожидаемый исход.
+        }
+
         _lifetime.Dispose();
-        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Окно частоты объявлений с одного адреса.</summary>
+    private sealed class RateWindow
+    {
+        internal RateWindow(DateTimeOffset start)
+        {
+            Start = start;
+            Count = 1;
+        }
+
+        internal DateTimeOffset Start { get; }
+
+        internal int Count { get; set; }
     }
 }

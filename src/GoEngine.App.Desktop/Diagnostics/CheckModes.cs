@@ -28,6 +28,29 @@ internal static class CheckModes
     /// <summary>Сколько ходов должна выдержать проверка нагрузки.</summary>
     private const int StressMoves = 10000;
 
+    /// <summary>Сколько партий играет проверка детерминизма внутри нагрузки.</summary>
+    private const int StressDeterminismGames = 5;
+
+    /// <summary>Сдвиг seed для проверки, что дайджест зависит от seed.</summary>
+    private const int StressAlternateSeedOffset = 1;
+
+    /// <summary>Бюджет MCTS для проверки детерминизма выбора хода AI.</summary>
+    private const int StressAiPlayoutBudget = 10;
+
+    /// <summary>Допустимый прирост управляемой памяти после полной сборки мусора, МБ.</summary>
+    /// <remarks>
+    /// Порог жёстче прежних 100 МБ: после полной коллекции маршрут партии не должен
+    /// удерживать мегабайты. 4 МБ оставляют запас на инициализацию статических таблиц
+    /// и различия рантайма, но ловят утечку на сотнях партий.
+    /// </remarks>
+    private const double MaxStressGrowthMegabytes = 4;
+
+    /// <summary>Начальное значение дайджеста FNV-1a для проверки детерминизма нагрузки.</summary>
+    private const ulong DigestOffset = 14695981039346656037UL;
+
+    /// <summary>Простое число FNV-1a для дайджеста детерминизма.</summary>
+    private const ulong DigestPrime = 1099511628211UL;
+
     /// <summary>Сколько ходов игрока играет финальный smoke-тест.</summary>
     private const int SmokeMoves = 20;
 
@@ -132,17 +155,134 @@ internal static class CheckModes
         return failures == 0 ? 0 : 1;
     }
 
-    /// <summary>Играет много партий подряд и смотрит на прирост памяти.</summary>
+    /// <summary>Играет много партий подряд и проверяет завершение, память и детерминизм.</summary>
     /// <returns>0, если движок выдержал нагрузку; иначе 1.</returns>
+    /// <remarks>
+    /// Гейт держит детерминированные инварианты, а не время: все партии обязаны завершиться
+    /// (лимитом ходов или двумя пасами), ходы — приниматься, число ходов — совпадать со счётчиком
+    /// партии, прирост управляемой памяти после полной коллекции — укладываться в порог.
+    /// Детерминизм проверяется тремя независимыми условиями: два отдельных прогона с одним seed
+    /// дают одинаковый дайджест финальных позиций (ловит скрытую несеяную случайность правил),
+    /// другой seed даёт другой дайджест (ловит константную заглушку вместо расчёта), а MCTS
+    /// с фиксированным seed дважды выбирает один и тот же ход на одной позиции (ловит несеяную
+    /// случайность в выборе хода AI). Нативную память ONNX/Skia и время хода AI локальный режим
+    /// не измеряет: для них нужен замер на целевом оборудовании/бенчмарк.
+    /// </remarks>
     public static int Stress()
     {
         var random = new Random(SeedForChecks);
         var moves = 0;
+        var finishedGames = 0;
+        var failures = 0;
+        var started = TimeProvider.System.GetTimestamp();
 
         GC.Collect();
         var before = GC.GetTotalMemory(forceFullCollection: true);
 
         for (var number = 0; number < StressGames; number++)
+        {
+            var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
+            var gameMoves = 0;
+
+            while (game.Status == GameStatus.InProgress)
+            {
+                var legal = LegalMoves.For(game.Board, game.ToMove);
+                var move = legal.Count == 0 ? Move.Pass(game.ToMove) : legal[random.Next(legal.Count)];
+
+                if (!game.Play(move).IsSuccess)
+                {
+                    failures++;
+                    break;
+                }
+
+                moves++;
+                gameMoves++;
+            }
+
+            if (game.Status.IsFinished && game.MoveNumber == gameMoves)
+            {
+                finishedGames++;
+            }
+            else
+            {
+                failures++;
+            }
+        }
+
+        GC.Collect();
+        var growth = (GC.GetTotalMemory(forceFullCollection: true) - before) / (1024.0 * 1024.0);
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        var (digest, digestFailures) = StressDigest(StressDeterminismGames, SeedForChecks);
+        var (repeat, repeatFailures) = StressDigest(StressDeterminismGames, SeedForChecks);
+        var (alternate, alternateFailures) = StressDigest(StressDeterminismGames, SeedForChecks + StressAlternateSeedOffset);
+        var digestStable = digest == repeat;
+        var seedSensitive = digest != alternate;
+        var aiDeterministic = StressAiDeterministic();
+        var determinismFailures = digestFailures + repeatFailures + alternateFailures;
+        failures += determinismFailures;
+        var deterministic = digestStable && seedSensitive && aiDeterministic && determinismFailures == 0;
+
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Go Engine: {moves} ходов в {StressGames} партиях ({finishedGames} завершено, {elapsed.TotalSeconds:F1} с), прирост памяти {growth:F2} МБ, детерминизм {deterministic}."));
+
+        if (!deterministic)
+        {
+            Console.WriteLine(
+                $"детерминизм не выполнен: повтор {digestStable}, другой seed {seedSensitive}, ход AI {aiDeterministic}, отказов хода {determinismFailures}.");
+        }
+
+        return failures == 0
+            && finishedGames == StressGames
+            && moves >= StressMoves
+            && growth < MaxStressGrowthMegabytes
+            && deterministic
+            ? 0
+            : 1;
+    }
+
+    /// <summary>Проверяет, что MCTS с фиксированным seed дважды выбирает один и тот же ход.</summary>
+    /// <returns><c>true</c>, если оба независимых селектора вернули один ход.</returns>
+    /// <remarks>
+    /// Селекторы создаются заново, а не переиспользуются: общий селектор израсходовал бы
+    /// генератор первого прогона, и сравнение проверяло бы не воспроизводимость, а остаток
+    /// последовательности. Позиция — как в тесте детерминизма MctsMoveSelectorTests, бюджет
+    /// небольшой, чтобы не удлинять режим нагрузки.
+    /// </remarks>
+    private static bool StressAiDeterministic()
+    {
+        var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
+        if (!game.Play(Move.Play(new GoPoint(4, 4), StoneColor.Black)).IsSuccess)
+        {
+            return false;
+        }
+
+        var first = new MctsMoveSelector(new Random(SeedForChecks), new PlayoutPolicy(), StressAiPlayoutBudget)
+            .SelectMove(game);
+        var second = new MctsMoveSelector(new Random(SeedForChecks), new PlayoutPolicy(), StressAiPlayoutBudget)
+            .SelectMove(game);
+
+        return first == second;
+    }
+
+    /// <summary>Считает дайджест финальных позиций партий с заданным seed и число отказов хода.</summary>
+    /// <param name="gameCount">Сколько партий сыграть.</param>
+    /// <param name="seed">Зерно случайности партий.</param>
+    /// <returns>Дайджест финальных позиций и число отказов <c>game.Play</c>.</returns>
+    /// <remarks>
+    /// Дайджест зависит от seed: одинаковый seed даёт одинаковый результат, другой — другой.
+    /// Отдельный короткий прогон нужен, чтобы поймать скрытый несеяный Random или зависимость
+    /// правил от порядка обхода: детерминизм — часть контракта AI и правил (AGENTS.md, п. 6).
+    /// Отказ <c>Play</c> не замалчивается: иначе проверка детерминизма прошла бы на партиях,
+    /// оборвавшихся на первом же нелегальном ходе, и <c>--stress</c> вернул бы 0.
+    /// </remarks>
+    private static (ulong Digest, int Failures) StressDigest(int gameCount, int seed)
+    {
+        var random = new Random(seed);
+        var digest = DigestOffset;
+        var failures = 0;
+
+        for (var number = 0; number < gameCount; number++)
         {
             var game = GameState.NewGame(BoardSize.Size9, Komi.For9x9);
 
@@ -153,19 +293,16 @@ internal static class CheckModes
 
                 if (!game.Play(move).IsSuccess)
                 {
+                    failures++;
                     break;
                 }
-
-                moves++;
             }
+
+            digest = (digest ^ PositionHash.From(game.Board).Hash) * DigestPrime;
+            digest = (digest ^ (ulong)game.MoveNumber) * DigestPrime;
         }
 
-        GC.Collect();
-        var growth = (GC.GetTotalMemory(forceFullCollection: true) - before) / (1024.0 * 1024.0);
-
-        Console.WriteLine($"Go Engine: {moves} ходов в {StressGames} партиях, прирост памяти {growth:F1} МБ.");
-
-        return moves >= StressMoves && growth < 100 ? 0 : 1;
+        return (digest, failures);
     }
 
     /// <summary>Прогоняет полный сценарий партии без окна.</summary>

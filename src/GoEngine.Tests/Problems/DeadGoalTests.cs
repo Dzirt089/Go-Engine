@@ -71,6 +71,23 @@ public sealed class DeadGoalTests
     }
 
     [Fact]
+    public void ПриговорDead_СчитаетСХодомЗащитыПервым()
+    {
+        // Регрессия (A3): IsAchieved для Goal == Dead вызывал 3-аргументный ForcedCapture,
+        // где первым ходит атакующий. По контракту (XML-док, ProblemChecker, ProblemOracle)
+        // защищающийся ходит первым: на нетривиальной задаче приговор обязан совпасть с
+        // перегрузкой по TargetColor и отличаться от перебора с ходом атакующего первым.
+        var problem = EngineFixtures.Get("nakade");
+        var board = Board(problem);
+        var attackerFirst = ProblemGoalCheck.ForcedCapture(board, problem, problem.CheckDepth);
+        var defenderFirst = ProblemGoalCheck.ForcedCapture(board, problem, problem.CheckDepth, problem.TargetColor);
+
+        Assert.True(attackerFirst);
+        Assert.False(defenderFirst);
+        Assert.Equal(defenderFirst, ProblemGoalCheck.IsAchieved(problem, board, problem.CheckDepth));
+    }
+
+    [Fact]
     public void Каждая_ЗадачаDead_Нетривиальна_ЗащитаСпасаетсяПервымХодом()
     {
         foreach (var problem in DeadProblems)

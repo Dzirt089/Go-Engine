@@ -38,7 +38,7 @@
 
 - `StoneColor` — `Empty`, `Black`, `White`. У `Black`/`White` есть метод `Opponent()`; у `Empty` он бросает `DomainException`.
 - `GameStatus` — `InProgress`, `FinishedByTwoPasses`, `FinishedByResign`, `FinishedByMoveLimit`, `FinishedByAgreement`.
-- `DifficultyLevel` — шкала от `Kyu30` до `Dan5` (10 уровней), поля: `Id`, `Name`, `RankKyu`, `PlayoutBudget`.
+- `DifficultyLevel` — шкала от `Kyu30` до `Dan5` (10 уровней), поля: `Id`, `Name`, `RankKyu`, `Kind` (`SelectorKind`), `PlayoutBudget`, `TimeBudget`, `Ucb1C`, `RandomnessPercent`, `PlayoutConfig`. С загруженной моделью сила ступени задаётся калиброванной таблицей `RankCalibration` по паре «ступень + размер доски» (T-088, D-163); `PlayoutBudget`, `TimeBudget` и `RandomnessPercent` уровня — параметры аварийного перебора без модели, а не калиброванная сила. `NeedsNetwork` = `Kind == SelectorKind.Neural` (обязательная сеть — 1 кю, 5 кю, 5 дан).
 
 ## 6. Ошибки
 

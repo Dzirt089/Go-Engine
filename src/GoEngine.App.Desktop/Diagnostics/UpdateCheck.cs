@@ -41,7 +41,7 @@ internal static class UpdateCheck
               "assets": {
                 "win-x64": {
                   "name": "update.bin",
-                  "url": "https://example.org/update.bin",
+                  "url": "https://github.com/Dzirt089/Go-Engine/releases/download/v0.2.15/update.bin",
                   "size": {{payload.Length}},
                   "sha256": "{{sha}}"
                 }
@@ -57,7 +57,7 @@ internal static class UpdateCheck
             new(
                 new Services.Updates.UpdateChecker(
                     new HttpClient(new UpdateCheckHandler(manifest, payload, offline)),
-                    new Uri("https://example.org/update.json"),
+                    new Uri("https://github.com/Dzirt089/Go-Engine/releases/download/latest/update.json"),
                     new Services.Updates.AppVersion(0, 1, 0),
                     localBuild: false),
                 new Services.Updates.UpdateDownloader(new HttpClient(new UpdateCheckHandler(manifest, payload, offline))),

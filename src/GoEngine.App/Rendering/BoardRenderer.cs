@@ -245,17 +245,17 @@ public static class BoardRenderer
 
         var geometry = BoardGeometry.Fit(board.Size, width, height);
 
-        // Подсветка итога рисуется до сетки и камней: это рамка по краю доски, а не плёнка
-        // поверх позиции — закрывать камни цветом нельзя, иначе в конце партии позиция
-        // становится нечитаемой.
-        DrawOutcomeFrame(canvas, width, height, outcome);
-
         // Фон рисуется прямоугольником отведённой области, а не canvas.Clear: Clear закрашивает
         // весь холст вместе с частями окна за границами элемента.
         using (var background = new SKPaint { Color = BoardColor, IsAntialias = false, Style = SKPaintStyle.Fill })
         {
             canvas.DrawRect(new SKRect(0, 0, width, height), background);
         }
+
+        // Подсветка итога рисуется после фона (иначе заливка перекрыла бы рамку), но до сетки
+        // и камней: это рамка по краю доски, а не плёнка поверх позиции — закрывать камни
+        // цветом нельзя, иначе в конце партии позиция становится нечитаемой.
+        DrawOutcomeFrame(canvas, width, height, outcome);
 
         DrawGrid(canvas, board.Size, geometry);
 

@@ -18,6 +18,16 @@ public static class SgfStore
     /// <summary>Расширение файлов партий.</summary>
     public const string Extension = "sgf";
 
+    /// <summary>Предельный размер файла SGF при импорте.</summary>
+    /// <remarks>
+    /// Регрессия G2#7: файл приходит извне (от другого человека или из интернета), и чтение
+    /// в строку без предела превращает импорт в OOM/зависание на слабом устройстве.
+    /// </remarks>
+    public const int MaxFileBytes = 5 * 1024 * 1024;
+
+    /// <summary>Размер порции чтения при ограничении размера файла.</summary>
+    private const int BufferSize = 8192;
+
     /// <summary>Записывает партию в файл.</summary>
     /// <param name="game">Партия.</param>
     /// <param name="path">Путь к файлу.</param>
@@ -31,9 +41,10 @@ public static class SgfStore
 
         try
         {
-            using var stream = File.Create(path);
+            // Атомарная запись не усекает существующую партию до успешной замены (регрессия G2#10).
+            AtomicFile.WriteAllText(path, text);
 
-            return WriteText(text, stream);
+            return Result.Ok();
         }
         catch (IOException exception)
         {
@@ -133,6 +144,11 @@ public static class SgfStore
 
         try
         {
+            if (new FileInfo(path).Length > MaxFileBytes)
+            {
+                return Result<SgfGame>.Fail(TooLargeMessage());
+            }
+
             using var stream = File.OpenRead(path);
 
             return Load(stream);
@@ -156,9 +172,11 @@ public static class SgfStore
 
         try
         {
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            var text = ReadTextLimited(stream);
 
-            return SgfReader.Read(reader.ReadToEnd());
+            return text.IsSuccess
+                ? SgfReader.Read(text.Value!)
+                : Result<SgfGame>.Fail(text.Error!);
         }
         catch (IOException exception)
         {
@@ -189,9 +207,9 @@ public static class SgfStore
 
         try
         {
-            using var stream = File.Create(path);
+            AtomicFile.WriteAllText(path, text);
 
-            return WriteText(text, stream);
+            return Result.Ok();
         }
         catch (IOException exception)
         {
@@ -240,6 +258,11 @@ public static class SgfStore
 
         try
         {
+            if (new FileInfo(path).Length > MaxFileBytes)
+            {
+                return Result<SgfTree>.Fail(TooLargeMessage());
+            }
+
             using var stream = File.OpenRead(path);
 
             return LoadTree(stream);
@@ -263,9 +286,11 @@ public static class SgfStore
 
         try
         {
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            var text = ReadTextLimited(stream);
 
-            return SgfReader.ReadTree(reader.ReadToEnd());
+            return text.IsSuccess
+                ? SgfReader.ReadTree(text.Value!)
+                : Result<SgfTree>.Fail(text.Error!);
         }
         catch (IOException exception)
         {
@@ -281,4 +306,40 @@ public static class SgfStore
             return Result<SgfTree>.Fail($"Файл партии пуст: {exception.Message}");
         }
     }
+
+    /// <summary>Читает поток в строку с ограничением размера; поток остаётся открытым.</summary>
+    /// <param name="stream">Поток с текстом SGF.</param>
+    /// <returns>Текст SGF или причина отказа.</returns>
+    private static Result<string> ReadTextLimited(Stream stream)
+    {
+        var buffer = new byte[BufferSize];
+        using var memory = new MemoryStream();
+
+        while (true)
+        {
+            var read = stream.Read(buffer, 0, buffer.Length);
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (memory.Length + read > MaxFileBytes)
+            {
+                return Result<string>.Fail(TooLargeMessage());
+            }
+
+            memory.Write(buffer, 0, read);
+        }
+
+        memory.Position = 0;
+        using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: false);
+
+        return Result<string>.Ok(reader.ReadToEnd());
+    }
+
+    /// <summary>Сообщение об отказе из-за превышения предела размера.</summary>
+    /// <returns>Текст для игрока.</returns>
+    private static string TooLargeMessage() =>
+        $"Файл партии слишком большой: допустимо не более {MaxFileBytes} байт.";
 }

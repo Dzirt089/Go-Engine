@@ -1,5 +1,6 @@
 namespace GoEngine.App.Services;
 
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 /// <summary>Чтение и запись прогресса обучения.</summary>
@@ -17,8 +18,14 @@ public static class ProgressStore
 
     /// <summary>Читает прогресс из файла.</summary>
     /// <param name="path">Путь к файлу; <c>null</c> — путь по умолчанию.</param>
+    /// <param name="recovery">Накопитель уведомлений о восстановлении повреждённых данных; <c>null</c> — не собирать.</param>
     /// <returns>Прогресс или пустой прогресс, если файла нет или он не разбирается.</returns>
-    public static StudyProgress Load(string? path = null)
+    /// <remarks>
+    /// Испорченный файл перед возвратом пустого прогресса сохраняется рядом с суффиксом
+    /// <c>.corrupt</c>, а причина пишется в лог: следующая запись не должна молча затереть
+    /// единственную копию отметок игрока (регрессия G1#12).
+    /// </remarks>
+    public static StudyProgress Load(string? path = null, DataRecoveryNotice? recovery = null)
     {
         var file = path ?? DefaultPath;
 
@@ -29,7 +36,20 @@ public static class ProgressStore
 
         try
         {
-            return StudyProgress.Parse(File.ReadAllText(file));
+            var text = File.ReadAllText(file);
+
+            if (StudyProgress.TryParse(text, out var progress))
+            {
+                return progress;
+            }
+
+            CorruptFileBackup.Preserve(
+                file,
+                text,
+                recovery,
+                reason => AppLogMessages.ProgressLoadFailed(AppLog.For(nameof(ProgressStore)), reason));
+
+            return progress;
         }
         catch (IOException)
         {
@@ -63,7 +83,7 @@ public static class ProgressStore
                 _ = Directory.CreateDirectory(folder);
             }
 
-            File.WriteAllText(file, progress.ToJson());
+            AtomicFile.WriteAllText(file, progress.ToJson());
 
             return Result.Ok();
         }
@@ -75,5 +95,14 @@ public static class ProgressStore
         {
             return Result.Fail($"Нет доступа к файлу прогресса обучения: {exception.Message}");
         }
+        catch (ArgumentException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу прогресса обучения: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            return Result.Fail($"Недопустимый путь к файлу прогресса обучения: {exception.Message}");
+        }
     }
+
 }
