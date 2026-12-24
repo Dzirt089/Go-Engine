@@ -1,0 +1,322 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:GoEngine.App.ViewModels"
+             x:Class="GoEngine.App.Views.AiSetupView"
+             x:DataType="vm:AiSetupViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <!-- Экран настройки партии с ИИ: одна карточка по центру, как в макете ai-setup.
+       Вид не хранит выбор: сегменты и степпер только меняют модель представления, а она
+       поднимает события начала партии и возврата на главный экран. Цвета и радиусы —
+       только из токенов темы, цели нажатия не меньше 48 точек. -->
+  <UserControl.Styles>
+
+    <Style Selector="TextBlock.ai-eyebrow">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.ai-title">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.ai-field-label">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.ai-field-value">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.ai-hint">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Сегмент выбора: спокойная подложка и рамка из темы; выбранный выделен мягким
+         акцентом. Шаблон Fluent рисует фон на ContentPresenter, поэтому подсветка задана ему. -->
+    <Style Selector="Button.ai-segment">
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.ai-segment /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+    </Style>
+
+    <Style Selector="Button.ai-segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}" />
+    </Style>
+
+    <Style Selector="Button.ai-segment:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.ai-segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+    </Style>
+
+    <Style Selector="Border.ai-komi-value">
+      <Setter Property="MinWidth" Value="72" />
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.ai-step">
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="MinWidth" Value="48" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.ai-step /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+    </Style>
+
+    <Style Selector="Button.ai-step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="560"
+                Margin="20"
+                HorizontalAlignment="Center"
+                Spacing="12">
+
+      <Border Classes="app-card" Padding="16">
+        <StackPanel Spacing="14">
+
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="EyebrowText"
+                       Classes="ai-eyebrow"
+                       Text="Настройка партии" />
+            <TextBlock x:Name="TitleText"
+                       Classes="ai-title"
+                       Text="Партия с ИИ" />
+          </StackPanel>
+
+          <!-- Размер доски: 9×9, 13×13, 19×19. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="ai-field-label" Text="Размер доски" />
+              <TextBlock x:Name="SizeValueText"
+                         Grid.Column="1"
+                         Classes="ai-field-value"
+                         Text="{Binding SizeLabel}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*">
+              <Button x:Name="Size9Button"
+                      Grid.Column="0"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsSize9}"
+                      Content="9×9"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="9×9" />
+              <Button x:Name="Size13Button"
+                      Grid.Column="1"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsSize13}"
+                      Content="13×13"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="13×13" />
+              <Button x:Name="Size19Button"
+                      Grid.Column="2"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsSize19}"
+                      Content="19×19"
+                      AutomationProperties.Name="19×19" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Уровень соперника: реальные ступени DifficultyLevel. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="ai-field-label" Text="Уровень соперника" />
+              <TextBlock x:Name="LevelValueText"
+                         Grid.Column="1"
+                         Classes="ai-field-value"
+                         Text="{Binding LevelLabel}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*,*">
+              <Button x:Name="Level10Button"
+                      Grid.Column="0"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsLevel10}"
+                      Content="10 кю"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="10 кю" />
+              <Button x:Name="Level5Button"
+                      Grid.Column="1"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsLevel5}"
+                      Content="5 кю"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="5 кю" />
+              <Button x:Name="Level1Button"
+                      Grid.Column="2"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsLevel1}"
+                      Content="1 кю"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="1 кю" />
+              <Button x:Name="LevelDan1Button"
+                      Grid.Column="3"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsLevelDan1}"
+                      Content="1 дан"
+                      AutomationProperties.Name="1 дан" />
+            </Grid>
+            <TextBlock x:Name="LevelHintText"
+                       Classes="ai-hint"
+                       Text="Кю и дан — сила соперника: меньше кю — сильнее." />
+          </StackPanel>
+
+          <!-- Цвет игрока: случайный выбор модель не поддерживает, поэтому только чёрные и белые. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="ai-field-label" Text="Мой цвет" />
+              <TextBlock x:Name="ColorValueText"
+                         Grid.Column="1"
+                         Classes="ai-field-value"
+                         Text="{Binding ColorLabel}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*">
+              <Button x:Name="BlackButton"
+                      Grid.Column="0"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsBlack}"
+                      Content="Чёрные"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="Чёрные" />
+              <Button x:Name="WhiteButton"
+                      Grid.Column="1"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsWhite}"
+                      Content="Белые"
+                      AutomationProperties.Name="Белые" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Коми: степпер − / + с шагом 0,5 и ограничением 0–20. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="ai-field-label" Text="Коми" />
+              <TextBlock x:Name="KomiValueLabel"
+                         Grid.Column="1"
+                         Classes="ai-field-value"
+                         Text="{Binding KomiLabel}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="KomiDecreaseButton"
+                      Classes="ai-step"
+                      Content="−"
+                      AutomationProperties.Name="Уменьшить коми" />
+              <Border Classes="ai-komi-value">
+                <TextBlock x:Name="KomiValueText"
+                           Text="{Binding KomiLabel}"
+                           FontSize="{DynamicResource AppFontSubtitle}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppTextBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+              </Border>
+              <Button x:Name="KomiIncreaseButton"
+                      Classes="ai-step"
+                      Content="+"
+                      AutomationProperties.Name="Увеличить коми" />
+              <TextBlock Classes="ai-hint"
+                         Text="0–20 · шаг 0,5" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Система подсчёта. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="ai-field-label" Text="Система подсчёта" />
+              <TextBlock x:Name="ScoringValueText"
+                         Grid.Column="1"
+                         Classes="ai-field-value"
+                         Text="{Binding ScoringLabel}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*">
+              <Button x:Name="JapaneseButton"
+                      Grid.Column="0"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsJapanese}"
+                      Content="Японская"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="Японская" />
+              <Button x:Name="ChineseButton"
+                      Grid.Column="1"
+                      Classes="ai-segment"
+                      Classes.selected="{Binding IsChinese}"
+                      Content="Китайская"
+                      AutomationProperties.Name="Китайская" />
+            </Grid>
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,*" Margin="0,6,0,0">
+            <Button x:Name="BackButton"
+                    Grid.Column="0"
+                    Content="Назад"
+                    Classes="app-action"
+                    Margin="0,0,4,0"
+                    HorizontalAlignment="Stretch" />
+            <Button x:Name="StartButton"
+                    Grid.Column="1"
+                    Content="Начать партию"
+                    Classes="app-primary"
+                    Margin="4,0,0,0"
+                    HorizontalAlignment="Stretch" />
+          </Grid>
+
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

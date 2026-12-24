@@ -75,6 +75,9 @@ public sealed partial class ShellView : UserControl
     /// <summary>Сохранение оформления: по умолчанию в файл, в тестах подменяется.</summary>
     internal Func<ThemeChoice, Result> SaveTheme { get; set; } = static theme => ThemeStore.Save(theme);
 
+    /// <summary>Сохранение настроек новой партии: по умолчанию в файл, в тестах подменяется.</summary>
+    internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
+
     /// <summary>Фоновая остановка лобби, закрытого кнопкой «Назад»: проверка без окна ждёт её.</summary>
     internal Task NetworkCloseTask { get; private set; } = Task.CompletedTask;
 
@@ -117,6 +120,13 @@ public sealed partial class ShellView : UserControl
             // Главный экран не зависит от моделей: он только поднимает события выбора.
             HomeArea = new HomeView();
             homeHost.Children.Add(HomeArea);
+        }
+
+        if (this.FindControl<Panel>("AiSetupHost") is { } aiSetupHost)
+        {
+            // Экран настройки партии с ИИ получает модель с текущими настройками партии.
+            AiSetupArea = new AiSetupView(new AiSetupViewModel(shell.Settings));
+            aiSetupHost.Children.Add(AiSetupArea);
         }
 
         if (_content is not null)
@@ -185,6 +195,14 @@ public sealed partial class ShellView : UserControl
             HomeArea.MenuRequested += OnHomeMenuRequested;
         }
 
+        if (AiSetupArea is not null)
+        {
+            // Экран настройки партии только сообщает о возврате и начале партии: применяет
+            // настройки и переключает раздел оболочка — так же, как у остальных экранов.
+            AiSetupArea.BackRequested += OnAiSetupBackRequested;
+            AiSetupArea.StartRequested += OnAiSetupStartRequested;
+        }
+
         if (MenuArea is not null)
         {
             // «Главная», «О программе», сетевая игра и выход — действия раздела «Меню»: показывает
@@ -243,6 +261,9 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Главный экран: выбор режима крупными карточками.</summary>
     public HomeView? HomeArea { get; }
+
+    /// <summary>Экран настройки партии с ИИ: параметры новой партии перед доской.</summary>
+    public AiSetupView? AiSetupArea { get; }
 
     /// <summary>Вид партии: его же использует меню окна.</summary>
     public BoardView? GameArea { get; }
@@ -493,7 +514,66 @@ public sealed partial class ShellView : UserControl
     /// <summary>Игрок выбрал партию с ИИ на главном экране.</summary>
     /// <param name="sender">Главный экран.</param>
     /// <param name="e">Признак выбора.</param>
-    private void OnHomeGameRequested(object? sender, EventArgs e) => Shell.ShowGame();
+    /// <remarks>
+    /// Сначала открывается экран настройки партии с ИИ с текущими настройками партии:
+    /// партия начинается только после «Начать партию».
+    /// </remarks>
+    private void OnHomeGameRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        AiSetupArea?.Reset(Shell.Game.Settings);
+        Shell.ShowAiSetup();
+    }
+
+    /// <summary>Игрок вернулся с экрана настройки партии на главный экран.</summary>
+    /// <param name="sender">Экран настройки партии.</param>
+    /// <param name="e">Признак запроса.</param>
+    private void OnAiSetupBackRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        Shell.ShowHome();
+    }
+
+    /// <summary>Игрок начал партию с выбранными на экране настройками.</summary>
+    /// <param name="sender">Экран настройки партии.</param>
+    /// <param name="settings">Выбранные настройки новой партии.</param>
+    /// <remarks>
+    /// Путь тот же, что у «Новой партии» из настроек: выбор записывается в файл, партия
+    /// применяет настройки и начинает первый ход соперника в фоне, а оболочка показывает доску.
+    /// </remarks>
+    private void OnAiSetupStartRequested(object? sender, AppSettings settings)
+    {
+        _ = sender;
+
+        SaveChosenSettings(settings);
+        _ = ViewTasks.RunAsync(() => Shell.Game.ApplySettingsAsync(settings), _log, "Новая партия по настройкам");
+        Shell.ShowGame();
+    }
+
+    /// <summary>Сохраняет выбранные настройки и показывает причину отказа, если запись не удалась.</summary>
+    /// <param name="chosen">Выбранные настройки партии.</param>
+    /// <returns><c>true</c>, если файл настроек записан.</returns>
+    private bool SaveChosenSettings(AppSettings chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+
+        var saved = SaveSettings(chosen);
+
+        if (saved.IsSuccess)
+        {
+            return true;
+        }
+
+        var reason = saved.Error ?? "Не удалось сохранить настройки.";
+        ViewLogMessages.SettingsSaveFailed(_log, reason);
+        GameArea?.ShowHint(reason);
+
+        return false;
+    }
 
     /// <summary>Игрок выбрал партию с другом на главном экране.</summary>
     /// <param name="sender">Главный экран.</param>
@@ -692,6 +772,7 @@ public sealed partial class ShellView : UserControl
             or nameof(ShellViewModel.IsGameSection)
             or nameof(ShellViewModel.IsLessonSection)
             or nameof(ShellViewModel.IsMenuSection)
+            or nameof(ShellViewModel.IsAiSetupSection)
             or nameof(ShellViewModel.IsLessonsStudy)
             or nameof(ShellViewModel.IsReviewsStudy)
             or nameof(ShellViewModel.IsProblemsStudy))
@@ -747,6 +828,11 @@ public sealed partial class ShellView : UserControl
         if (HomeArea is not null)
         {
             HomeArea.IsVisible = Shell.IsHomeSection;
+        }
+
+        if (AiSetupArea is not null)
+        {
+            AiSetupArea.IsVisible = Shell.IsAiSetupSection;
         }
 
         if (GameArea is not null)

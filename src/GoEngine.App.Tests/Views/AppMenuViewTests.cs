@@ -123,38 +123,44 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
-    public void Строка_Тёмной_Темы_Включает_Тёмную()
+    public void Строка_Обсидиан_Выбирает_Тёмное_Оформление()
     {
         var (view, shell) = Create();
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
 
         Click(view.FindControl<Button>("ThemeDarkRow")!);
 
-        Assert.True(shell.IsDarkTheme);
+        Assert.Equal(ThemeChoice.Dark, selected);
     }
 
     [Fact]
-    public void Строка_Светлой_Темы_Включает_Светлую()
+    public void Строка_Тёплый_Кедр_Выбирает_Светлое_Оформление()
     {
         var (view, shell) = Create();
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
 
         Click(view.FindControl<Button>("ThemeLightRow")!);
 
-        Assert.True(shell.IsLightTheme);
+        Assert.Equal(ThemeChoice.Light, selected);
     }
 
     [Fact]
-    public void Строка_Системной_Темы_Возвращает_Системную()
+    public void Строка_Авто_Возвращает_Системное_Оформление()
     {
         var (view, shell) = Create();
         shell.SelectTheme(ThemeChoice.Dark);
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
 
         Click(view.FindControl<Button>("ThemeSystemRow")!);
 
-        Assert.True(shell.IsSystemTheme);
+        Assert.Equal(ThemeChoice.System, selected);
     }
 
     [Fact]
-    public void Пометка_Стоит_У_Текущей_Темы()
+    public void Пометка_Стоит_У_Текущего_Оформления()
     {
         var (view, shell) = Create();
 
@@ -163,16 +169,40 @@ public sealed class AppMenuViewTests
         Assert.True(view.FindControl<ShapePath>("ThemeDarkCheck")!.IsVisible);
         Assert.False(view.FindControl<ShapePath>("ThemeLightCheck")!.IsVisible);
         Assert.False(view.FindControl<ShapePath>("ThemeSystemCheck")!.IsVisible);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeDarkRow")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeLightRow")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeSystemRow")!.Classes);
+    }
+
+    [Fact]
+    public void Пометка_Переходит_На_Светлое_Оформление()
+    {
+        var (view, shell) = Create();
+
+        shell.SelectTheme(ThemeChoice.Light);
+
+        Assert.True(view.FindControl<ShapePath>("ThemeLightCheck")!.IsVisible);
+        Assert.False(view.FindControl<ShapePath>("ThemeDarkCheck")!.IsVisible);
+        Assert.False(view.FindControl<ShapePath>("ThemeSystemCheck")!.IsVisible);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeLightRow")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeDarkRow")!.Classes);
     }
 
     [Fact]
     public void Меню_Показывает_Три_Варианта_Оформления()
     {
         var (view, _) = Create();
+        var labels = Labels(view);
 
         Assert.NotNull(view.FindControl<Button>("ThemeSystemRow"));
         Assert.NotNull(view.FindControl<Button>("ThemeLightRow"));
         Assert.NotNull(view.FindControl<Button>("ThemeDarkRow"));
+        Assert.Contains("Авто · как в системе", labels);
+        Assert.Contains("Светлая тема — тёплый кедр, тёмная — обсидиан", labels);
+        Assert.Contains("Тёплый кедр", labels);
+        Assert.Contains("Тёплая светлая тема всей игры", labels);
+        Assert.Contains("Обсидиан и нефрит", labels);
+        Assert.Contains("Тёмная тема с латунным акцентом", labels);
     }
 
     [Fact]

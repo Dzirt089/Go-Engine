@@ -4,14 +4,10 @@
              x:Class="GoEngine.App.Views.HomeView"
              Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Главный экран приложения: первый экран вместо доски. Ребёнок видит выбор режима
-       крупными карточками и понимает, с чего начать (замечание пользователя 2026-11-09:
-       приложение запускалось прямо в партию, и было непонятно, что игра с ИИ уже идёт).
-
-       Ориентир — главные экраны популярных Го-приложений (BadukPop, Go Quest, OGS): один
-       явный главный ход «Партия с ИИ», рядом два понятных продолжения, ничего лишнего сверху.
-       Поэтому карточки три, а не четыре, и только у главной акцентный фон. «Меню» — вторичная
-       карточка ниже: это не игровой режим, а настройки, оформление и выход.
+  <!-- Главный экран приложения: первый экран вместо доски. Четыре равноправные карточки
+       в одном стиле: «Партия с ИИ» (акцентная), «Партия с другом», «Обучение» и «Меню».
+       На рабочем столе — сетка 2×2, на телефоне — столбец; раскладку переключает
+       HomeView.ApplyLayout по ширине вида.
 
        Карточки ничего не решают сами: они поднимают события, а показывает экран оболочка
        (ShellView) — так переход проверяется тестом без окна. -->
@@ -30,77 +26,86 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Карточка режима: крупная цель нажатия во всю ширину, высота от 120 точек.
-         Фон и рамка — из темы, чтобы светлая и тёмная темы работали без отдельных правил. -->
+    <!-- Карточка выбора: одна форма для всех четырёх карточек. Крупная цель нажатия,
+         скругление 22, поверхность и рамка из темы, мягкая тень отделяет карточку от фона.
+         Цвета берутся только через DynamicResource: смена темы перекрашивает экран сразу. -->
     <Style Selector="Button.home-card">
-      <Setter Property="MinHeight" Value="120" />
-      <Setter Property="Padding" Value="18,14" />
+      <Setter Property="MinHeight" Value="104" />
+      <Setter Property="Padding" Value="20,18" />
       <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusLarge}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
     </Style>
 
-    <!-- Наведение и нажатие: обычный Fluent-фон кнопки перебил бы акцент главной карточки,
-         поэтому фон задан здесь же, как у выбранных переключателей (UiStyles.Controls.axaml). -->
+    <Style Selector="Button.home-card /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusLarge}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource AppShadowCard}" />
+    </Style>
+
+    <!-- Наведение и нажатие: обычный серый фон Fluent выпадал бы из тёплой палитры,
+         поэтому поверхность светлеет, а рамка становится акцентной. -->
     <Style Selector="Button.home-card:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style Selector="Button.home-card:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
-    <!-- Главное действие: акцентная карточка «Партия с ИИ». Единственная на экране —
-         так у ребёнка есть один очевидный главный ход (BadukPop: Play / Training). -->
+    <!-- «Партия с ИИ» — единственная акцентная карточка: главный ход на экране. -->
     <Style Selector="Button.home-card.primary">
-      <Setter Property="MinHeight" Value="148" />
       <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppOnAccentBrush}" />
     </Style>
 
     <Style Selector="Button.home-card.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style Selector="Button.home-card.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppOnAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <!-- Цвета «на акценте» задаются локально на TextBlock основной карточки (ниже, в разметке),
          а не стилем: стиль того же уровня проигрывает объявленному позже общему правилу
          home-card-title/caption, и подпись становилась невидимой (R-003, D-125). -->
 
-
-    <!-- Значок режима: мягкая подложка акцента. Значки нарисованы векторами —
+    <!-- Иконка-плашка: мягкая подложка акцента; значки нарисованы векторами —
          значкового шрифта в проекте нет. -->
     <Style Selector="Border.home-card-icon">
-      <Setter Property="Width" Value="52" />
-      <Setter Property="Height" Value="52" />
-      <Setter Property="CornerRadius" Value="26" />
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
       <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Border.home-card-icon Path">
       <Setter Property="Fill" Value="{DynamicResource AppAccentBrush}" />
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
       <Setter Property="Stretch" Value="Uniform" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="TextBlock.home-card-title">
-      <Setter Property="FontSize" Value="19" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
@@ -112,113 +117,40 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Телефон: те же карточки, но ниже и с меньшими отступами — три режима и строка меню
-         обязаны помещаться на экране 360 точек без прокрутки. -->
+    <Style Selector="Path.home-card-chevron">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Fill" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Телефон: те же карточки, но ниже и с меньшими отступами — четыре карточки
+         обязаны помещаться на экране 360 точек без прокрутки, а цель нажатия остаётся
+         не меньше 72 точек. -->
     <Style Selector="Button.home-card.compact">
-      <Setter Property="MinHeight" Value="92" />
+      <Setter Property="MinHeight" Value="80" />
       <Setter Property="Padding" Value="16,12" />
     </Style>
 
-    <Style Selector="Button.home-card.compact.primary">
-      <Setter Property="MinHeight" Value="120" />
-    </Style>
-
     <Style Selector="Button.home-card.compact Border.home-card-icon">
-      <Setter Property="Width" Value="46" />
-      <Setter Property="Height" Value="46" />
-      <Setter Property="CornerRadius" Value="23" />
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="CornerRadius" Value="12" />
     </Style>
 
     <Style Selector="Button.home-card.compact Border.home-card-icon Path">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
     </Style>
 
     <Style Selector="Button.home-card.compact TextBlock.home-card-title">
       <Setter Property="FontSize" Value="18" />
     </Style>
 
-    <!-- «Меню» — не игровой режим, а вторичная карточка под режимами: настройки, оформление
-         и выход. Та же ширина, рамка, скругление и отступ, что у карточек режимов, но ниже
-         и без акцента: это продолжение страницы, а не ещё один режим (замечание по скриншоту
-         2026-11-09 — прежняя ссылка по центру выглядела случайной). -->
-    <Style Selector="Button.home-menu">
-      <Setter Property="MinHeight" Value="76" />
-      <Setter Property="Padding" Value="18,12" />
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
-    </Style>
-
-    <!-- Наведение и нажатие — как у карточек режимов: поверхность светлеет, рамка становится
-         акцентной. Без этого Fluent подставил бы свой серый фон и карточка выпадала бы из ряда. -->
-    <Style Selector="Button.home-menu:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-    </Style>
-
-    <Style Selector="Button.home-menu:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-    </Style>
-
-    <!-- Значок «Меню»: та же мягкая подложка, что у карточек режимов, но меньше —
-         вторичная карточка не должна спорить с главным выбором. -->
-    <Style Selector="Border.home-menu-icon">
-      <Setter Property="Width" Value="40" />
-      <Setter Property="Height" Value="40" />
-      <Setter Property="CornerRadius" Value="20" />
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Border.home-menu-icon Path">
-      <Setter Property="Fill" Value="{DynamicResource AppTextMutedBrush}" />
-      <Setter Property="Width" Value="20" />
-      <Setter Property="Height" Value="20" />
-      <Setter Property="Stretch" Value="Uniform" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="TextBlock.home-menu-title">
-      <Setter Property="FontSize" Value="17" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-    <Style Selector="TextBlock.home-menu-caption">
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-    <!-- Телефон: вторичная карточка ниже карточек режимов — на 360 точках страница должна
-         помещаться без прокрутки, поэтому отступы и значок меньше. -->
-    <Style Selector="Button.home-menu.compact">
-      <Setter Property="MinHeight" Value="64" />
-      <Setter Property="Padding" Value="16,10" />
-    </Style>
-
-    <Style Selector="Button.home-menu.compact Border.home-menu-icon">
-      <Setter Property="Width" Value="36" />
-      <Setter Property="Height" Value="36" />
-      <Setter Property="CornerRadius" Value="18" />
-    </Style>
-
-    <Style Selector="Button.home-menu.compact Border.home-menu-icon Path">
-      <Setter Property="Width" Value="18" />
-      <Setter Property="Height" Value="18" />
-    </Style>
-
-    <Style Selector="Button.home-menu.compact TextBlock.home-menu-title">
-      <Setter Property="FontSize" Value="16" />
+    <Style Selector="Button.home-card.compact Path.home-card-chevron">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
     </Style>
 
   </UserControl.Styles>
@@ -233,23 +165,30 @@
                  Classes="home-title"
                  Text="Во что будем играть?" />
 
-      <TextBlock Classes="home-subtitle"
+      <TextBlock x:Name="SubtitleText"
+                 Classes="home-subtitle"
                  Margin="0,6,0,18"
                  Text="Выберите, чем хотите заняться." />
 
-      <Grid RowDefinitions="Auto,Auto">
+      <!-- Четыре карточки в порядке чтения: ИИ, друг, обучение, меню. На рабочем столе
+           UniformGrid раскладывает их 2×2, на телефоне — в один столбец (ApplyLayout).
+           Расстояние между карточками задают отступы карточек: у UniformGrid нет RowSpacing. -->
+      <primitives:UniformGrid x:Name="CardsGrid" Columns="2" Rows="2">
 
         <!-- Главный ход: игра с компьютером. -->
         <Button x:Name="GameCard"
-                Grid.Row="0"
                 Classes="home-card primary"
+                Margin="0,0,6,6"
                 AutomationProperties.Name="Партия с ИИ">
-          <Grid ColumnDefinitions="Auto,*">
-            <Border Classes="home-card-icon">
-              <Path Data="M4,12 A8,8 0 1 1 20,12 A8,8 0 1 1 4,12 Z" />
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border x:Name="GameIcon"
+                    Classes="home-card-icon"
+                    Background="{DynamicResource AppOnAccentBrush}">
+              <Path Fill="{DynamicResource AppAccentBrush}"
+                    Data="M4,12 A8,8 0 1 1 20,12 A8,8 0 1 1 4,12 Z" />
             </Border>
             <StackPanel Grid.Column="1"
-                        Margin="16,0,0,0"
+                        Margin="16,0,12,0"
                         Spacing="3"
                         VerticalAlignment="Center">
               <!-- Локальные значения важнее любых стилей: подпись обязана читаться на акценте
@@ -263,80 +202,84 @@
                          Foreground="{DynamicResource AppOnAccentMutedBrush}"
                          Text="Сыграйте с компьютером" />
             </StackPanel>
+            <Path Grid.Column="2"
+                  Classes="home-card-chevron"
+                  Fill="{DynamicResource AppOnAccentMutedBrush}"
+                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
           </Grid>
         </Button>
 
-        <!-- Два продолжения рядом: игра с другом по сети и обучение. На телефоне они
-             встают друг под другом (раскладка — HomeView.ApplyLayout). -->
-        <primitives:UniformGrid x:Name="SecondaryCards"
-                                Grid.Row="1"
-                                Margin="0,12,0,0"
-                                Columns="2"
-                                Rows="1">
+        <!-- Игра вдвоём по сети. -->
+        <Button x:Name="NetworkCard"
+                Classes="home-card"
+                Margin="6,0,0,6"
+                AutomationProperties.Name="Партия с другом">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border x:Name="NetworkIcon" Classes="home-card-icon">
+              <!-- Два устройства рядом: значок сетевой игры, как в нижней навигации. -->
+              <Path Data="M3,4 h6 v8 h-6 z M4.5,6 h3 v1 h-3 z M4.5,8 h3 v1 h-3 z M15,12 h6 v8 h-6 z M16.5,14 h3 v1 h-3 z M16.5,16 h3 v1 h-3 z M9,7.5 h6 v2 h-6 z M12,9.5 h2 v2.5 h-2 z" />
+            </Border>
+            <StackPanel Grid.Column="1"
+                        Margin="16,0,12,0"
+                        Spacing="3"
+                        VerticalAlignment="Center">
+              <TextBlock x:Name="NetworkTitle" Classes="home-card-title" Text="Партия с другом" />
+              <TextBlock x:Name="NetworkCaption" Classes="home-card-caption" Text="Играйте вдвоём по сети" />
+            </StackPanel>
+            <Path Grid.Column="2"
+                  Classes="home-card-chevron"
+                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
+          </Grid>
+        </Button>
 
-          <Button x:Name="NetworkCard"
-                  Classes="home-card"
-                  AutomationProperties.Name="Партия с другом">
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="home-card-icon">
-                <!-- Два устройства рядом: значок сетевой игры, как в нижней навигации. -->
-                <Path Data="M3,4 h6 v8 h-6 z M4.5,6 h3 v1 h-3 z M4.5,8 h3 v1 h-3 z M15,12 h6 v8 h-6 z M16.5,14 h3 v1 h-3 z M16.5,16 h3 v1 h-3 z M9,7.5 h6 v2 h-6 z M12,9.5 h2 v2.5 h-2 z" />
-              </Border>
-              <StackPanel Grid.Column="1"
-                          Margin="16,0,0,0"
-                          Spacing="3"
-                          VerticalAlignment="Center">
-                <TextBlock Classes="home-card-title" Text="Партия с другом" />
-                <TextBlock Classes="home-card-caption" Text="Играйте вдвоём по сети" />
-              </StackPanel>
-            </Grid>
-          </Button>
+        <!-- Обучение: уроки, разбор партий и задачи. -->
+        <Button x:Name="LessonCard"
+                Classes="home-card"
+                Margin="0,6,6,0"
+                AutomationProperties.Name="Обучение">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border x:Name="LessonIcon" Classes="home-card-icon">
+              <!-- Раскрытая книга: уроки, разбор партий и задачи. -->
+              <Path Data="M4,4 h6.6 v15 h-6.6 z M13.4,4 h6.6 v15 h-6.6 z" />
+            </Border>
+            <StackPanel Grid.Column="1"
+                        Margin="16,0,12,0"
+                        Spacing="3"
+                        VerticalAlignment="Center">
+              <TextBlock x:Name="LessonTitle" Classes="home-card-title" Text="Обучение" />
+              <TextBlock x:Name="LessonCaption" Classes="home-card-caption" Text="Уроки, партии и задачи" />
+            </StackPanel>
+            <Path Grid.Column="2"
+                  Classes="home-card-chevron"
+                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
+          </Grid>
+        </Button>
 
-          <Button x:Name="LessonCard"
-                  Classes="home-card"
-                  AutomationProperties.Name="Обучение">
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="home-card-icon">
-                <!-- Раскрытая книга: уроки, разбор партий и задачи. -->
-                <Path Data="M4,4 h6.6 v15 h-6.6 z M13.4,4 h6.6 v15 h-6.6 z" />
-              </Border>
-              <StackPanel Grid.Column="1"
-                          Margin="16,0,0,0"
-                          Spacing="3"
-                          VerticalAlignment="Center">
-                <TextBlock Classes="home-card-title" Text="Обучение" />
-                <TextBlock Classes="home-card-caption" Text="Уроки, партии и задачи" />
-              </StackPanel>
-            </Grid>
-          </Button>
+        <!-- «Меню» — такая же карточка в сетке, без отдельной нижней кнопки: настройки,
+             оформление, словарь и выход. -->
+        <Button x:Name="MenuButton"
+                Classes="home-card"
+                Margin="6,6,0,0"
+                AutomationProperties.Name="Меню">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border x:Name="MenuIcon" Classes="home-card-icon">
+              <!-- Три полосы: значок меню, как в нижней навигации. -->
+              <Path Data="M4,6.5 h16 v2 h-16 z M4,11 h16 v2 h-16 z M4,15.5 h16 v2 h-16 z" />
+            </Border>
+            <StackPanel Grid.Column="1"
+                        Margin="16,0,12,0"
+                        Spacing="3"
+                        VerticalAlignment="Center">
+              <TextBlock x:Name="MenuTitle" Classes="home-card-title" Text="Меню" />
+              <TextBlock x:Name="MenuCaption" Classes="home-card-caption" Text="Оформление, словарь и выход" />
+            </StackPanel>
+            <Path Grid.Column="2"
+                  Classes="home-card-chevron"
+                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
+          </Grid>
+        </Button>
 
-        </primitives:UniformGrid>
-
-      </Grid>
-
-      <!-- Общее меню — вторичная карточка в одном ряду с режимами: та же ширина и отступ,
-           но ниже и без акцента. Настройки принадлежат приложению, а не игре, поэтому это
-           не четвёртый режим (замечание по скриншоту 2026-11-09). -->
-      <Button x:Name="MenuButton"
-              Classes="home-menu"
-              Margin="0,12,0,0"
-              AutomationProperties.Name="Меню">
-        <Grid ColumnDefinitions="Auto,*">
-          <Border x:Name="MenuIcon" Classes="home-menu-icon">
-            <!-- Три полосы: значок меню, как в нижней навигации. -->
-            <Path Data="M4,6.5 h16 v2 h-16 z M4,11 h16 v2 h-16 z M4,15.5 h16 v2 h-16 z" />
-          </Border>
-          <StackPanel Grid.Column="1"
-                      Margin="14,0,0,0"
-                      Spacing="2"
-                      VerticalAlignment="Center">
-            <TextBlock Classes="home-menu-title" Text="Меню" />
-            <TextBlock x:Name="MenuCaption"
-                       Classes="home-menu-caption"
-                       Text="Настройки, оформление и выход" />
-          </StackPanel>
-        </Grid>
-      </Button>
+      </primitives:UniformGrid>
 
     </StackPanel>
   </ScrollViewer>

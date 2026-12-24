@@ -101,6 +101,54 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
+    public void Экран_Настройки_Партии_С_ИИ_Скрывает_Главный_И_Партию()
+    {
+        var shell = Create();
+
+        shell.ShowAiSetup();
+
+        Assert.True(shell.IsAiSetupSection);
+        Assert.False(shell.IsHomeSection);
+        Assert.False(shell.IsGameSection);
+    }
+
+    [Fact]
+    public void Возврат_На_Главную_Сбрасывает_Экран_Настройки_ИИ()
+    {
+        var shell = Create();
+        shell.ShowAiSetup();
+
+        shell.ShowHome();
+
+        Assert.False(shell.IsAiSetupSection);
+        Assert.True(shell.IsHomeSection);
+    }
+
+    [Fact]
+    public void Переход_В_Партию_Сбрасывает_Экран_Настройки_ИИ()
+    {
+        var shell = Create();
+        shell.ShowAiSetup();
+
+        shell.ShowGame();
+
+        Assert.False(shell.IsAiSetupSection);
+        Assert.True(shell.IsGameSection);
+    }
+
+    [Fact]
+    public void Смена_Экрана_Настройки_ИИ_Сообщает_О_Свойстве()
+    {
+        var shell = Create();
+        List<string> changed = [];
+        shell.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+        shell.ShowAiSetup();
+
+        Assert.Contains(nameof(ShellViewModel.IsAiSetupSection), changed);
+    }
+
+    [Fact]
     public void Сборка_Оболочки_Берёт_Переданный_Список_Задач()
     {
         var settings = AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu30, StoneColor.Black, new Komi(5.5));

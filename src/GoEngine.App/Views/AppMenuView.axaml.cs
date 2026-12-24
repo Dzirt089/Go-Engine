@@ -100,18 +100,18 @@ public sealed partial class AppMenuView : UserControl
     /// <param name="e">Событие нажатия.</param>
     private void OnLessonModeClick(object? sender, RoutedEventArgs e) => Shell.ShowLessons();
 
-    /// <summary>Включает тему «как в системе».</summary>
-    /// <param name="sender">Строка «Как в системе».</param>
+    /// <summary>Включает оформление «Авто · как в системе».</summary>
+    /// <param name="sender">Пункт «Авто · как в системе».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnSystemThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.System);
 
-    /// <summary>Включает светлую тему.</summary>
-    /// <param name="sender">Строка «Светлая».</param>
+    /// <summary>Включает светлое оформление «Тёплый кедр».</summary>
+    /// <param name="sender">Пункт «Тёплый кедр».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnLightThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
 
-    /// <summary>Включает тёмную тему.</summary>
-    /// <param name="sender">Строка «Тёмная».</param>
+    /// <summary>Включает тёмное оформление «Обсидиан и нефрит».</summary>
+    /// <param name="sender">Пункт «Обсидиан и нефрит».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnDarkThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
 

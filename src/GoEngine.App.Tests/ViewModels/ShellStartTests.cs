@@ -103,6 +103,7 @@ public sealed class ShellStartTests
         InWindow(view);
 
         Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
 
         Assert.True(view.FindControl<Border>("DesktopBar")!.IsVisible);
     }
@@ -186,16 +187,23 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Карточка_Партии_С_ИИ_Открывает_Доску()
+    public void Карточка_Партии_С_ИИ_Открывает_Экран_Настройки_И_Доску()
     {
         var (view, shell) = Start();
         OnPhone(view);
 
         Click(view.HomeArea!.FindControl<Button>("GameCard")!);
 
+        Assert.True(shell.IsAiSetupSection);
+        Assert.True(view.AiSetupArea!.IsVisible);
+        Assert.False(view.HomeArea!.IsVisible);
+        Assert.False(view.GameArea!.IsVisible);
+
+        Click(view.AiSetupArea.FindControl<Button>("StartButton")!);
+
         Assert.True(shell.IsGameSection);
         Assert.True(view.GameArea!.IsVisible);
-        Assert.False(view.HomeArea!.IsVisible);
+        Assert.False(view.AiSetupArea.IsVisible);
     }
 
     [Fact]
@@ -1114,8 +1122,10 @@ public sealed class ShellStartTests
             new ProblemViewModel(),
             new UpdateViewModel(null),
             new Random(TestViewModel.Seed));
+        var view = new ShellView(shell);
+        view.SaveSettings = _ => Result.Ok();
 
-        return (new ShellView(shell), shell);
+        return (view, shell);
     }
 
     /// <summary>Начинает сетевую партию гостем: сеть подменена, реального соединения нет.</summary>

@@ -65,6 +65,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         nameof(Reviews), nameof(SelectedStudy), nameof(IsLessonsStudy), nameof(IsReviewsStudy),
         nameof(IsProblemsStudy), nameof(Progress),
         nameof(IsHomeSection), nameof(IsGameSection), nameof(IsLessonSection), nameof(IsMenuSection),
+        nameof(IsAiSetupSection),
         nameof(IsGameSectionActive), nameof(IsLessonSectionActive), nameof(IsMenuSectionActive),
         nameof(Theme), nameof(IsSystemTheme), nameof(IsLightTheme), nameof(IsDarkTheme),
         nameof(HomeModeStatus), nameof(GameModeStatus), nameof(LessonModeStatus),
@@ -95,6 +96,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     /// <summary>Открыт раздел общего меню: режим при этом не меняется, содержимое уступает ему место.</summary>
     private bool _menuSection;
+
+    /// <summary>Открыт экран настройки партии с ИИ: он заменяет главный экран и доску.</summary>
+    private bool _aiSetupSection;
 
     /// <summary>Открыт полноэкранный слой «Партия с другом»: выбранный раздел навигации — сетевой.</summary>
     /// <remarks>
@@ -262,13 +266,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public bool IsLessonMode => _mode == Mode.Lessons;
 
     /// <summary>Показан главный экран — выбор режима.</summary>
-    public bool IsHomeSection => _mode == Mode.Home && !_menuSection;
+    public bool IsHomeSection => _mode == Mode.Home && !_menuSection && !_aiSetupSection;
 
     /// <summary>Показан раздел партии.</summary>
-    public bool IsGameSection => _mode == Mode.Game && !_menuSection;
+    public bool IsGameSection => _mode == Mode.Game && !_menuSection && !_aiSetupSection;
 
     /// <summary>Показан раздел обучения.</summary>
-    public bool IsLessonSection => _mode == Mode.Lessons && !_menuSection;
+    public bool IsLessonSection => _mode == Mode.Lessons && !_menuSection && !_aiSetupSection;
+
+    /// <summary>Показан экран настройки партии с ИИ.</summary>
+    public bool IsAiSetupSection => _aiSetupSection && !_menuSection;
 
     /// <summary>В обучении открыты уроки: первый подраздел.</summary>
     public bool IsLessonsStudy => _study == StudyPart.Lessons;
@@ -358,7 +365,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// Одна короткая строка: полное описание режима занимало пол-экрана и повторяло то, что
     /// и так видно (жалоба 2026-09-30 — «очень много старого текста»).
     /// </remarks>
-    public string ModeHint => _mode switch
+    public string ModeHint => _aiSetupSection
+        ? "Партия с ИИ: выберите размер доски, уровень соперника и начните партию."
+        : _mode switch
     {
         Mode.Home => "Выберите, во что играть: партия с ИИ, партия с другом или обучение.",
         Mode.Lessons => _study switch
@@ -467,6 +476,27 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ProgressChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Показывает экран настройки партии с ИИ.</summary>
+    /// <remarks>
+    /// Экран занимает место главного, пока игрок не начнёт партию или не вернётся «Назад»:
+    /// разделы Home и Game при этом не показываются, а переключение раздела сбрасывает флаг.
+    /// </remarks>
+    public void ShowAiSetup()
+    {
+        if (_mode == Mode.Home && !_menuSection && _aiSetupSection)
+        {
+            return;
+        }
+
+        AppLogMessages.ModeChanged(_log, "Настройка партии с ИИ");
+
+        _mode = Mode.Home;
+        _menuSection = false;
+        _aiSetupSection = true;
+
+        NotifyAll();
+    }
+
     /// <summary>Показывает главный экран — выбор режима.</summary>
     public void ShowHome() => SetSection(Mode.Home, menu: false);
 
@@ -491,7 +521,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
 
         var studyChanged = _study != part;
-        var sectionChanged = _mode != Mode.Lessons || _menuSection;
+        var sectionChanged = _mode != Mode.Lessons || _menuSection || _aiSetupSection;
 
         if (!studyChanged && !sectionChanged)
         {
@@ -514,6 +544,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         {
             _mode = Mode.Lessons;
             _menuSection = false;
+            _aiSetupSection = false;
 
             AppLogMessages.ModeChanged(_log, SectionName(Mode.Lessons, menu: false));
         }
@@ -592,7 +623,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// </remarks>
     private void SetSection(Mode mode, bool menu)
     {
-        if (_mode == mode && _menuSection == menu)
+        if (_mode == mode && _menuSection == menu && !_aiSetupSection)
         {
             return;
         }
@@ -601,6 +632,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
         _mode = mode;
         _menuSection = menu;
+        _aiSetupSection = false;
 
         if (mode == Mode.Lessons && _study == StudyPart.Problems)
         {

@@ -47,10 +47,10 @@ public static class HeadlessApp
 public sealed class HeadlessTestApp : Application
 {
     /// <summary>Акцент светлой темы: тот же, что у <c>AppAccentColor</c> в UiTheme.axaml.</summary>
-    private const string LightAccent = "#1F62C4";
+    private const string LightAccent = "#9A521A";
 
     /// <summary>Акцент тёмной темы: тот же, что на главном экране приложения.</summary>
-    private const string DarkAccent = "#6CB6FF";
+    private const string DarkAccent = "#C8A45C";
 
     /// <summary>Корень ресурсов приложения: от него отсчитываются пути <c>avares://</c>.</summary>
     private static readonly Uri ResourceRoot = new("avares://GoEngine.App/");

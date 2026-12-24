@@ -6,13 +6,13 @@ using Avalonia.Markup.Xaml;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Главный экран приложения: выбор режима крупными карточками.</summary>
+/// <summary>Главный экран приложения: выбор из четырёх карточек в одном стиле.</summary>
 /// <remarks>
 /// <para>
 /// Первый экран вместо доски: приложение запускалось прямо в партию, и ребёнку было непонятно,
-/// что игра с ИИ уже идёт, а «Партия с другом» спрятана в меню (замечание пользователя 2026-11-09).
-/// Ориентир — главные экраны популярных Го-приложений (BadukPop, Go Quest, OGS): один явный
-/// главный ход и два понятных продолжения, без перегруза сверху.
+/// что игра с ИИ уже идёт (замечание пользователя 2026-11-09). Теперь на экране четыре
+/// равноправные карточки: «Партия с ИИ» (акцентная), «Партия с другом», «Обучение» и «Меню».
+/// На рабочем столе они стоят сеткой 2×2, на телефоне — одним столбцом.
 /// </para>
 /// <para>
 /// Своих решений вид не принимает: карточки поднимают события, а показывает нужный раздел
@@ -24,8 +24,9 @@ public sealed partial class HomeView : UserControl
 {
     /// <summary>Ширина, ниже которой карточки встают в один столбец: телефон и узкое окно.</summary>
     /// <remarks>
-    /// 600 точек — между телефоном (360) и настольным окном (760 и больше): двум карточкам
-    /// рядом нужно по 280–300 точек на подпись и значок, а на телефоне они не помещаются.
+    /// 600 точек — между телефоном (360) и настольным окном (760 и больше): четырём карточкам
+    /// в сетке 2×2 нужно по 280–300 точек на подпись, значок и шеврон, а на телефоне они
+    /// не помещаются.
     /// </remarks>
     private const double CompactWidth = 600;
 
@@ -35,12 +36,15 @@ public sealed partial class HomeView : UserControl
     /// <summary>Ширина колонки карточек на большом экране: дальше карточки только растягивались бы.</summary>
     private const double MaximumPageWidth = 640;
 
+    /// <summary>Зазор между карточками: в сетке 2×2 делится пополам между соседями.</summary>
+    private const double CardGap = 12;
+
     private readonly StackPanel? _page;
+    private readonly UniformGrid? _cardsGrid;
     private readonly Button? _gameCard;
     private readonly Button? _networkCard;
     private readonly Button? _lessonCard;
     private readonly Button? _menuButton;
-    private readonly UniformGrid? _secondaryCards;
     private readonly TextBlock? _title;
 
     /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
@@ -49,14 +53,14 @@ public sealed partial class HomeView : UserControl
     /// <summary>Карточки стоят в один столбец: раскладка телефона.</summary>
     private bool _compact;
 
-    /// <summary>Создаёт главный экран с карточками режимов.</summary>
+    /// <summary>Создаёт главный экран с карточками выбора.</summary>
     public HomeView()
     {
         AvaloniaXamlLoader.Load(this);
 
         _title = this.FindControl<TextBlock>("TitleText");
         _page = this.FindControl<StackPanel>("HomeContent");
-        _secondaryCards = this.FindControl<UniformGrid>("SecondaryCards");
+        _cardsGrid = this.FindControl<UniformGrid>("CardsGrid");
         _gameCard = this.FindControl<Button>("GameCard");
         _networkCard = this.FindControl<Button>("NetworkCard");
         _lessonCard = this.FindControl<Button>("LessonCard");
@@ -95,6 +99,8 @@ public sealed partial class HomeView : UserControl
     /// <remarks>
     /// Решение принимает оболочка по настоящему размеру вида и передаёт его сюда: у экрана
     /// нет своего измерения, чтобы порог раскладки не разошёлся с порогом оболочки.
+    /// На узкой ширине все четыре карточки идут в столбец, на широкой — сеткой 2×2
+    /// в порядке: ИИ, друг, обучение, меню.
     /// </remarks>
     public void ApplyLayout(double width)
     {
@@ -128,39 +134,53 @@ public sealed partial class HomeView : UserControl
             card?.Classes.Set("compact", compact);
         }
 
-        if (_secondaryCards is not null)
+        if (_cardsGrid is not null)
         {
-            // Два продолжения: рядом на широком экране, друг под другом на телефоне.
-            _secondaryCards.Columns = compact ? 1 : 2;
-            _secondaryCards.Rows = compact ? 2 : 1;
+            // Две колонки на широком экране (2×2), один столбец из четырёх строк на телефоне.
+            _cardsGrid.Columns = compact ? 1 : 2;
+            _cardsGrid.Rows = compact ? 4 : 2;
         }
 
         PlaceCards(compact);
     }
 
     /// <summary>Расставляет карточки по выбранной раскладке.</summary>
-    /// <param name="compact">Один столбец вместо двух.</param>
+    /// <param name="compact">Один столбец вместо сетки 2×2.</param>
     /// <remarks>
     /// Расстояние между карточками — отступами, а не RowSpacing/ColumnSpacing: этих свойств
-    /// у Grid в Avalonia 11.2 нет (проверено сборкой).
+    /// у UniformGrid в Avalonia 11.2 нет (проверено сборкой). В сетке зазор делится пополам
+    /// между соседними карточками, в столбце — нижним отступом у всех, кроме последней.
     /// </remarks>
     private void PlaceCards(bool compact)
     {
-        if (_gameCard is not null)
+        if (compact)
         {
-            _gameCard.Margin = new Thickness(0);
+            SetCardMargin(_gameCard, 0, 0, 0, CardGap);
+            SetCardMargin(_networkCard, 0, 0, 0, CardGap);
+            SetCardMargin(_lessonCard, 0, 0, 0, CardGap);
+            SetCardMargin(_menuButton, 0, 0, 0, 0);
+            return;
         }
 
-        // UniformGrid раскладывает детей по порядку: строки и столбцы задаются его сеткой,
-        // а отступы на карточках задают расстояние между ними.
-        if (_networkCard is not null)
-        {
-            _networkCard.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 6, 0);
-        }
+        var half = CardGap / 2;
 
-        if (_lessonCard is not null)
+        SetCardMargin(_gameCard, 0, 0, half, half);
+        SetCardMargin(_networkCard, half, 0, 0, half);
+        SetCardMargin(_lessonCard, 0, half, half, 0);
+        SetCardMargin(_menuButton, half, half, 0, 0);
+    }
+
+    /// <summary>Задаёт внешние отступы карточки.</summary>
+    /// <param name="card">Карточка; <c>null</c> — разметка без неё.</param>
+    /// <param name="left">Отступ слева.</param>
+    /// <param name="top">Отступ сверху.</param>
+    /// <param name="right">Отступ справа.</param>
+    /// <param name="bottom">Отступ снизу.</param>
+    private static void SetCardMargin(Button? card, double left, double top, double right, double bottom)
+    {
+        if (card is not null)
         {
-            _lessonCard.Margin = compact ? new Thickness(0) : new Thickness(6, 0, 0, 0);
+            card.Margin = new Thickness(left, top, right, bottom);
         }
     }
 
@@ -191,7 +211,7 @@ public sealed partial class HomeView : UserControl
     private void OnLessonClick(object? sender, RoutedEventArgs e) => LessonsRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Игрок открыл общее меню.</summary>
-    /// <param name="sender">Строка «Меню».</param>
+    /// <param name="sender">Карточка «Меню».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnMenuClick(object? sender, RoutedEventArgs e) => MenuRequested?.Invoke(this, EventArgs.Empty);
 }

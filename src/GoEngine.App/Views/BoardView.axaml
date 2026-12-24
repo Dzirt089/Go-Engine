@@ -27,6 +27,19 @@
     <Style Selector="Border.network-urgent TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource AppOnAccentBrush}" />
     </Style>
+
+    <!-- Модальная карточка окон «Подробности» и «Настройки»: поверхность, рамка, радиус
+         панели и тень оверлея берутся из темы. На телефоне карточка становится шторкой снизу. -->
+    <Style Selector="Border.modal-card">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPanel}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource AppShadowOverlay}" />
+    </Style>
+    <Style Selector="Border.modal-card.bottom-sheet">
+      <Setter Property="CornerRadius" Value="22,22,0,0" />
+    </Style>
   </UserControl.Styles>
 
   <Panel x:Name="Root">
@@ -62,6 +75,30 @@
               Padding="12,10">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="8">
+
+            <!-- Шапка партии на десктопе: «Подробности» и «Настройки» открывают модальные
+                 окна поверх партии, не сбрасывая её. Кнопки компактные, цели нажатия не ниже
+                 панели: сюда игрок смотрит за параметрами и счётом. -->
+            <Grid x:Name="DesktopHeaderRow" ColumnDefinitions="*,Auto,Auto" Margin="0,2,0,0">
+              <TextBlock Classes="app-subtitle"
+                         Text="Партия"
+                         VerticalAlignment="Center" />
+              <ToggleButton x:Name="DesktopDetailsButton"
+                            Grid.Column="1"
+                            Content="Подробности"
+                            Classes="app-toggle"
+                            AutomationProperties.Name="Подробности"
+                            ToolTip.Tip="Статус, параметры и счёт партии"
+                            MinHeight="44"
+                            Margin="0,0,6,0" />
+              <Button x:Name="DesktopSettingsButton"
+                      Grid.Column="2"
+                      Content="Настройки"
+                      Classes="app-row-action"
+                      AutomationProperties.Name="Настройки"
+                      ToolTip.Tip="Настройки партии"
+                      MinHeight="44" />
+            </Grid>
 
             <!-- Время партии и два действия с ним. Строка стоит выше прочих: время игрок
                  смотрит постоянно, а не ищет в подробностях. Кнопка часов одна на два
@@ -173,89 +210,6 @@
                          Foreground="{DynamicResource AppAccentBrush}" />
             </Border>
 
-            <!-- Подробности свёрнуты по умолчанию: соперник, ход, коми, разбор счёта и подсказка
-                 об уровнях — то, что нужно не каждый ход. Содержимое обязано быть: кнопка,
-                 раскрывающая пустую панель, выглядит сломанной (жалоба пользователя 2026-10-02). -->
-            <ToggleButton x:Name="DesktopDetailsButton"
-                          Content="Подробности"
-                          Classes="app-toggle"
-                          Margin="0,2,0,0"
-                          HorizontalAlignment="Stretch"
-                          HorizontalContentAlignment="Center" />
-
-            <StackPanel x:Name="DesktopDetailsPanel" Spacing="6" IsVisible="False">
-              <!-- Способ завершения партии: «Завершена сдачей». На главном экране он повторял
-                   строку состояния, поэтому живёт в подробностях: кому нужно — развернёт. -->
-              <TextBlock x:Name="DesktopStatusReasonText"
-                         Classes="app-label"
-                         TextWrapping="Wrap"
-                         IsVisible="False" />
-
-              <!-- Сведения о партии одной строкой: соперник, номер хода и коми. -->
-              <TextBlock x:Name="DesktopStatsText"
-                         Classes="app-label"
-                         TextWrapping="Wrap" />
-
-              <!-- Разбор обеих систем словами: он нужен тому, кто проверяет счёт, а не тому,
-                   кто играет. Отдельное имя: строка короткого счёта стоит выше и заполняется
-                   тем же текстом, но живёт всегда. -->
-              <Border x:Name="DesktopResultCard"
-                      Classes="app-banner result-card"
-                      IsVisible="False"
-                      Padding="10"
-                      CornerRadius="8">
-                <StackPanel Spacing="4">
-                  <TextBlock x:Name="DesktopResultHeadline" Classes="app-banner-title" TextWrapping="Wrap" />
-                  <TextBlock x:Name="DesktopResultDetail" Classes="app-banner-detail" TextWrapping="Wrap" />
-                </StackPanel>
-              </Border>
-
-              <TextBlock x:Name="DesktopScoreJapaneseText"
-                         Classes="app-label"
-                         TextWrapping="Wrap" />
-              <TextBlock x:Name="DesktopScoreChineseText"
-                         Classes="app-label"
-                         TextWrapping="Wrap" />
-              <TextBlock x:Name="DesktopScoreDeadText"
-                         Classes="app-label"
-                         TextWrapping="Wrap" />
-
-              <!-- Технические строки счёта — только здесь: на главном экране они превращались
-                   в стену текста после каждой партии (жалоба пользователя 2026-11-09). -->
-              <TextBlock x:Name="DesktopPrisonersText"
-                         Classes="app-value"
-                         TextWrapping="Wrap"
-                         IsVisible="False" />
-              <TextBlock x:Name="DesktopBreakdownText"
-                         Classes="app-label"
-                         TextWrapping="Wrap"
-                         IsVisible="False" />
-
-              <!-- Расшифровка двух слов, которые новичок встречает первыми: «пленные» и «коми».
-                   Строка стоит рядом с числами, где эти слова действительно видны, и только
-                   в подробностях — в конце каждой партии на главном экране она была лишней. -->
-              <TextBlock x:Name="DesktopTermsHint"
-                         Classes="app-label"
-                         TextWrapping="Wrap"
-                         Text="Пленные — камни, снятые с доски. Коми — бонус белым за то, что чёрные ходят первыми." />
-
-              <!-- Подсказка о том, почему уровней с сетью нет: строка нужна, но показывается
-                   только когда есть что сказать. -->
-              <TextBlock x:Name="DesktopLevelHintText"
-                         Classes="app-label"
-                         TextWrapping="Wrap" />
-
-              <!-- После партии разметка территории уходит с главного экрана вместе с рядом
-                   действий: кнопка без хода — мёртвая. Кому нужен предпросмотр владения,
-                   найдёт его здесь. -->
-              <ToggleButton x:Name="DesktopDetailsTerritoryButton"
-                            Content="Показать территорию"
-                            Classes="app-toggle"
-                            IsVisible="False"
-                            IsChecked="{Binding ShowTerritory}"
-                            IsEnabled="{Binding CanToggleTerritory}" />
-            </StackPanel>
-
             <!-- «Начать партию» до партии не нужна: игра начинается с первого хода по доске.
                  После итога кнопка становится «Новой партией» — единственным осмысленным
                  действием на панели, когда ряд хода убран (замечание пользователя 2026-11-09). -->
@@ -296,7 +250,7 @@
               BorderThickness="0,0,0,1"
               Padding="6,2"
               MinHeight="{DynamicResource AppStatusHeight}">
-        <Grid ColumnDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
           <Button x:Name="MobileMenuButton"
                   Classes="app-icon"
                   AutomationProperties.Name="Меню партии"
@@ -345,6 +299,35 @@
                      VerticalAlignment="Center"
                      Classes="app-clock"
                      TextTrimming="None" />
+
+          <!-- Компактные кнопки шапки: «Подробности» и «Настройки» открывают модальные окна
+               поверх партии. Значки вектором, цель нажатия не ниже 44 точек. -->
+          <Button x:Name="MobileDetailsButton"
+                  Grid.Column="3"
+                  Classes="app-icon"
+                  Width="44"
+                  Height="44"
+                  MinWidth="44"
+                  MinHeight="44"
+                  Padding="4"
+                  AutomationProperties.Name="Подробности"
+                  ToolTip.Tip="Подробности партии">
+            <Path Width="22" Height="22" Stretch="Uniform"
+                  Data="F1 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,4 A8,8 0 1 0 12,20 A8,8 0 1 0 12,4 Z M11,10 h2 v7 h-2 z M11,6 h2 v2 h-2 z" />
+          </Button>
+          <Button x:Name="MobileSettingsButton"
+                  Grid.Column="4"
+                  Classes="app-icon"
+                  Width="44"
+                  Height="44"
+                  MinWidth="44"
+                  MinHeight="44"
+                  Padding="4"
+                  AutomationProperties.Name="Настройки"
+                  ToolTip.Tip="Настройки партии">
+            <Path Width="22" Height="22" Stretch="Uniform"
+                  Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,8.4 A3.6,3.6 0 1 0 12,15.6 A3.6,3.6 0 1 0 12,8.4 Z M10.6,1.6 h2.8 v4.4 h-2.8 z M10.6,18 h2.8 v4.4 h-2.8 z M1.6,10.6 h4.4 v2.8 h-4.4 z M18,10.6 h4.4 v2.8 h-4.4 z M17.2,3.4 L20.6,6.8 L17.2,10.2 L13.8,6.8 Z M6.8,3.4 L10.2,6.8 L6.8,10.2 L3.4,6.8 Z M6.8,13.8 L10.2,17.2 L6.8,20.6 L3.4,17.2 Z M17.2,13.8 L20.6,17.2 L17.2,20.6 L13.8,17.2 Z" />
+          </Button>
         </Grid>
       </Border>
 
@@ -828,6 +811,139 @@
          открываются поверх всего. -->
     <views:GameResultBanner x:Name="ResultBanner" />
 
+    <!-- Окно «Подробности партии»: модальная карточка поверх партии (на телефоне — шторка
+         снизу). Содержит статус, параметры, предварительный счёт, подсказку уровня и
+         переключатель территории. Партию открытие и закрытие не трогают. -->
+    <Border x:Name="DetailsOverlay"
+            IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
+            Classes="app-overlay">
+      <Border x:Name="DetailsDialog"
+              Classes="modal-card"
+              MaxWidth="460"
+              MaxHeight="640"
+              Margin="12"
+              Padding="0"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid x:Name="DetailsHeader"
+                Grid.Row="0"
+                ColumnDefinitions="*,Auto"
+                Margin="16,12,8,8">
+            <TextBlock x:Name="DetailsTitle"
+                       Classes="app-subtitle"
+                       Text="Подробности партии"
+                       VerticalAlignment="Center" />
+            <Button x:Name="DetailsCloseIconButton"
+                    Grid.Column="1"
+                    Content="×"
+                    Classes="app-icon"
+                    AutomationProperties.Name="Закрыть подробности"
+                    ToolTip.Tip="Закрыть" />
+          </Grid>
+
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        Padding="16,0">
+            <StackPanel Spacing="8">
+              <!-- Статус партии: «Идёт» или способ завершения. Привязка к модели, чтобы
+                   строка обновлялась вместе с партией без ручной пересборки. -->
+              <TextBlock x:Name="DetailsStatusText"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Text="{Binding Status}" />
+
+              <StackPanel x:Name="DesktopDetailsPanel" Spacing="6" IsVisible="False">
+                <!-- Способ завершения партии: «Завершена сдачей». На главном экране он повторял
+                     строку состояния, поэтому живёт в подробностях: кому нужно — развернёт. -->
+                <TextBlock x:Name="DesktopStatusReasonText"
+                           Classes="app-label"
+                           TextWrapping="Wrap"
+                           IsVisible="False" />
+
+                <!-- Сведения о партии одной строкой: соперник, номер хода и коми. -->
+                <TextBlock x:Name="DesktopStatsText"
+                           Classes="app-label"
+                           TextWrapping="Wrap" />
+
+                <!-- Разбор обеих систем словами: он нужен тому, кто проверяет счёт, а не тому,
+                     кто играет. Отдельное имя: строка короткого счёта стоит выше и заполняется
+                     тем же текстом, но живёт всегда. -->
+                <Border x:Name="DesktopResultCard"
+                        Classes="app-banner result-card"
+                        IsVisible="False"
+                        Padding="10"
+                        CornerRadius="8">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="DesktopResultHeadline" Classes="app-banner-title" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DesktopResultDetail" Classes="app-banner-detail" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="DesktopScoreJapaneseText"
+                           Classes="app-label"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="DesktopScoreChineseText"
+                           Classes="app-label"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="DesktopScoreDeadText"
+                           Classes="app-label"
+                           TextWrapping="Wrap" />
+
+                <!-- Технические строки счёта — только здесь: на главном экране они превращались
+                     в стену текста после каждой партии (жалоба пользователя 2026-11-09). -->
+                <TextBlock x:Name="DesktopPrisonersText"
+                           Classes="app-value"
+                           TextWrapping="Wrap"
+                           IsVisible="False" />
+                <TextBlock x:Name="DesktopBreakdownText"
+                           Classes="app-label"
+                           TextWrapping="Wrap"
+                           IsVisible="False" />
+
+                <!-- Расшифровка двух слов, которые новичок встречает первыми: «пленные» и «коми».
+                     Строка стоит рядом с числами, где эти слова действительно видны, и только
+                     в подробностях — в конце каждой партии на главном экране она была лишней. -->
+                <TextBlock x:Name="DesktopTermsHint"
+                           Classes="app-label"
+                           TextWrapping="Wrap"
+                           Text="Пленные — камни, снятые с доски. Коми — бонус белым за то, что чёрные ходят первыми." />
+
+                <!-- Подсказка о том, почему уровней с сетью нет: строка нужна, но показывается
+                     только когда есть что сказать. -->
+                <TextBlock x:Name="DesktopLevelHintText"
+                           Classes="app-label"
+                           TextWrapping="Wrap" />
+
+                <!-- После партии разметка территории уходит с главного экрана вместе с рядом
+                     действий: кнопка без хода — мёртвая. Кому нужен предпросмотр владения,
+                     найдёт его здесь. -->
+                <ToggleButton x:Name="DesktopDetailsTerritoryButton"
+                              Content="Показать территорию"
+                              Classes="app-toggle"
+                              IsVisible="False"
+                              IsChecked="{Binding ShowTerritory}"
+                              IsEnabled="{Binding CanToggleTerritory}" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Grid.Row="2"
+                  Padding="16,10"
+                  BorderBrush="{DynamicResource AppBorderBrush}"
+                  BorderThickness="0,1,0,0">
+            <Button x:Name="DetailsCloseButton"
+                    Content="Закрыть"
+                    Classes="app-action"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
     <!-- Подтверждение отмены партии: тот же вопрос, что у «Выхода», и по той же причине —
          одно неосторожное нажатие не должно уносить партию. Раньше «Отменить партию»
          обнуляла доску сразу, без диалога (дефект 1 QA 2026-10-17). Затемнение и карточка —
@@ -979,33 +1095,50 @@
       </Border>
     </Border>
 
-    <!-- Настройки — полноценный экран во всю высоту вида, а не карточка: подразделов три,
-         и в карточке 460×640 они не помещались (жалоба пользователя 2026-10-03). Сверху заголовок,
-         внизу — «Сохранить» и «Отмена» из самого вида настроек. На настольной раскладке те же
-         настройки показывает окно (SettingsWindow) — этот экран там не открывается. -->
+    <!-- Настройки партии: модальная карточка поверх партии (на телефоне — шторка снизу).
+         Внутри — тот же SettingsView, что и у окна SettingsWindow: «Сохранить» применяет,
+         «Отмена» и крестик откатывают снимок настроек, партия не сбрасывается. -->
     <Border x:Name="SettingsOverlay"
             IsVisible="False"
-            Background="{DynamicResource AppBackgroundBrush}">
-      <Border x:Name="SettingsCard"
-              HorizontalAlignment="Stretch"
-              VerticalAlignment="Stretch"
-              Background="{DynamicResource AppBackgroundBrush}">
-        <Grid RowDefinitions="Auto,*">
-          <Border x:Name="SettingsHeader"
-                  Grid.Row="0"
-                  Padding="10,8"
-                  BorderBrush="{DynamicResource AppBorderBrush}"
-                  BorderThickness="0,0,0,1">
-            <TextBlock x:Name="SettingsTitle"
-                       Classes="app-subtitle"
-                       Text="Настройка партии"
-                       VerticalAlignment="Center" />
-          </Border>
+            KeyboardNavigation.TabNavigation="Cycle"
+            Classes="app-overlay">
+      <Border x:Name="SettingsDialog"
+              Classes="modal-card"
+              MaxWidth="520"
+              MaxHeight="680"
+              Margin="12"
+              Padding="0"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <Border x:Name="SettingsCard"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Background="Transparent">
+          <Grid RowDefinitions="Auto,*">
+            <Border x:Name="SettingsHeader"
+                    Grid.Row="0"
+                    Padding="16,8,8,8"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="SettingsTitle"
+                           Classes="app-subtitle"
+                           Text="Настройка партии"
+                           VerticalAlignment="Center" />
+                <Button x:Name="SettingsCloseButton"
+                        Grid.Column="1"
+                        Content="×"
+                        Classes="app-icon"
+                        AutomationProperties.Name="Закрыть настройки"
+                        ToolTip.Tip="Закрыть без сохранения" />
+              </Grid>
+            </Border>
 
-          <!-- Прокрутка и низ экрана — внутри самого вида настроек: общий вид сам делит место
-               между подразделами и кнопками «Сохранить»/«Отмена». -->
-          <views:SettingsView x:Name="SettingsArea" Grid.Row="1" />
-        </Grid>
+            <!-- Прокрутка и низ экрана — внутри самого вида настроек: общий вид сам делит место
+                 между подразделами и кнопками «Сохранить»/«Отмена». -->
+            <views:SettingsView x:Name="SettingsArea" Grid.Row="1" />
+          </Grid>
+        </Border>
       </Border>
     </Border>
 

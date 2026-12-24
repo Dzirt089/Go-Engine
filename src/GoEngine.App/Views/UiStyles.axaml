@@ -100,8 +100,8 @@
   </Style>
 
   <!-- Главное действие: акцентная кнопка, один явный главный ход на экране.
-       Текст на акценте — «на акцент» (тёмный на светлом акценте тёмной темы), а не белый:
-       белый на #6CB6FF даёт 2:1 и не читается. -->
+       Текст на акценте — «на акцент» (AppOnAccentBrush), а не белый по умолчанию: в тёмной
+       теме акцент латунный и белый текст на нём не читается. -->
   <Style Selector="Button.app-primary">
     <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
     <Setter Property="MinWidth" Value="0" />
@@ -685,12 +685,12 @@
   </Style>
 
   <!-- Шторка снизу: меню партии. Скруглены только верхние углы — так шторка «выезжает» из края
-       экрана, а не висит карточкой. -->
+       экрана, а не висит карточкой. Верхние углы равны AppRadiusLarge (22). -->
   <Style Selector="Border.app-sheet">
     <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="CornerRadius" Value="20,20,0,0" />
+    <Setter Property="CornerRadius" Value="22,22,0,0" />
     <Setter Property="BoxShadow" Value="{DynamicResource AppShadowOverlay}" />
   </Style>
 

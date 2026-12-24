@@ -69,17 +69,20 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Объяснение_Счёта_Стоит_Только_В_Подробностях_Панели()
+    public void Объяснение_Счёта_Стоит_Только_В_Окне_Подробностей()
     {
         var (view, model) = Create();
         Finish(model);
+        var details = view.FindControl<Border>("DetailsOverlay")!;
         var layout = view.FindControl<Grid>("Layout")!;
 
         // Три величины — три блока: «стену» из японской и китайской строк читать нельзя
-        // (жалоба пользователя 2026-10-11). Каждая строка стоит ровно один раз.
-        Assert.Equal(1, CountTexts(layout, model.ScoreJapanese));
-        Assert.Equal(1, CountTexts(layout, model.ScoreChinese));
-        Assert.Equal(1, CountTexts(layout, model.ScoreDeadGroups));
+        // (жалоба пользователя 2026-10-11). Каждая строка стоит ровно один раз — в окне
+        // подробностей; на главной панели их нет.
+        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
+        Assert.Equal(1, CountTexts(details, model.ScoreChinese));
+        Assert.Equal(1, CountTexts(details, model.ScoreDeadGroups));
+        Assert.Equal(0, CountTexts(layout, model.ScoreJapanese));
         Assert.NotEqual(model.ScoreJapanese, model.ScoreChinese);
     }
 
@@ -708,11 +711,14 @@ public sealed class BoardViewTests
     [Fact]
     public void Шапка_Телефона_Не_Перегружена()
     {
-        // После замечания 2026-11-09 шестерёнка и «Пауза» ушли из шапки: в 360 точках
-        // они соседствовали с часами и статусом, и часть строки не читалась.
+        // После замечания 2026-11-09 «Пауза» ушла из шапки. «Подробности» и «Настройки»
+        // остались компактными кнопками со значками (Task 4) и открывают окна поверх партии.
         var (view, _) = Create();
 
-        Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
+        Assert.NotNull(view.FindControl<Button>("MobileDetailsButton"));
+        Assert.NotNull(view.FindControl<Button>("MobileSettingsButton"));
+        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("MobileDetailsButton")!));
+        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("MobileSettingsButton")!));
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
         Assert.NotNull(view.FindControl<TextBlock>("MobileTurnText"));
         Assert.NotNull(view.FindControl<TextBlock>("MobileClockText"));
@@ -1507,6 +1513,139 @@ public sealed class BoardViewTests
 
         Assert.False(view.FindControl<Border>("ColorDrawOverlay")!.IsVisible);
         Assert.Equal("белые", model.NetworkPlayerColorText);
+    }
+
+    [Fact]
+    public void Шапка_Партии_Содержит_Кнопки_Подробностей_И_Настроек()
+    {
+        var (view, _) = Create();
+        var details = view.FindControl<ToggleButton>("DesktopDetailsButton")!;
+        var settings = view.FindControl<Button>("DesktopSettingsButton")!;
+
+        Assert.Equal("Подробности", AutomationProperties.GetName(details));
+        Assert.Equal("Настройки", AutomationProperties.GetName(settings));
+        Assert.True(details.IsVisible);
+        Assert.True(settings.IsVisible);
+    }
+
+    [Fact]
+    public void Кнопка_Подробностей_Открывает_Окно_И_Не_Сбрасывает_Партию()
+    {
+        var (view, model) = Create();
+        var board = model.Board;
+        var toggle = view.FindControl<ToggleButton>("DesktopDetailsButton")!;
+
+        toggle.IsChecked = true;
+        Click(toggle);
+
+        Assert.True(view.IsDetailsShown);
+        Assert.NotNull(view.FindControl<Border>("DetailsDialog"));
+        Assert.Equal("Подробности партии", view.FindControl<TextBlock>("DetailsTitle")!.Text);
+        Assert.Same(board, model.Board);
+    }
+
+    [Fact]
+    public void Закрытие_Подробностей_Скрывает_Окно()
+    {
+        var (view, _) = Create();
+        view.ShowDetails();
+
+        Click(view.FindControl<Button>("DetailsCloseButton")!);
+
+        Assert.False(view.IsDetailsShown);
+        Assert.False(view.FindControl<StackPanel>("DesktopDetailsPanel")!.IsVisible);
+        Assert.False(view.FindControl<ToggleButton>("DesktopDetailsButton")!.IsChecked);
+    }
+
+    [Fact]
+    public void Крестик_Подробностей_Закрывает_Окно()
+    {
+        var (view, _) = Create();
+        view.ShowDetails();
+
+        Click(view.FindControl<Button>("DetailsCloseIconButton")!);
+
+        Assert.False(view.IsDetailsShown);
+    }
+
+    [Fact]
+    public void Подробности_Показывают_Статус_И_Синхронизируют_Территорию()
+    {
+        var (view, model) = Create();
+        Finish(model);
+        view.ShowDetails();
+
+        var territory = view.FindControl<ToggleButton>("DesktopDetailsTerritoryButton")!;
+        Assert.True(territory.IsVisible);
+        Assert.False(territory.IsChecked);
+
+        model.ShowTerritory = true;
+
+        Assert.True(territory.IsChecked);
+        Assert.True(view.FindControl<ToggleButton>("TerritoryButton")!.IsChecked);
+        Assert.Contains("Завершена", view.FindControl<TextBlock>("DetailsStatusText")!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Кнопка_Настроек_Открывает_Модальное_Окно()
+    {
+        var (view, model) = Create();
+        var board = model.Board;
+
+        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+
+        Assert.True(view.IsSettingsShown);
+        Assert.NotNull(view.FindControl<Border>("SettingsDialog"));
+        Assert.Equal("Настройка партии", view.FindControl<TextBlock>("SettingsTitle")!.Text);
+        Assert.Same(board, model.Board);
+    }
+
+    [Fact]
+    public void Крестик_Настроек_Откатывает_Правило_И_Не_Сбрасывает_Партию()
+    {
+        var (view, model) = Create();
+        var board = model.Board;
+        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+        ScoringBox(view).SelectedIndex = 1;
+
+        Click(view.FindControl<Button>("SettingsCloseButton")!);
+
+        Assert.False(view.IsSettingsShown);
+        Assert.Equal(ScoringRule.Japanese, model.ScoringRule);
+        Assert.Same(board, model.Board);
+    }
+
+    [Fact]
+    public void Сохранение_Настроек_Из_Шапки_Применяет_Уровень()
+    {
+        var (view, model) = Create();
+        var board = model.Board;
+        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+        SettingsBox(view, "LevelBox").SelectedIndex = 1;
+        var chosen = SettingsArea(view).Collect();
+
+        Click(SettingsButton(view, "SaveButton"));
+
+        Assert.False(view.IsSettingsShown);
+        Assert.Same(board, model.Board);
+        Assert.Equal(chosen.ToDifficultyLevel(), model.Settings.ToDifficultyLevel());
+    }
+
+    [Fact]
+    public void Мобильные_Кнопки_Шапки_Открывают_Окна()
+    {
+        var (view, model) = Create();
+
+        Click(view.FindControl<Button>("MobileDetailsButton")!);
+        Assert.True(view.IsDetailsShown);
+        Click(view.FindControl<Button>("DetailsCloseIconButton")!);
+        Assert.False(view.IsDetailsShown);
+
+        Click(view.FindControl<Button>("MobileSettingsButton")!);
+        Assert.True(view.IsSettingsShown);
+        Click(view.FindControl<Button>("SettingsCloseButton")!);
+        Assert.False(view.IsSettingsShown);
+        Assert.True(model.IsGameStarted == false);
     }
 
     /// <summary>Создаёт вид партии 9×9 вместе с его моделью представления.</summary>

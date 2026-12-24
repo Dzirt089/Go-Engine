@@ -5,32 +5,34 @@
        элементов. Палитра одна на настольную и мобильную версии: различается раскладка,
        а не цвета — иначе мобильный вид выглядел бы чужим для приложения.
 
-       Цвета живут в двух наборах — светлом и тёмном (ThemeDictionaries): тему выбирает игрок
-       («Меню» → «Оформление»), а по умолчанию берётся системная. Кисти берут виды через
-       DynamicResource, поэтому смена набора меняет вид сразу везде, без перезапуска.
+       Цвета живут в двух наборах — светлом «Тёплый кедр» и тёмном «Обсидиан и нефрит»
+       (ThemeDictionaries): тему выбирает игрок («Меню» → «Оформление»), а по умолчанию берётся
+       системная. Кисти берут виды через DynamicResource, поэтому смена набора меняет вид сразу
+       везде, без перезапуска.
 
-       Тёмный набор — это язык главного экрана (Home): глубокий фон #0B0F19, поверхности #151B26,
-       тонкая рамка #2A3444 и один акцент #6CB6FF. Светлый набор — та же система ролей,
-       но на светлых основаниях: акцент глубже (на белом светлый #6CB6FF не даёт контраста
-       WCAG), поэтому роль «акцент» сохраняется, а значение подбирается под подложку.
+       Светлый набор — тёплая бумага: фон #EFE8DB, поверхности #FFFCF6, рамка #D9CBB6 и один
+       глубокий акцент #9A521A. Тёмный набор — обсидиан и нефрит: глубокий фон #0B0F13,
+       поверхности #141B22, рамка #2A3540 и латунный акцент #C8A45C. Роль «акцент» в обоих
+       наборах одна, а значение подбирается под подложку: на светлом фоне нужен глубокий тон,
+       на тёмном — светлый.
 
        Контраст подобран расчётом, а не «на глаз»: основной текст на поверхности не ниже 12:1,
-       приглушённая подпись — 7:1, акцент и опасность — не ниже 6:1 (WCAG AA требует 4.5:1
-       для обычного текста). Пары проверяются тестом палитры (UiThemeContrastTests). -->
+       приглушённая подпись — не ниже 5:1, акцент и опасность — не ниже 4.5:1 (WCAG AA требует
+       4.5:1 для обычного текста). Пары проверяются тестом палитры (UiThemeContrastTests). -->
   <ResourceDictionary.ThemeDictionaries>
 
     <ResourceDictionary x:Key="Light">
 
       <!-- Поверхности: фон окна, карточки, приподнятые состояния, поля ввода и подложка доски. -->
-      <Color x:Key="AppBackgroundColor">#F3F5F9</Color>
-      <Color x:Key="AppSurfaceColor">#FFFFFF</Color>
-      <Color x:Key="AppSurfaceAltColor">#F6F8FB</Color>
-      <Color x:Key="AppBorderColor">#DDE3EC</Color>
-      <Color x:Key="AppBorderStrongColor">#BCC8D8</Color>
-      <Color x:Key="AppDividerColor">#E8EDF4</Color>
-      <Color x:Key="AppBoardBackdropColor">#E9EDF3</Color>
-      <Color x:Key="AppFieldColor">#F7F9FC</Color>
-      <Color x:Key="AppHoverColor">#EDF1F7</Color>
+      <Color x:Key="AppBackgroundColor">#EFE8DB</Color>
+      <Color x:Key="AppSurfaceColor">#FFFCF6</Color>
+      <Color x:Key="AppSurfaceAltColor">#F8F1E5</Color>
+      <Color x:Key="AppBorderColor">#D9CBB6</Color>
+      <Color x:Key="AppBorderStrongColor">#B9A688</Color>
+      <Color x:Key="AppDividerColor">#E8DCC8</Color>
+      <Color x:Key="AppBoardBackdropColor">#E8DDC9</Color>
+      <Color x:Key="AppFieldColor">#FBF6EC</Color>
+      <Color x:Key="AppHoverColor">#F1E6D4</Color>
       <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
       <SolidColorBrush x:Key="AppSurfaceBrush" Color="{StaticResource AppSurfaceColor}" />
       <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="{StaticResource AppSurfaceAltColor}" />
@@ -43,40 +45,40 @@
 
       <!-- Текст: основной и приглушённый. Подписи не соревнуются с содержимым, но остаются
            читаемыми на любой поверхности (не ниже 4.5:1). -->
-      <Color x:Key="AppTextColor">#131A24</Color>
-      <Color x:Key="AppTextMutedColor">#566578</Color>
+      <Color x:Key="AppTextColor">#2A2117</Color>
+      <Color x:Key="AppTextMutedColor">#6B5B45</Color>
       <SolidColorBrush x:Key="AppTextBrush" Color="{StaticResource AppTextColor}" />
       <SolidColorBrush x:Key="AppTextMutedBrush" Color="{StaticResource AppTextMutedColor}" />
 
-      <!-- Акцент: главное действие, выбранный раздел и фокус. На светлом фоне нужен глубже
-           «фирменного» синего: #6CB6FF дал бы 1.9:1 на белом — ниже любой нормы WCAG.
-           Поэтому роль та же, значение — под подложку. -->
-      <Color x:Key="AppAccentColor">#1F62C4</Color>
-      <Color x:Key="AppAccentSoftColor">#E7F0FF</Color>
-      <Color x:Key="AppAccentHoverColor">#1A56B0</Color>
-      <Color x:Key="AppAccentPressedColor">#154A96</Color>
+      <!-- Акцент: главное действие, выбранный раздел и фокус. Глубокий кедр #9A521A даёт
+           достаточный контраст и с кремовой подложкой, и с карточкой; светлый тон на светлом
+           фоне не прошёл бы порог WCAG. Роль та же, значение — под подложку. -->
+      <Color x:Key="AppAccentColor">#9A521A</Color>
+      <Color x:Key="AppAccentSoftColor">#F1E2CE</Color>
+      <Color x:Key="AppAccentHoverColor">#8A4614</Color>
+      <Color x:Key="AppAccentPressedColor">#7A3C0F</Color>
       <SolidColorBrush x:Key="AppAccentBrush" Color="{StaticResource AppAccentColor}" />
       <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{StaticResource AppAccentSoftColor}" />
       <SolidColorBrush x:Key="AppAccentHoverBrush" Color="{StaticResource AppAccentHoverColor}" />
       <SolidColorBrush x:Key="AppAccentPressedBrush" Color="{StaticResource AppAccentPressedColor}" />
-      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFF8EE" />
       <!-- Приглушённый текст на акценте: не полупрозрачность, а отдельный цвет с контрастом
            не ниже 4.5:1 к AppAccentColor (R-003). -->
-      <Color x:Key="AppOnAccentMutedColor">#E9EFF9</Color>
+      <Color x:Key="AppOnAccentMutedColor">#F3E3CC</Color>
       <SolidColorBrush x:Key="AppOnAccentMutedBrush" Color="{StaticResource AppOnAccentMutedColor}" />
 
       <!-- Состояния: завершённая партия и предупреждение. Опасность — глубокий красный:
-           на белой карточке он читается и как цвет, и как текст. -->
-      <SolidColorBrush x:Key="AppDangerBrush" Color="#B3261E" />
-      <SolidColorBrush x:Key="AppOverlayBrush" Color="#66000000" />
+           на кремовой карточке он читается и как цвет, и как текст. -->
+      <SolidColorBrush x:Key="AppDangerBrush" Color="#A0301F" />
+      <SolidColorBrush x:Key="AppOverlayBrush" Color="#6B2A2117" />
 
       <!-- Итог партии: подложка, рамка и цвет текста для победы, поражения и ничьей.
            Цвета мягкие: это подложка карточки, а не акцент — кислотный фон спорил бы с доской
            и мешал читать счёт. Пары подобраны так, чтобы текст был контрастен своей подложке
            (не ниже 5:1 по WCAG): итог должен читаться на светлом фоне без напряжения. -->
-      <Color x:Key="AppWinSoftColor">#E6F4EA</Color>
+      <Color x:Key="AppWinSoftColor">#E3F0DE</Color>
       <Color x:Key="AppWinBorderColor">#9CCFAF</Color>
-      <Color x:Key="AppWinTextColor">#1B6B3A</Color>
+      <Color x:Key="AppWinTextColor">#2B6437</Color>
       <SolidColorBrush x:Key="AppWinSoftBrush" Color="{StaticResource AppWinSoftColor}" />
       <SolidColorBrush x:Key="AppWinBorderBrush" Color="{StaticResource AppWinBorderColor}" />
       <SolidColorBrush x:Key="AppWinTextBrush" Color="{StaticResource AppWinTextColor}" />
@@ -88,17 +90,17 @@
       <SolidColorBrush x:Key="AppLoseBorderBrush" Color="{StaticResource AppLoseBorderColor}" />
       <SolidColorBrush x:Key="AppLoseTextBrush" Color="{StaticResource AppLoseTextColor}" />
 
-      <Color x:Key="AppDrawSoftColor">#EDF0F4</Color>
-      <Color x:Key="AppDrawBorderColor">#C3CBD6</Color>
-      <Color x:Key="AppDrawTextColor">#3F4C5A</Color>
+      <Color x:Key="AppDrawSoftColor">#EDEAE2</Color>
+      <Color x:Key="AppDrawBorderColor">#C9C0AE</Color>
+      <Color x:Key="AppDrawTextColor">#4A4438</Color>
       <SolidColorBrush x:Key="AppDrawSoftBrush" Color="{StaticResource AppDrawSoftColor}" />
       <SolidColorBrush x:Key="AppDrawBorderBrush" Color="{StaticResource AppDrawBorderColor}" />
       <SolidColorBrush x:Key="AppDrawTextBrush" Color="{StaticResource AppDrawTextColor}" />
 
       <!-- Тени: в светлой теме именно они отделяют карточку от фона, в тёмной — работают
            как лёгкая глубина, а основную работу делают рамка и уровни поверхности. -->
-      <BoxShadows x:Key="AppShadowCard">0 4 16 0 #12000000</BoxShadows>
-      <BoxShadows x:Key="AppShadowOverlay">0 18 48 0 #2E000000</BoxShadows>
+      <BoxShadows x:Key="AppShadowCard">0 18 44 0 #24462D12</BoxShadows>
+      <BoxShadows x:Key="AppShadowOverlay">0 18 48 0 #332A2117</BoxShadows>
 
       <!-- Кисти Fluent, которые используют виды (панели, шапки, подсказки). В Avalonia имена
            SystemControl* пришли из WinUI; их значения — серые по умолчанию, поэтому виды
@@ -141,9 +143,9 @@
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource AppAccentColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource AppAccentHoverColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{StaticResource AppAccentPressedColor}" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFF8EE" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFF8EE" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFF8EE" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource AppBorderStrongColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="{StaticResource AppAccentColor}" />
 
@@ -159,17 +161,17 @@
 
     <ResourceDictionary x:Key="Dark">
 
-      <!-- Поверхности: не чистый чёрный, а тональные уровни, как на главном экране.
-           Фон #0B0F19 глубже поверхности #151B26: карточки читаются как слои, а не как пятна. -->
-      <Color x:Key="AppBackgroundColor">#0B0F19</Color>
-      <Color x:Key="AppSurfaceColor">#151B26</Color>
-      <Color x:Key="AppSurfaceAltColor">#1C2533</Color>
-      <Color x:Key="AppBorderColor">#2A3444</Color>
-      <Color x:Key="AppBorderStrongColor">#3B4A60</Color>
-      <Color x:Key="AppDividerColor">#212A38</Color>
-      <Color x:Key="AppBoardBackdropColor">#070A12</Color>
-      <Color x:Key="AppFieldColor">#101725</Color>
-      <Color x:Key="AppHoverColor">#1F2A3A</Color>
+      <!-- Поверхности: не чистый чёрный, а тональные уровни обсидиана.
+           Фон #0B0F13 глубже поверхности #141B22: карточки читаются как слои, а не как пятна. -->
+      <Color x:Key="AppBackgroundColor">#0B0F13</Color>
+      <Color x:Key="AppSurfaceColor">#141B22</Color>
+      <Color x:Key="AppSurfaceAltColor">#1A242D</Color>
+      <Color x:Key="AppBorderColor">#2A3540</Color>
+      <Color x:Key="AppBorderStrongColor">#3D4C5A</Color>
+      <Color x:Key="AppDividerColor">#1F2A33</Color>
+      <Color x:Key="AppBoardBackdropColor">#070A0D</Color>
+      <Color x:Key="AppFieldColor">#10161C</Color>
+      <Color x:Key="AppHoverColor">#1E2A34</Color>
       <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
       <SolidColorBrush x:Key="AppSurfaceBrush" Color="{StaticResource AppSurfaceColor}" />
       <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="{StaticResource AppSurfaceAltColor}" />
@@ -182,29 +184,30 @@
 
       <!-- Текст: 14:1 на поверхности и 7:1 у приглушённого — читается и на телефоне на солнце,
            и на большом экране ночью. -->
-      <Color x:Key="AppTextColor">#E8EDF5</Color>
-      <Color x:Key="AppTextMutedColor">#9FAEC0</Color>
+      <Color x:Key="AppTextColor">#EEE7D8</Color>
+      <Color x:Key="AppTextMutedColor">#A6B2B2</Color>
       <SolidColorBrush x:Key="AppTextBrush" Color="{StaticResource AppTextColor}" />
       <SolidColorBrush x:Key="AppTextMutedBrush" Color="{StaticResource AppTextMutedColor}" />
 
-      <!-- Акцент — тот самый #6CB6FF с главного экрана. Текст и значки на нём тёмные
-           (#0B0F19): светлый акцент требует тёмного «на акценте», иначе 2:1. -->
-      <Color x:Key="AppAccentColor">#6CB6FF</Color>
-      <Color x:Key="AppAccentSoftColor">#1D3049</Color>
-      <Color x:Key="AppAccentHoverColor">#8CC7FF</Color>
-      <Color x:Key="AppAccentPressedColor">#54A6F7</Color>
+      <!-- Латунь #C8A45C — единственный акцент тёмной темы. Текст и значки на ней тёмные
+           (#17130B): светлый латунный акцент требует тёмного «на акценте», иначе 2:1 и
+           не читается. -->
+      <Color x:Key="AppAccentColor">#C8A45C</Color>
+      <Color x:Key="AppAccentSoftColor">#2A271E</Color>
+      <Color x:Key="AppAccentHoverColor">#E0BE77</Color>
+      <Color x:Key="AppAccentPressedColor">#D3AE63</Color>
       <SolidColorBrush x:Key="AppAccentBrush" Color="{StaticResource AppAccentColor}" />
       <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{StaticResource AppAccentSoftColor}" />
       <SolidColorBrush x:Key="AppAccentHoverBrush" Color="{StaticResource AppAccentHoverColor}" />
       <SolidColorBrush x:Key="AppAccentPressedBrush" Color="{StaticResource AppAccentPressedColor}" />
-      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#0B0F19" />
-      <!-- На светлом акценте тёмной темы приглушённый текст остаётся тёмным: 7.63:1 (R-003). -->
-      <Color x:Key="AppOnAccentMutedColor">#152030</Color>
+      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#17130B" />
+      <!-- На светлом акценте тёмной темы приглушённый текст остаётся тёмным: 5.4:1 (R-003). -->
+      <Color x:Key="AppOnAccentMutedColor">#3A3122</Color>
       <SolidColorBrush x:Key="AppOnAccentMutedBrush" Color="{StaticResource AppOnAccentMutedColor}" />
 
       <!-- Состояния -->
-      <SolidColorBrush x:Key="AppDangerBrush" Color="#FF8A80" />
-      <SolidColorBrush x:Key="AppOverlayBrush" Color="#99070C14" />
+      <SolidColorBrush x:Key="AppDangerBrush" Color="#FF9A8A" />
+      <SolidColorBrush x:Key="AppOverlayBrush" Color="#A6000000" />
 
       <!-- Итог партии: те же роли, что и в светлой теме, но подложки тёмные, а текст светлый —
            карточка итога читается на тёмном фоне и не спорит с доской. -->
@@ -229,10 +232,9 @@
       <SolidColorBrush x:Key="AppDrawBorderBrush" Color="{StaticResource AppDrawBorderColor}" />
       <SolidColorBrush x:Key="AppDrawTextBrush" Color="{StaticResource AppDrawTextColor}" />
 
-      <!-- Тени в тёмной теме почти не видны — глубину дают уровни поверхности и рамка.
-           Это намеренно: чёрная тень на почти чёрном фоне выглядела бы грязным пятном. -->
-      <BoxShadows x:Key="AppShadowCard">0 6 20 0 #59000000</BoxShadows>
-      <BoxShadows x:Key="AppShadowOverlay">0 18 48 0 #B3000000</BoxShadows>
+      <!-- Тени: глубже и заметнее, но всё ещё мягкие — обсидиан даёт место для тени. -->
+      <BoxShadows x:Key="AppShadowCard">0 22 48 0 #6B000000</BoxShadows>
+      <BoxShadows x:Key="AppShadowOverlay">0 28 64 0 #B3000000</BoxShadows>
 
       <!-- Кисти Fluent, которые используют виды (панели, шапки, подсказки): см. комментарий
            в светлой теме. -->
@@ -272,9 +274,9 @@
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource AppAccentColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource AppAccentHoverColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{StaticResource AppAccentPressedColor}" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#0B0F19" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#0B0F19" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#0B0F19" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#17130B" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#17130B" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#17130B" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource AppBorderStrongColor}" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="{StaticResource AppAccentColor}" />
 
@@ -293,8 +295,8 @@
   <!-- Радиусы Fluent: ими живут кнопки, поля, всплывающие списки и вкладки. Переопределение
        в теме — единственный способ дать им один ритм со своими карточками, не переписывая
        шаблоны элементов управления. -->
-  <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
-  <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">12</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
   <x:Double x:Key="TextControlThemeMinHeight">48</x:Double>
   <Thickness x:Key="TextControlThemePadding">12,10</Thickness>
 
@@ -313,10 +315,13 @@
   <x:Double x:Key="AppFontNav">11</x:Double>
 
   <!-- Радиусы: один ритм на всё приложение. Small — кнопки и поля, Medium — карточки,
-       Large — шторки и крупные поверхности, Pill — круглые подложки значков. -->
+       Large — шторки и крупные поверхности, Panel — панели-диалоги, Pill — круглые подложки значков.
+       Small и Medium совпадают с PlatformMetrics (Desktop): 8 и 14 — расхождение ловит
+       UiThemeMetricsTests. -->
   <CornerRadius x:Key="AppRadiusSmall">8</CornerRadius>
   <CornerRadius x:Key="AppRadiusMedium">14</CornerRadius>
-  <CornerRadius x:Key="AppRadiusLarge">20</CornerRadius>
+  <CornerRadius x:Key="AppRadiusLarge">22</CornerRadius>
+  <CornerRadius x:Key="AppRadiusPanel">26</CornerRadius>
   <CornerRadius x:Key="AppRadiusPill">999</CornerRadius>
 
   <!-- Отступы -->

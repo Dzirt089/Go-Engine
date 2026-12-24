@@ -13,6 +13,68 @@
        относится, и по каждой строке попадает палец (высота строки 56 точек, значок 22).
        Значки нарисованы векторами: значкового шрифта в проекте нет, а тянуть пакет значков
        ради четырёх фигур незачем. -->
+
+  <!-- Пункт выбора оформления — строка-карточка с поверхностью, рамкой и галочкой выбранного.
+       Цвета и радиус берутся из токенов темы: переключение «Тёплый кедр» ↔ «Обсидиан и нефрит»
+       перекрашивает и само меню. Выбранный пункт дополнительно выделен мягкой подложкой
+       и рамкой акцента, чтобы выбор читался и без мелкой галочки. -->
+  <UserControl.Styles>
+
+    <Style Selector="Button.app-theme-option">
+      <Setter Property="MinHeight" Value="56" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.app-theme-option /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+    </Style>
+
+    <Style Selector="Button.app-theme-option:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Button.app-theme-option:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Button.app-theme-option.selected">
+      <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    </Style>
+
+    <Style Selector="Path.app-theme-icon">
+      <Setter Property="Fill" Value="{DynamicResource AppTextMutedBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.app-theme-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.app-theme-caption">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+  </UserControl.Styles>
+
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="16" Spacing="16">
 
@@ -172,92 +234,118 @@
         </Border>
       </StackPanel>
 
-      <!-- Оформление: тема приложения. Три строки с пометкой текущей — тем же способом, что
-           и выбор режима: игрок видит, что включено, и меняет одним касанием.
-           Тема — свойство приложения, а не партии, поэтому её место здесь (замечание 2026-10-07). -->
+      <!-- Оформление: единый выбор внешнего вида всей игры. Три пункта-карточки с галочкой
+           выбранного — тот же способ, что у выбора экрана: игрок видит, что включено, и меняет
+           одним касанием. «Авто» следует системной теме (светлая — кедр, тёмная — обсидиан),
+           явные пункты включают скин целиком. Тема — свойство приложения, а не партии, поэтому
+           её место здесь (замечание 2026-10-07). -->
       <StackPanel Spacing="6">
         <TextBlock Classes="app-section" Text="Оформление" />
-        <Border Classes="app-card">
-          <StackPanel>
+        <StackPanel Spacing="8">
 
-            <Button x:Name="ThemeSystemRow"
-                    Classes="app-menu-row"
-                    AutomationProperties.Name="Тема как в системе"
-                    AutomationProperties.ItemStatus="{Binding SystemThemeStatus}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <!-- Монитор: тема приходит от системы. -->
-                <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="M3,5 h18 v11 h-18 z M8,18 h8 v2 h-8 z" />
-                <TextBlock Grid.Column="1"
-                           Margin="14,0,8,0"
-                           Text="Как в системе"
-                           VerticalAlignment="Center" />
-                <Path x:Name="ThemeSystemCheck"
-                      Grid.Column="2"
-                      Classes="app-check"
-                      Width="20"
-                      Height="20"
-                      Stretch="Uniform"
-                      VerticalAlignment="Center"
-                      IsVisible="{Binding IsSystemTheme}"
-                      Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
-              </Grid>
-            </Button>
+          <Button x:Name="ThemeSystemRow"
+                  Classes="app-theme-option"
+                  Classes.selected="{Binding IsSystemTheme}"
+                  AutomationProperties.Name="Авто · как в системе"
+                  AutomationProperties.ItemStatus="{Binding SystemThemeStatus}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <!-- Монитор: «Авто» берёт оформление из системной темы. -->
+              <Path Classes="app-theme-icon"
+                    Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Data="M3,5 h18 v11 h-18 z M8,18 h8 v2 h-8 z" />
+              <StackPanel Grid.Column="1"
+                          Margin="14,0,8,0"
+                          Spacing="2"
+                          VerticalAlignment="Center">
+                <TextBlock Classes="app-theme-title"
+                           Text="Авто · как в системе" />
+                <TextBlock Classes="app-theme-caption"
+                           Text="Светлая тема — тёплый кедр, тёмная — обсидиан" />
+              </StackPanel>
+              <Path x:Name="ThemeSystemCheck"
+                    Grid.Column="2"
+                    Classes="app-check"
+                    Width="20"
+                    Height="20"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding IsSystemTheme}"
+                    Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
+            </Grid>
+          </Button>
 
-            <Border Classes="app-divider" />
+          <Button x:Name="ThemeLightRow"
+                  Classes="app-theme-option"
+                  Classes.selected="{Binding IsLightTheme}"
+                  AutomationProperties.Name="Тёплый кедр"
+                  AutomationProperties.ItemStatus="{Binding LightThemeStatus}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <!-- Солнце: круг и четыре луча — светлый скин «Тёплый кедр». -->
+              <Path Classes="app-theme-icon"
+                    Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Data="M12,7 A5,5 0 1 1 12,17 A5,5 0 1 1 12,7 Z M11,1.5 h2 v3 h-2 z M11,19.5 h2 v3 h-2 z M1.5,11 h3 v2 h-3 z M19.5,11 h3 v2 h-3 z" />
+              <StackPanel Grid.Column="1"
+                          Margin="14,0,8,0"
+                          Spacing="2"
+                          VerticalAlignment="Center">
+                <TextBlock Classes="app-theme-title"
+                           Text="Тёплый кедр" />
+                <TextBlock Classes="app-theme-caption"
+                           Text="Тёплая светлая тема всей игры" />
+              </StackPanel>
+              <Path x:Name="ThemeLightCheck"
+                    Grid.Column="2"
+                    Classes="app-check"
+                    Width="20"
+                    Height="20"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding IsLightTheme}"
+                    Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
+            </Grid>
+          </Button>
 
-            <Button x:Name="ThemeLightRow"
-                    Classes="app-menu-row"
-                    AutomationProperties.Name="Светлая тема"
-                    AutomationProperties.ItemStatus="{Binding LightThemeStatus}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <!-- Солнце: круг и четыре луча. -->
-                <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="M12,7 A5,5 0 1 1 12,17 A5,5 0 1 1 12,7 Z M11,1.5 h2 v3 h-2 z M11,19.5 h2 v3 h-2 z M1.5,11 h3 v2 h-3 z M19.5,11 h3 v2 h-3 z" />
-                <TextBlock Grid.Column="1"
-                           Margin="14,0,8,0"
-                           Text="Светлая"
-                           VerticalAlignment="Center" />
-                <Path x:Name="ThemeLightCheck"
-                      Grid.Column="2"
-                      Classes="app-check"
-                      Width="20"
-                      Height="20"
-                      Stretch="Uniform"
-                      VerticalAlignment="Center"
-                      IsVisible="{Binding IsLightTheme}"
-                      Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
-              </Grid>
-            </Button>
+          <Button x:Name="ThemeDarkRow"
+                  Classes="app-theme-option"
+                  Classes.selected="{Binding IsDarkTheme}"
+                  AutomationProperties.Name="Обсидиан и нефрит"
+                  AutomationProperties.ItemStatus="{Binding DarkThemeStatus}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <!-- Месяц: из двух кругов правилом EvenOdd (F0) остаётся серп — тёмный скин. -->
+              <Path Classes="app-theme-icon"
+                    Width="22"
+                    Height="22"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Data="F0 M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 Z M15.5,3 A9,9 0 1 0 15.5,21 A9,9 0 1 0 15.5,3 Z" />
+              <StackPanel Grid.Column="1"
+                          Margin="14,0,8,0"
+                          Spacing="2"
+                          VerticalAlignment="Center">
+                <TextBlock Classes="app-theme-title"
+                           Text="Обсидиан и нефрит" />
+                <TextBlock Classes="app-theme-caption"
+                           Text="Тёмная тема с латунным акцентом" />
+              </StackPanel>
+              <Path x:Name="ThemeDarkCheck"
+                    Grid.Column="2"
+                    Classes="app-check"
+                    Width="20"
+                    Height="20"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding IsDarkTheme}"
+                    Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
+            </Grid>
+          </Button>
 
-            <Border Classes="app-divider" />
-
-            <Button x:Name="ThemeDarkRow"
-                    Classes="app-menu-row"
-                    AutomationProperties.Name="Тёмная тема"
-                    AutomationProperties.ItemStatus="{Binding DarkThemeStatus}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <!-- Месяц: из двух кругов правилом EvenOdd (F0) остаётся серп. -->
-                <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="F0 M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 Z M15.5,3 A9,9 0 1 0 15.5,21 A9,9 0 1 0 15.5,3 Z" />
-                <TextBlock Grid.Column="1"
-                           Margin="14,0,8,0"
-                           Text="Тёмная"
-                           VerticalAlignment="Center" />
-                <Path x:Name="ThemeDarkCheck"
-                      Grid.Column="2"
-                      Classes="app-check"
-                      Width="20"
-                      Height="20"
-                      Stretch="Uniform"
-                      VerticalAlignment="Center"
-                      IsVisible="{Binding IsDarkTheme}"
-                      Data="M9.6,16.2 L5.4,12 L4,13.4 L9.6,19 L20,8.6 L18.6,7.2 Z" />
-              </Grid>
-            </Button>
-
-          </StackPanel>
-        </Border>
+        </StackPanel>
       </StackPanel>
 
       <!-- Отказ сохранения оформления: тема уже применена, но выбор не записался в файл.

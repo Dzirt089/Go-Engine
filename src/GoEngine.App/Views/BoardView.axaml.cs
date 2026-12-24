@@ -126,6 +126,9 @@ public sealed partial class BoardView : UserControl
     private readonly Border? _desktopBoardHost;
     private readonly Border? _mobileBoardHost;
     private readonly Border? _overlay;
+    private readonly Border? _settingsDialog;
+    private readonly Border? _detailsOverlay;
+    private readonly Border? _detailsDialog;
     private readonly Border? _abortOverlay;
     private readonly Border? _finishOverlay;
 
@@ -134,6 +137,12 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Фокус подтверждения конца партии: захват, удержание и возврат.</summary>
     private readonly ModalFocus _finishFocus = new();
+
+    /// <summary>Фокус окна «Подробности партии»: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _detailsFocus = new();
+
+    /// <summary>Фокус окна «Настройки»: захват, удержание и возврат.</summary>
+    private readonly ModalFocus _settingsFocus = new();
     private readonly SettingsView? _settingsView;
     private readonly TextBlock? _hint;
     private readonly TextBlock? _mobileHint;
@@ -310,6 +319,9 @@ public sealed partial class BoardView : UserControl
         _desktopBoardHost = this.FindControl<Border>("DesktopBoardHost");
         _mobileBoardHost = this.FindControl<Border>("MobileBoardHost");
         _overlay = this.FindControl<Border>("SettingsOverlay");
+        _settingsDialog = this.FindControl<Border>("SettingsDialog");
+        _detailsOverlay = this.FindControl<Border>("DetailsOverlay");
+        _detailsDialog = this.FindControl<Border>("DetailsDialog");
         _abortOverlay = this.FindControl<Border>("AbortOverlay");
         _finishOverlay = this.FindControl<Border>("FinishOverlay");
         _settingsView = this.FindControl<SettingsView>("SettingsArea");
@@ -444,10 +456,15 @@ public sealed partial class BoardView : UserControl
         WireButton("ColorDrawBlackButton", OnColorDrawBlackClick);
         WireButton("ColorDrawWhiteButton", OnColorDrawWhiteClick);
 
-        // Шапка партии: меню партии (☰) и «Настройка партии» (шестерёнка). Обе кнопки —
-        // мобильные: на настольной раскладке те же действия даёт меню-бар окна.
+        // Шапка партии: меню партии (☰), «Подробности» и «Настройки». Кнопки открывают
+        // модальные окна поверх партии и не сбрасывают её.
         WireButton("MobileMenuButton", OnMobileMenuClick);
-        WireButton("MobileSettingsButton", OnSettingsClick);
+        WireButton("MobileDetailsButton", OnMobileDetailsClick);
+        WireButton("MobileSettingsButton", OnSettingsModalClick);
+        WireButton("DesktopSettingsButton", OnSettingsModalClick);
+        WireButton("DetailsCloseButton", OnDetailsCloseClick);
+        WireButton("DetailsCloseIconButton", OnDetailsCloseClick);
+        WireButton("SettingsCloseButton", OnSettingsCloseClick);
 
         // Меню партии: те же действия, что у пунктов меню окна на настольной раскладке, —
         // своих обработчиков у пунктов меню нет, они лишь закрывают шторку перед действием.
@@ -546,6 +563,9 @@ public sealed partial class BoardView : UserControl
     /// <summary>Экран «Настройка партии» показан.</summary>
     public bool IsSettingsShown => _overlay?.IsVisible == true;
 
+    /// <summary>Окно «Подробности партии» показано.</summary>
+    public bool IsDetailsShown => _detailsOverlay?.IsVisible == true;
+
     /// <summary>Показано подтверждение отмены партии.</summary>
     /// <remarks>
     /// Нужно оболочке: системная кнопка «Назад» на телефоне закрывает сначала вопрос, а партию
@@ -616,6 +636,54 @@ public sealed partial class BoardView : UserControl
 
         SetConfirmBackgroundEnabled(true);
         _finishFocus.Hide(_finishOverlay);
+    }
+
+    /// <summary>Показывает окно «Подробности партии» поверх партии.</summary>
+    /// <remarks>
+    /// Партию окно не трогает: поля подробностей заполняет модель представления, а закрытие
+    /// лишь прячет слой. На телефоне та же карточка становится шторкой снизу.
+    /// </remarks>
+    public void ShowDetails()
+    {
+        if (_detailsOverlay is null)
+        {
+            return;
+        }
+
+        if (_desktopDetails is not null)
+        {
+            _desktopDetails.IsVisible = true;
+        }
+
+        if (_desktopDetailsButton is not null)
+        {
+            _desktopDetailsButton.IsChecked = true;
+        }
+
+        _detailsFocus.Show(_detailsOverlay, this.FindControl<Button>("DetailsCloseButton"));
+        SetConfirmBackgroundEnabled(false);
+    }
+
+    /// <summary>Закрывает окно «Подробности партии»: партия продолжается.</summary>
+    public void HideDetails()
+    {
+        if (_detailsOverlay is null)
+        {
+            return;
+        }
+
+        if (_desktopDetails is not null)
+        {
+            _desktopDetails.IsVisible = false;
+        }
+
+        if (_desktopDetailsButton is not null)
+        {
+            _desktopDetailsButton.IsChecked = false;
+        }
+
+        SetConfirmBackgroundEnabled(true);
+        _detailsFocus.Hide(_detailsOverlay);
     }
 
     /// <summary>Включает и выключает фон под модальным подтверждением.</summary>
@@ -826,14 +894,35 @@ public sealed partial class BoardView : UserControl
             return;
         }
 
+        ShowSettingsOverlay();
+    }
+
+    /// <summary>Показывает настройки модальной карточкой поверх партии.</summary>
+    /// <remarks>
+    /// Так открывают настройки кнопки «Настройки» в шапке партии: на настольной раскладке
+    /// окно SettingsWindow остаётся путём меню окна, а здесь тот же SettingsView показан
+    /// поверх доски и не сбрасывает партию.
+    /// </remarks>
+    public void ShowSettingsModal()
+    {
+        _settingsOnOpen = ViewModel.Settings;
+        ShowSettingsOverlay();
+    }
+
+    /// <summary>Инициализирует вид настроек снимком и показывает слой поверх партии.</summary>
+    private void ShowSettingsOverlay()
+    {
         // Значения для показа берутся у модели: она один источник правды, поэтому диалог
         // не может показать «25 кю», когда партия играет «10 кю» (жалоба 2026-10-03).
         _settingsView?.Initialize(_settingsOnOpen, ViewModel.HasModelFor);
 
-        if (_overlay is not null)
+        if (_overlay is null)
         {
-            _overlay.IsVisible = true;
+            return;
         }
+
+        _settingsFocus.Show(_overlay, _settingsView?.FindControl<Button>("SaveButton"));
+        SetConfirmBackgroundEnabled(false);
     }
 
     /// <summary>Показывает настройки перед новой партией: «Готово» начнёт её.</summary>
@@ -1309,6 +1398,30 @@ public sealed partial class BoardView : UserControl
             _resultBanner.IsTouch = mobile;
         }
 
+        // Модальные карточки на телефоне становятся шторками снизу, на десктопе — карточками
+        // по центру. Класс и выравнивание переключаются вместе с раскладкой.
+        ApplyModalShape(_detailsDialog, mobile);
+        ApplyModalShape(_settingsDialog, mobile);
+    }
+
+    /// <summary>Переключает форму модальной карточки: шторка снизу на телефоне, карточка по центру.</summary>
+    /// <param name="dialog">Карточка модального слоя.</param>
+    /// <param name="mobile">Мобильная раскладка.</param>
+    private static void ApplyModalShape(Border? dialog, bool mobile)
+    {
+        if (dialog is null)
+        {
+            return;
+        }
+
+        dialog.Classes.Set("bottom-sheet", mobile);
+        dialog.HorizontalAlignment = mobile
+            ? Avalonia.Layout.HorizontalAlignment.Stretch
+            : Avalonia.Layout.HorizontalAlignment.Center;
+        dialog.VerticalAlignment = mobile
+            ? Avalonia.Layout.VerticalAlignment.Bottom
+            : Avalonia.Layout.VerticalAlignment.Center;
+        dialog.Margin = mobile ? new Thickness(0) : new Thickness(12);
     }
 
     /// <summary>Переносит доску в другую раскладку.</summary>
@@ -1488,9 +1601,10 @@ public sealed partial class BoardView : UserControl
 
         // «Подробности» — не AI-элемент: там разбор счёта, пленные и способ завершения.
         // Поэтому панель есть и в сети; скрываются только строки про уровень ИИ (списком выше).
-        if (_desktopDetails is not null)
+        // Видимость самой панели держит окно подробностей, а не пересборка панели.
+        if (_desktopDetails is not null && _detailsOverlay?.IsVisible != true)
         {
-            _desktopDetails.IsVisible = _desktopDetailsButton?.IsChecked == true;
+            _desktopDetails.IsVisible = false;
         }
 
         var opponentName = NetworkAvatars.NameOf(ViewModel.NetworkOpponentAvatarId);
@@ -1980,7 +2094,8 @@ public sealed partial class BoardView : UserControl
 
         if (_overlay is not null)
         {
-            _overlay.IsVisible = false;
+            SetConfirmBackgroundEnabled(true);
+            _settingsFocus.Hide(_overlay);
         }
     }
 
@@ -2158,15 +2273,63 @@ public sealed partial class BoardView : UserControl
         }
     }
 
-    /// <summary>Раскрывает и сворачивает подробности настольной панели.</summary>
+    /// <summary>Открывает или закрывает окно подробностей по переключателю «Подробности».</summary>
     /// <param name="sender">Переключатель «Подробности».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnDetailsToggleClick(object? sender, RoutedEventArgs e)
     {
-        if (_desktopDetails is not null)
+        if (_desktopDetailsButton?.IsChecked == true)
         {
-            _desktopDetails.IsVisible = _desktopDetailsButton?.IsChecked == true;
+            ShowDetails();
         }
+        else
+        {
+            HideDetails();
+        }
+    }
+
+    /// <summary>Кнопка «Подробности» в шапке телефона открывает окно подробностей.</summary>
+    /// <param name="sender">Кнопка шапки.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnMobileDetailsClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        ShowDetails();
+    }
+
+    /// <summary>Закрывает окно подробностей: крестик и кнопка «Закрыть».</summary>
+    /// <param name="sender">Кнопка закрытия.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnDetailsCloseClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        HideDetails();
+    }
+
+    /// <summary>Кнопка «Настройки» в шапке партии открывает модальное окно настроек.</summary>
+    /// <param name="sender">Кнопка шапки.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnSettingsModalClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        ShowSettingsModal();
+    }
+
+    /// <summary>Крестик в заголовке настроек закрывает окно без сохранения.</summary>
+    /// <param name="sender">Кнопка закрытия.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnSettingsCloseClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        CancelSettings();
     }
 
     /// <summary>Обрабатывает щелчок по доске.</summary>
