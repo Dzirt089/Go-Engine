@@ -29,8 +29,8 @@ public sealed class DesktopUpdateInstaller : IUpdateInstaller
                 return "linux-x64";
             }
 
-            // Сборки macOS различаются процессором: arm64 и x64 — разные файлы в манифесте.
-            return RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "osx-arm64" : "osx-x64";
+            // В манифесте для macOS один файл osx-x64; на Apple Silicon он идёт через Rosetta.
+            return "osx-x64";
         }
     }
 

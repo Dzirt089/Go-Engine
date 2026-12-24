@@ -175,8 +175,8 @@ src/
 - `./check.ps1` (Windows) или `./check.sh` (Linux, macOS) — полная проверка: сборка решения,
   три тестовых проекта и все проверочные режимы приложения. Флаг `--skip-stress` пропускает
   проверку нагрузки.
-- `./build.ps1` и `./build.sh` — локальная проверочная сборка под четыре платформы (`win-x64`,
-  `linux-x64`, `osx-x64`, `osx-arm64`) в `artifacts/`; установщик, архивы и APK — только CI.
+- `./build.ps1` и `./build.sh` — локальная проверочная сборка под три платформы (`win-x64`,
+  `linux-x64`, `osx-x64`) в `artifacts/`; установщик, архивы и APK — только CI.
 - `.github/workflows/ci.yml` — та же проверка на сборочном агенте (Linux — `check.sh`-эквивалент
   по шагам, включая `--stress` и аудит пакетов; Windows — `./check.ps1` целиком; Android —
   Debug-сборка головы без подписи). Проверочные режимы не открывают окно, поэтому агент
@@ -185,7 +185,7 @@ src/
   с `./check.sh`.
 - `.github/workflows/release.yml` — релиз по тегу `v*` или вручную из вкладки Actions:
   checkout по тегу, проверка проекта (`check.sh`), затем самодостаточные сборки `win-x64`,
-  `linux-x64`, `osx-x64`, `osx-arm64` и APK для Android, `update.json`; всё складывается
+  `linux-x64`, `osx-x64` и APK для Android, `update.json`; всё складывается
   в релиз на GitHub, существующий релиз тега не перезаписывается.
 - `dotnet run --project src/GoEngine.App.Desktop` — запуск игры.
 
@@ -284,8 +284,7 @@ Linux `~/.config/goengine/logs`, macOS `~/Library/Logs/GoEngine`; на Android �
     "win-x64":   { "name": "GoEngine-Setup.exe", "url": "https://…/releases/download/v0.2.15/GoEngine-Setup.exe", "size": 154800000, "sha256": "…" },
     "android":   { "name": "com.goengine.app-Signed.apk", "url": "…", "size": 135800000, "sha256": "…" },
     "linux-x64": { "name": "go-engine-linux-x64.tar.gz", "url": "…", "size": 110200000, "sha256": "…" },
-    "osx-x64":   { "name": "go-engine-osx-x64.tar.gz", "url": "…", "size": 114900000, "sha256": "…" },
-    "osx-arm64": { "name": "go-engine-osx-arm64.tar.gz", "url": "…", "size": 112200000, "sha256": "…" }
+    "osx-x64":   { "name": "go-engine-osx-x64.tar.gz", "url": "…", "size": 114900000, "sha256": "…" }
   }
 }
 ```

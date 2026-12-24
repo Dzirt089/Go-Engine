@@ -145,7 +145,7 @@ dotnet run --project src/GoEngine.Tools.TestRunner --no-build -- src/GoEngine.Ap
 Локальная проверочная сборка (те же RID, что собирает CI, но не релизный конвейер):
 
 ```powershell
-./build.ps1                    # win-x64, osx-x64, osx-arm64, linux-x64 в artifacts/
+./build.ps1                    # win-x64, osx-x64, linux-x64 в artifacts/
 ./build.ps1 -Runtime win-x64   # только одна система
 ```
 
@@ -246,7 +246,7 @@ dotnet build GoEngine.App.Android.csproj -c Debug
   удаляются на шаге публикации, потому что Android их не поставит;
 - Windows: `go-engine-win-x64.zip` и установщик `GoEngine-Setup.exe`; в архивы и установщик
   кладутся `LICENSE` и `THIRD-PARTY-NOTICES.md`;
-- Linux/macOS: `go-engine-linux-x64.tar.gz`, `go-engine-osx-x64.tar.gz`, `go-engine-osx-arm64.tar.gz`;
+- Linux/macOS: `go-engine-linux-x64.tar.gz`, `go-engine-osx-x64.tar.gz`;
 - `update.json` — в обоих каналах (`latest` и версионный релиз);
 - у вехи к именам добавляется суффикс `-vX.Y.N`.
 
@@ -306,7 +306,7 @@ ANDROID_KEYSTORE_BASE64: подписывать нечем» — это не п�
 
 1. **Нет iOS-головы.** `PROJECT.md` упоминает iOS в перечне платформ, но проекта головы нет.
    Считать iOS платформой поддержки нельзя.
-2. **macOS не тестируется в CI.** Собираются `osx-x64` и `osx-arm64`, но тесты и проверочные
+2. **macOS не тестируется в CI.** Собирается только `osx-x64` (arm64-сборка убрана), но тесты и проверочные
    режимы идут только на Linux и Windows.
 3. **Локальная сборка Android требует .NET 8.** С более новым SDK workload `net8.0-android`
    недоступен; десктоп при этом собирается на новом SDK нормально.

@@ -23,7 +23,6 @@ PLATFORMS = {
     "android": ["com.goengine.app{suffix}-Signed.apk"],
     "linux-x64": ["go-engine-linux-x64{suffix}.tar.gz"],
     "osx-x64": ["go-engine-osx-x64{suffix}.tar.gz"],
-    "osx-arm64": ["go-engine-osx-arm64{suffix}.tar.gz"],
 }
 
 REQUIRED_ENV = ("VERSION", "TAG", "REPO")

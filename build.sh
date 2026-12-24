@@ -4,7 +4,7 @@
 # Публикует самодостаточные сборки в каталог artifacts, предварительно прогоняя тесты.
 # Это локальная проверка, а не релизный конвейер: установщик Windows, архивы, APK и метка
 # OfficialBuild собирает .github/workflows/build.yml (см. docs/00-setup.md и docs/06).
-# Использование: ./build.sh [win-x64] [osx-x64] [osx-arm64] [linux-x64]
+# Использование: ./build.sh [win-x64] [osx-x64] [linux-x64]
 # Переменная VERSION необязательна: передаёт -p:Version=<значение>.
 set -euo pipefail
 
@@ -14,7 +14,7 @@ artifacts="$root/artifacts"
 
 runtimes=("$@")
 if [ ${#runtimes[@]} -eq 0 ]; then
-  runtimes=(win-x64 osx-x64 osx-arm64 linux-x64)
+  runtimes=(win-x64 osx-x64 linux-x64)
 fi
 
 echo "Go Engine: проверка тестов"

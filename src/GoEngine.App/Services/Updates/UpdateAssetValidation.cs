@@ -39,7 +39,7 @@ internal static class UpdateAssetValidation
     private const string ObjectPathPrefix = "/github-production-release-asset";
 
     /// <summary>Известные ключи платформ манифеста.</summary>
-    private static readonly string[] PlatformKeys = ["win-x64", "android", "linux-x64", "osx-x64", "osx-arm64"];
+    private static readonly string[] PlatformKeys = ["win-x64", "android", "linux-x64", "osx-x64"];
 
     /// <summary>Проверяет, что имя — простое имя файла без каталога и перехода вверх.</summary>
     /// <param name="name">Имя файла из манифеста.</param>

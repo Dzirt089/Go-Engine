@@ -3,13 +3,13 @@
     Локальная проверочная сборка Go Engine под Windows, macOS и Linux.
 
 .DESCRIPTION
-    Публикует самодостаточные сборки приложения под четыре платформы (те же RID, что собирает
+    Публикует самодостаточные сборки приложения под три платформы (те же RID, что собирает
     CI) в каталог artifacts и проверяет, что тесты зелёные. Это локальная проверка, а не
     релизный конвейер: установщик Windows, архивы, APK и метка OfficialBuild собирает
     .github/workflows/build.yml (см. docs/00-setup.md и docs/06-release-and-quality.md).
 
 .PARAMETER Runtime
-    Идентификаторы систем для сборки. По умолчанию win-x64, osx-x64, osx-arm64, linux-x64.
+    Идентификаторы систем для сборки. По умолчанию win-x64, osx-x64, linux-x64.
 
 .PARAMETER Version
     Необязательная версия сборки (-p:Version). Пусто — версия проекта по умолчанию.
@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string[]] $Runtime = @('win-x64', 'osx-x64', 'osx-arm64', 'linux-x64'),
+    [string[]] $Runtime = @('win-x64', 'osx-x64', 'linux-x64'),
     [string] $Version = ''
 )
 

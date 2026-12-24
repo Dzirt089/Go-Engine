@@ -9,7 +9,7 @@ namespace GoEngine.App.Services.Updates;
 /// <param name="Version">Версия выпуска.</param>
 /// <param name="Tag">Тег выпуска на GitHub, например <c>v0.2.15</c>.</param>
 /// <param name="PublishedAt">Когда выпуск опубликован.</param>
-/// <param name="Assets">Файлы по ключам платформ: <c>win-x64</c>, <c>android</c>, <c>linux-x64</c>, <c>osx-x64</c>, <c>osx-arm64</c>.</param>
+/// <param name="Assets">Файлы по ключам платформ: <c>win-x64</c>, <c>android</c>, <c>linux-x64</c>, <c>osx-x64</c>.</param>
 /// <remarks>
 /// Формат — публичный контракт между сборкой и приложением, описан в <c>PROJECT.md</c>.
 /// Разбор возвращает <see cref="Result{T}"/>: битый или чужой манифест — ожидаемый исход,

@@ -35,7 +35,6 @@ VERSIONED_FILES = [
     "go-engine-win-x64-v0.2.138.zip",
     "go-engine-linux-x64-v0.2.138.tar.gz",
     "go-engine-osx-x64-v0.2.138.tar.gz",
-    "go-engine-osx-arm64-v0.2.138.tar.gz",
     SIGNED_APK_VERSIONED,
     UNSIGNED_APK_VERSIONED,
 ]
@@ -45,7 +44,6 @@ EXPECTED_VERSIONED = {
     "android": SIGNED_APK_VERSIONED,
     "linux-x64": "go-engine-linux-x64-v0.2.138.tar.gz",
     "osx-x64": "go-engine-osx-x64-v0.2.138.tar.gz",
-    "osx-arm64": "go-engine-osx-arm64-v0.2.138.tar.gz",
 }
 
 # Файлы платформы в выпуске: для Android рядом лежат подписанный и
@@ -55,7 +53,6 @@ PLATFORM_FILES = {
     "android": [SIGNED_APK_VERSIONED, UNSIGNED_APK_VERSIONED],
     "linux-x64": ["go-engine-linux-x64-v0.2.138.tar.gz"],
     "osx-x64": ["go-engine-osx-x64-v0.2.138.tar.gz"],
-    "osx-arm64": ["go-engine-osx-arm64-v0.2.138.tar.gz"],
 }
 
 LATEST_FILES = [
@@ -63,7 +60,6 @@ LATEST_FILES = [
     "go-engine-win-x64.zip",
     "go-engine-linux-x64.tar.gz",
     "go-engine-osx-x64.tar.gz",
-    "go-engine-osx-arm64.tar.gz",
     SIGNED_APK_LATEST,
     UNSIGNED_APK_LATEST,
 ]
@@ -73,7 +69,6 @@ EXPECTED_LATEST = {
     "android": SIGNED_APK_LATEST,
     "linux-x64": "go-engine-linux-x64.tar.gz",
     "osx-x64": "go-engine-osx-x64.tar.gz",
-    "osx-arm64": "go-engine-osx-arm64.tar.gz",
 }
 
 
