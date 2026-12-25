@@ -9,70 +9,154 @@ namespace GoEngine.App.Tests;
 /// <summary>Тесты модели экрана настройки партии с ИИ.</summary>
 /// <remarks>
 /// Экран получает текущие настройки партии, меняет только параметры новой партии и сообщает
-/// о начале игры и возврате событиями: так его поведение проверяется без окна.
+/// о начале игры и возврате событиями: так его поведение проверяется без окна. Случайный цвет
+/// выбирается инжектированным генератором с фиксированным seed, поэтому проверка детерминирована.
 /// </remarks>
 public sealed class AiSetupViewModelTests
 {
+    /// <summary>Подсказки уровней из макета настройки партии.</summary>
+    public static IEnumerable<object[]> LevelHintCases =>
+    [
+        [DifficultyLevel.Kyu10, "Спокойная игра для начала"],
+        [DifficultyLevel.Kyu5, "Ровный соперник для практики"],
+        [DifficultyLevel.Kyu1, "Сильная игра, нужен опыт"],
+        [DifficultyLevel.Dan1, "Максимальная сложность"]
+    ];
+
     [Fact]
     public void Значения_По_Умолчанию_Берутся_Из_Настроек()
     {
         var settings = Settings(BoardSize.Size13, DifficultyLevel.Kyu5, StoneColor.White, 7.5, ScoringRule.Chinese);
 
-        var model = new AiSetupViewModel(settings);
+        var model = CreateModel(settings);
 
         Assert.Equal(BoardSize.Size13, model.BoardSize);
         Assert.Equal(DifficultyLevel.Kyu5, model.Level);
         Assert.Equal(StoneColor.White, model.PlayerColor);
+        Assert.Equal(PlayerColorOption.White, model.PlayerColorChoice);
         Assert.Equal(7.5, model.Komi);
         Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
+        Assert.Equal("13×13", model.PreviewSizeLabel);
+        Assert.Equal("Предпросмотр · 13×13", model.PreviewCaption);
+        Assert.Equal(BoardSize.Size13, model.PreviewBoard.Size);
     }
 
     [Fact]
     public void Смена_Размера_Меняет_Свойство_И_Уведомляет()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var changed = Changed(model);
 
         model.BoardSize = BoardSize.Size19;
 
         Assert.Equal(BoardSize.Size19, model.BoardSize);
+        Assert.Equal(BoardSize.Size19, model.PreviewBoard.Size);
+        Assert.Equal("19×19", model.PreviewSizeLabel);
+        Assert.Equal("Предпросмотр · 19×19", model.PreviewCaption);
         Assert.Contains(nameof(AiSetupViewModel.BoardSize), changed);
         Assert.Contains(nameof(AiSetupViewModel.IsSize19), changed);
         Assert.Contains(nameof(AiSetupViewModel.SizeLabel), changed);
+        Assert.Contains(nameof(AiSetupViewModel.PreviewSizeLabel), changed);
+        Assert.Contains(nameof(AiSetupViewModel.PreviewCaption), changed);
+        Assert.Contains(nameof(AiSetupViewModel.PreviewBoard), changed);
     }
 
     [Fact]
     public void Смена_Уровня_Меняет_Свойство_И_Уведомляет()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var changed = Changed(model);
 
         model.Level = DifficultyLevel.Kyu1;
 
         Assert.Equal(DifficultyLevel.Kyu1, model.Level);
+        Assert.Equal("Сильная игра, нужен опыт", model.LevelHint);
         Assert.Contains(nameof(AiSetupViewModel.Level), changed);
         Assert.Contains(nameof(AiSetupViewModel.IsLevel1), changed);
         Assert.Contains(nameof(AiSetupViewModel.LevelLabel), changed);
+        Assert.Contains(nameof(AiSetupViewModel.LevelHint), changed);
+    }
+
+    [Theory]
+    [MemberData(nameof(LevelHintCases))]
+    public void LevelHint_Соответствует_Выбранному_Уровню(DifficultyLevel level, string expected)
+    {
+        var model = CreateModel();
+
+        model.Level = level;
+
+        Assert.Equal(expected, model.LevelHint);
     }
 
     [Fact]
     public void Смена_Цвета_Меняет_Свойство_И_Уведомляет()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var changed = Changed(model);
 
         model.PlayerColor = StoneColor.White;
 
         Assert.Equal(StoneColor.White, model.PlayerColor);
+        Assert.Equal(PlayerColorOption.White, model.PlayerColorChoice);
         Assert.Contains(nameof(AiSetupViewModel.PlayerColor), changed);
+        Assert.Contains(nameof(AiSetupViewModel.PlayerColorChoice), changed);
         Assert.Contains(nameof(AiSetupViewModel.IsWhite), changed);
         Assert.Contains(nameof(AiSetupViewModel.ColorLabel), changed);
     }
 
     [Fact]
+    public void Выбор_Случайного_Цвета_Меняет_Подпись_И_Уведомляет()
+    {
+        var model = CreateModel();
+        var changed = Changed(model);
+
+        model.PlayerColorChoice = PlayerColorOption.Random;
+
+        Assert.Equal(PlayerColorOption.Random, model.PlayerColorChoice);
+        Assert.Equal("Случайно", model.ColorLabel);
+        Assert.True(model.IsRandom);
+        Assert.False(model.IsBlack);
+        Assert.False(model.IsWhite);
+        Assert.Contains(nameof(AiSetupViewModel.PlayerColorChoice), changed);
+        Assert.Contains(nameof(AiSetupViewModel.IsRandom), changed);
+        Assert.Contains(nameof(AiSetupViewModel.IsBlack), changed);
+        Assert.Contains(nameof(AiSetupViewModel.IsWhite), changed);
+        Assert.Contains(nameof(AiSetupViewModel.ColorLabel), changed);
+    }
+
+    [Fact]
+    public void Случайный_Цвет_При_Старте_Детерминирован_По_Seed()
+    {
+        var seed = TestViewModel.Seed;
+        var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
+        var model = new AiSetupViewModel(Settings(), new Random(seed));
+        model.PlayerColorChoice = PlayerColorOption.Random;
+
+        model.Start();
+
+        Assert.Equal(expected, model.PlayerColor);
+    }
+
+    [Fact]
+    public void Случайный_Выбор_Фиксируется_В_Собранных_Настройках()
+    {
+        var seed = TestViewModel.Seed;
+        var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
+        var model = new AiSetupViewModel(Settings(), new Random(seed));
+        model.PlayerColorChoice = PlayerColorOption.Random;
+        model.Start();
+
+        var first = model.BuildSettings();
+        var second = model.BuildSettings();
+
+        Assert.Equal(expected.Name, first.PlayerColor);
+        Assert.Equal(first.PlayerColor, second.PlayerColor);
+    }
+
+    [Fact]
     public void Смена_Коми_Меняет_Свойство_И_Уведомляет()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var changed = Changed(model);
 
         model.Komi = 6.5;
@@ -85,7 +169,7 @@ public sealed class AiSetupViewModelTests
     [Fact]
     public void Смена_Подсчёта_Меняет_Свойство_И_Уведомляет()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var changed = Changed(model);
 
         model.ScoringRule = ScoringRule.Chinese;
@@ -102,7 +186,7 @@ public sealed class AiSetupViewModelTests
     [InlineData(20.5, 20)]
     public void Коми_Ограничена_Диапазоном_0_20(double value, double expected)
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
 
         model.Komi = value;
 
@@ -115,7 +199,7 @@ public sealed class AiSetupViewModelTests
     [InlineData(5.8, 6.0)]
     public void Коми_Округляется_До_Шага_Пол_Пункта(double value, double expected)
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
 
         model.Komi = value;
 
@@ -125,7 +209,7 @@ public sealed class AiSetupViewModelTests
     [Fact]
     public void Коми_Меняется_Кнопками_С_Шагом_Пол_Пункта()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
 
         model.IncreaseKomi();
         var afterIncrease = model.Komi;
@@ -139,7 +223,7 @@ public sealed class AiSetupViewModelTests
     [Fact]
     public void Начать_Партию_Поднимает_Событие()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var raised = 0;
         model.StartRequested += (_, _) => raised++;
 
@@ -151,7 +235,7 @@ public sealed class AiSetupViewModelTests
     [Fact]
     public void Назад_Поднимает_Событие()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var raised = 0;
         model.BackRequested += (_, _) => raised++;
 
@@ -171,7 +255,7 @@ public sealed class AiSetupViewModelTests
             ScoringRule.Japanese,
             soundEnabled: false,
             material: BoardMaterial.Cedar);
-        var model = new AiSetupViewModel(source)
+        var model = new AiSetupViewModel(source, new Random(TestViewModel.Seed))
         {
             BoardSize = BoardSize.Size19,
             Level = DifficultyLevel.Kyu5,
@@ -192,9 +276,24 @@ public sealed class AiSetupViewModelTests
     }
 
     [Fact]
+    public void Материал_Предпросмотра_Берётся_Из_Настроек()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu10,
+            StoneColor.Black,
+            Komi.For9x9,
+            material: BoardMaterial.Obsidian);
+
+        var model = CreateModel(settings);
+
+        Assert.Equal(BoardMaterial.Obsidian, model.PreviewMaterial);
+    }
+
+    [Fact]
     public void Сброс_Заполняет_Значения_Из_Новых_Настроек()
     {
-        var model = new AiSetupViewModel(Settings());
+        var model = CreateModel();
         var next = Settings(BoardSize.Size19, DifficultyLevel.Dan1, StoneColor.White, 6.5, ScoringRule.Chinese);
 
         model.Reset(next);
@@ -202,9 +301,17 @@ public sealed class AiSetupViewModelTests
         Assert.Equal(BoardSize.Size19, model.BoardSize);
         Assert.Equal(DifficultyLevel.Dan1, model.Level);
         Assert.Equal(StoneColor.White, model.PlayerColor);
+        Assert.Equal(PlayerColorOption.White, model.PlayerColorChoice);
         Assert.Equal(6.5, model.Komi);
         Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
     }
+
+    /// <summary>Создаёт модель с детерминированным генератором случайности.</summary>
+    /// <param name="settings">Настройки партии; <c>null</c> — значения по умолчанию.</param>
+    /// <param name="seed">Зерно генератора случайности.</param>
+    /// <returns>Модель экрана настройки партии с ИИ.</returns>
+    private static AiSetupViewModel CreateModel(AppSettings? settings = null, int seed = TestViewModel.Seed) =>
+        new(settings ?? Settings(), new Random(seed));
 
     /// <summary>Настройки партии для проверок со значениями по умолчанию.</summary>
     /// <returns>Настройки 9×9, 10 кю, чёрные, коми 5.5, японская система.</returns>

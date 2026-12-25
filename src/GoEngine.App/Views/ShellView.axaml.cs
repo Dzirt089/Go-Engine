@@ -125,8 +125,10 @@ public sealed partial class ShellView : UserControl
 
         if (this.FindControl<Panel>("AiSetupHost") is { } aiSetupHost)
         {
-            // Экран настройки партии с ИИ получает модель с текущими настройками партии.
-            AiSetupArea = new AiSetupView(new AiSetupViewModel(shell.Settings));
+            // Экран настройки партии с ИИ получает модель с текущими настройками партии и общим
+            // генератором случайности оболочки: цвет «Случайно» выбирается им же при старте.
+            AiSetupArea = new AiSetupView(new AiSetupViewModel(shell.Settings, shell.Random));
+            AiSetupArea.SetTheme(shell.Theme);
             aiSetupHost.Children.Add(AiSetupArea);
         }
 
@@ -211,6 +213,7 @@ public sealed partial class ShellView : UserControl
             // настройки и переключает раздел оболочка — так же, как у остальных экранов.
             AiSetupArea.BackRequested += OnAiSetupBackRequested;
             AiSetupArea.StartRequested += OnAiSetupStartRequested;
+            AiSetupArea.ThemeRequested += OnAiSetupThemeRequested;
         }
 
         if (MenuArea is not null)
@@ -549,6 +552,21 @@ public sealed partial class ShellView : UserControl
         Shell.ShowAiSetup();
     }
 
+    /// <summary>Игрок выбрал скин на экране настройки партии с ИИ.</summary>
+    /// <param name="sender">Экран настройки партии.</param>
+    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
+    /// <remarks>
+    /// Тему применяет и запоминает модель оболочки (<see cref="ShellViewModel.SelectTheme"/>):
+    /// она же поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
+    /// перекрашивает приложение, экраны и пишет файл оформления. Второго пути смены темы нет.
+    /// </remarks>
+    private void OnAiSetupThemeRequested(object? sender, ThemeChoice choice)
+    {
+        _ = sender;
+
+        Shell.SelectTheme(choice);
+    }
+
     /// <summary>Игрок вернулся с экрана настройки партии на главный экран.</summary>
     /// <param name="sender">Экран настройки партии.</param>
     /// <param name="e">Признак запроса.</param>
@@ -794,9 +812,10 @@ public sealed partial class ShellView : UserControl
 
         global::GoEngine.App.App.ApplyTheme(choice);
 
-        // Отметка на переключателе скина главного экрана следует за темой, выбранной где угодно:
-        // в меню, настройках партии или на самом главном экране.
+        // Отметка на переключателе скина главного экрана и экрана настройки партии следует за
+        // темой, выбранной где угодно: в меню, настройках партии или на самих этих экранах.
         HomeArea?.SetTheme(choice);
+        AiSetupArea?.SetTheme(choice);
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
         // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).
@@ -828,6 +847,7 @@ public sealed partial class ShellView : UserControl
         if (Shell.IsSystemTheme)
         {
             HomeArea?.SetTheme(Shell.Theme);
+            AiSetupArea?.SetTheme(Shell.Theme);
         }
     }
 
@@ -884,10 +904,11 @@ public sealed partial class ShellView : UserControl
     /// </remarks>
     private void ApplyLayout(double width, double height)
     {
-        // Карточки главного экрана раскладываются по настоящей ширине вида. Делается до
-        // проверки раскладки: при изменении ширины в пределах одной раскладки она та же,
-        // а столбцы карточек обязаны перестроиться.
+        // Карточки главного экрана и экран настройки партии раскладываются по настоящей ширине
+        // вида. Делается до проверки раскладки: при изменении ширины в пределах одной раскладки
+        // она та же, а столбцы обязаны перестроиться.
         HomeArea?.ApplyLayout(width);
+        AiSetupArea?.ApplyLayout(width);
 
         var layout = BoardLayoutRules.DecideLayoutFor(width, height, OperatingSystem.IsAndroid());
 
