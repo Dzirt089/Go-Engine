@@ -75,6 +75,20 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <summary>Формат показа коми: одна цифра после запятой.</summary>
     private const string KomiFormat = "0.0";
 
+    /// <summary>Демонстрационная позиция предпросмотра доски на 9×9 из макета.</summary>
+    /// <remarks>
+    /// Координаты — пары «столбец, строка» от 0 до 8; на других размерах они масштабируются
+    /// так же, как в прототипе, а совпавшие после округления точки пропускаются. Это статичная
+    /// картинка для предпросмотра, а не партия: камни ставятся начальной расстановкой
+    /// (<see cref="Board.WithStone"/>), правила ходов и история не участвуют.
+    /// </remarks>
+    private static readonly (byte X, byte Y, bool Black)[] PreviewStones =
+    [
+        (2, 2, true), (6, 2, true), (4, 4, true), (2, 6, true), (5, 6, true), (7, 4, true),
+        (3, 2, false), (5, 2, false), (3, 5, false), (4, 6, false), (6, 5, false),
+        (2, 4, false), (6, 7, false)
+    ];
+
     /// <summary>Уровни, предлагаемые на экране настройки партии с ИИ.</summary>
     private static readonly IReadOnlyList<DifficultyLevel> SetupLevels =
         Array.AsReadOnly<DifficultyLevel>(
@@ -113,7 +127,7 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         _playerColorChoice = _playerColor == StoneColor.White ? PlayerColorOption.White : PlayerColorOption.Black;
         _komi = NormalizeKomi(settings.ToKomi().Value);
         _scoringRule = settings.ToScoringRule();
-        _previewBoard = new Board(_boardSize);
+        _previewBoard = BuildPreviewBoard(_boardSize);
     }
 
     /// <inheritdoc />
@@ -149,7 +163,7 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
             }
 
             _boardSize = value;
-            _previewBoard = new Board(value);
+            _previewBoard = BuildPreviewBoard(value);
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(SizeLabel));
@@ -472,6 +486,30 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         }
 
         return _resolvedRandomColor;
+    }
+
+    /// <summary>Строит демонстрационную позицию предпросмотра для выбранного размера.</summary>
+    /// <param name="size">Размер доски.</param>
+    /// <returns>Доска с камнями из макета, масштабированными под размер.</returns>
+    private static Board BuildPreviewBoard(BoardSize size)
+    {
+        var board = new Board(size);
+        var scale = (size.Value - 1) / 8.0;
+        HashSet<Point> occupied = [];
+
+        foreach (var (x, y, black) in PreviewStones)
+        {
+            var point = new Point(
+                (byte)Math.Round(x * scale, MidpointRounding.AwayFromZero),
+                (byte)Math.Round(y * scale, MidpointRounding.AwayFromZero));
+
+            if (point.IsOnBoard(size) && occupied.Add(point))
+            {
+                board = board.WithStone(point, black ? StoneColor.Black : StoneColor.White);
+            }
+        }
+
+        return board;
     }
 
     /// <summary>Прижимает коми к диапазону 0–20 и округляет до шага 0,5.</summary>

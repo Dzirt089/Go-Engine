@@ -62,6 +62,33 @@ public sealed class AiSetupViewModelTests
     }
 
     [Fact]
+    public void Предпросмотр_Содержит_Демонстрационную_Позицию()
+    {
+        var model = CreateModel();
+        var stones = model.PreviewBoard.OccupiedPoints(StoneColor.Black).Count()
+            + model.PreviewBoard.OccupiedPoints(StoneColor.White).Count();
+
+        Assert.Equal(13, stones);
+        Assert.Equal(StoneColor.Black, model.PreviewBoard.At(new Point(2, 2)));
+        Assert.Equal(StoneColor.White, model.PreviewBoard.At(new Point(3, 2)));
+    }
+
+    [Fact]
+    public void Смена_Размера_Перестраивает_Демонстрационную_Позицию()
+    {
+        var model = CreateModel();
+
+        model.BoardSize = BoardSize.Size13;
+        var stones = model.PreviewBoard.OccupiedPoints(StoneColor.Black).Count()
+            + model.PreviewBoard.OccupiedPoints(StoneColor.White).Count();
+
+        Assert.Equal(BoardSize.Size13, model.PreviewBoard.Size);
+        Assert.Equal(13, stones);
+        Assert.Equal(StoneColor.Black, model.PreviewBoard.At(new Point(3, 3)));
+        Assert.Equal(StoneColor.White, model.PreviewBoard.At(new Point(5, 3)));
+    }
+
+    [Fact]
     public void Смена_Уровня_Меняет_Свойство_И_Уведомляет()
     {
         var model = CreateModel();

@@ -1,7 +1,6 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Styling;
@@ -12,6 +11,7 @@ using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
 using GoEngine.Core;
+using GoPoint = GoEngine.Core.Point;
 
 namespace GoEngine.App.Tests;
 
@@ -164,8 +164,26 @@ public sealed class AiSetupViewTests
     {
         var view = CreateView();
 
-        Assert.NotEmpty(view.FindControl<Button>("BlackColorButton")!.GetLogicalDescendants().OfType<Ellipse>());
-        Assert.NotEmpty(view.FindControl<Button>("WhiteColorButton")!.GetLogicalDescendants().OfType<Ellipse>());
+        Assert.NotNull(view.FindControl<Border>("BlackStoneSample"));
+        Assert.NotNull(view.FindControl<Border>("WhiteStoneSample"));
+        Assert.Contains("AppBlackStoneBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppBlackStoneOutlineBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppBlackStoneHighlightBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppWhiteStoneBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppWhiteStoneOutlineBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppWhiteStoneHighlightBrush", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Предпросмотр_Показывает_Демонстрационную_Позицию()
+    {
+        var view = Layout(WindowWidth);
+        var board = view.FindControl<BoardControl>("PreviewBoard")!.Board!;
+
+        Assert.Equal(StoneColor.Black, board.At(new GoPoint(2, 2)));
+        Assert.Equal(StoneColor.White, board.At(new GoPoint(3, 2)));
+        Assert.NotEmpty(board.OccupiedPoints(StoneColor.Black));
+        Assert.NotEmpty(board.OccupiedPoints(StoneColor.White));
     }
 
     [Fact]
@@ -367,9 +385,12 @@ public sealed class AiSetupViewTests
         var view = Layout(WindowWidth);
 
         Click(view.FindControl<Button>("Size13Button")!);
+        var board = view.FindControl<BoardControl>("PreviewBoard")!.Board!;
 
         Assert.Equal("Предпросмотр · 13×13", view.FindControl<TextBlock>("PreviewCaption")!.Text);
-        Assert.Equal(BoardSize.Size13, view.FindControl<BoardControl>("PreviewBoard")!.Board!.Size);
+        Assert.Equal(BoardSize.Size13, board.Size);
+        Assert.Equal(StoneColor.Black, board.At(new GoPoint(3, 3)));
+        Assert.Equal(StoneColor.White, board.At(new GoPoint(5, 3)));
     }
 
     [Fact]
@@ -552,6 +573,17 @@ public sealed class AiSetupViewTests
     private static string ButtonText(Button button) =>
         button.Content as string
         ?? string.Join(" ", button.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text));
+
+    /// <summary>Разметка экрана из каталога тестов — тот же файл, что уезжает в приложение.</summary>
+    private static string Markup
+    {
+        get
+        {
+            var directory = Path.GetDirectoryName(typeof(AiSetupViewTests).Assembly.Location)!;
+
+            return File.ReadAllText(Path.Combine(directory, "Views", "AiSetupView.axaml"));
+        }
+    }
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>

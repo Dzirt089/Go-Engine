@@ -392,10 +392,23 @@
                           Classes.selected="{Binding IsBlack}"
                           AutomationProperties.Name="Чёрные">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                      <Ellipse Width="10"
-                               Height="10"
-                               Fill="{DynamicResource AppStoneBrush}"
-                               VerticalAlignment="Center" />
+                      <!-- Круглый образец камня: тело, окантовка и блик из токенов скина. -->
+                      <Border x:Name="BlackStoneSample"
+                              Width="12"
+                              Height="12"
+                              CornerRadius="{DynamicResource AppRadiusPill}"
+                              Background="{DynamicResource AppBlackStoneBrush}"
+                              BorderBrush="{DynamicResource AppBlackStoneOutlineBrush}"
+                              BorderThickness="1"
+                              VerticalAlignment="Center">
+                        <Border Width="4"
+                                Height="3"
+                                CornerRadius="{DynamicResource AppRadiusPill}"
+                                Background="{DynamicResource AppBlackStoneHighlightBrush}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Margin="2,1,0,0" />
+                      </Border>
                       <TextBlock Text="Чёрные" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
@@ -405,12 +418,22 @@
                           Classes.selected="{Binding IsWhite}"
                           AutomationProperties.Name="Белые">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                      <Ellipse Width="10"
-                               Height="10"
-                               Fill="{DynamicResource AppSurfaceStrongBrush}"
-                               Stroke="{DynamicResource AppLineBrush}"
-                               StrokeThickness="1"
-                               VerticalAlignment="Center" />
+                      <Border x:Name="WhiteStoneSample"
+                              Width="12"
+                              Height="12"
+                              CornerRadius="{DynamicResource AppRadiusPill}"
+                              Background="{DynamicResource AppWhiteStoneBrush}"
+                              BorderBrush="{DynamicResource AppWhiteStoneOutlineBrush}"
+                              BorderThickness="1"
+                              VerticalAlignment="Center">
+                        <Border Width="4"
+                                Height="3"
+                                CornerRadius="{DynamicResource AppRadiusPill}"
+                                Background="{DynamicResource AppWhiteStoneHighlightBrush}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Margin="2,1,0,0" />
+                      </Border>
                       <TextBlock Text="Белые" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>

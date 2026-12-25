@@ -65,6 +65,22 @@
       <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
       <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
 
+      <!-- Камни образцов в сегментах цвета: цвета палитры «Тёплый кедр» (графит и слоновая
+           кость) с контрастной окантовкой и бликом. Белый камень светлый в обоих скинах,
+           чёрный — тёмный, но различимый на подложке сегмента и на акценте. -->
+      <Color x:Key="AppBlackStoneColor">#1B1B1B</Color>
+      <Color x:Key="AppBlackStoneOutlineColor">#FFF2D9</Color>
+      <Color x:Key="AppBlackStoneHighlightColor">#555555</Color>
+      <Color x:Key="AppWhiteStoneColor">#FFFCF6</Color>
+      <Color x:Key="AppWhiteStoneOutlineColor">#7A6446</Color>
+      <Color x:Key="AppWhiteStoneHighlightColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="AppBlackStoneBrush" Color="{StaticResource AppBlackStoneColor}" />
+      <SolidColorBrush x:Key="AppBlackStoneOutlineBrush" Color="{StaticResource AppBlackStoneOutlineColor}" />
+      <SolidColorBrush x:Key="AppBlackStoneHighlightBrush" Color="{StaticResource AppBlackStoneHighlightColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneBrush" Color="{StaticResource AppWhiteStoneColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneOutlineBrush" Color="{StaticResource AppWhiteStoneOutlineColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneHighlightBrush" Color="{StaticResource AppWhiteStoneHighlightColor}" />
+
       <!-- Текст: основной и приглушённый. Подписи не соревнуются с содержимым, но остаются
            читаемыми на любой поверхности (не ниже 4.5:1). -->
       <Color x:Key="AppTextColor">#2A2117</Color>
@@ -224,6 +240,22 @@
       <SolidColorBrush x:Key="AppChipTextBrush" Color="{StaticResource AppChipTextColor}" />
       <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
       <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
+
+      <!-- Камни образцов в тёмном скине «Обсидиан и нефрит»: белый — светлый нефрит с тёмной
+           окантовкой (виден и на тёмной подложке, и на латунном акценте), чёрный — обсидиан
+           со светлой окантовкой, чтобы не сливаться с подложкой сегмента. -->
+      <Color x:Key="AppBlackStoneColor">#121A21</Color>
+      <Color x:Key="AppBlackStoneOutlineColor">#C9DCD2</Color>
+      <Color x:Key="AppBlackStoneHighlightColor">#5D7282</Color>
+      <Color x:Key="AppWhiteStoneColor">#F8FAF0</Color>
+      <Color x:Key="AppWhiteStoneOutlineColor">#46584B</Color>
+      <Color x:Key="AppWhiteStoneHighlightColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="AppBlackStoneBrush" Color="{StaticResource AppBlackStoneColor}" />
+      <SolidColorBrush x:Key="AppBlackStoneOutlineBrush" Color="{StaticResource AppBlackStoneOutlineColor}" />
+      <SolidColorBrush x:Key="AppBlackStoneHighlightBrush" Color="{StaticResource AppBlackStoneHighlightColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneBrush" Color="{StaticResource AppWhiteStoneColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneOutlineBrush" Color="{StaticResource AppWhiteStoneOutlineColor}" />
+      <SolidColorBrush x:Key="AppWhiteStoneHighlightBrush" Color="{StaticResource AppWhiteStoneHighlightColor}" />
 
       <!-- Текст: 14:1 на поверхности и 7:1 у приглушённого — читается и на телефоне на солнце,
            и на большом экране ночью. -->

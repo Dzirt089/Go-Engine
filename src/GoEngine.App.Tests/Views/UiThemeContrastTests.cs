@@ -98,6 +98,48 @@ public sealed class UiThemeContrastTests
         }
     }
 
+    [Fact]
+    public void Образцы_Камней_Различимы_В_Обеих_Темах()
+    {
+        // Образцы камней в сегментах цвета должны читаться и на подложке сегмента, и на
+        // выбранном акцентном сегменте: белый камень светлый в обоих скинах, чёрный — тёмный,
+        // а окантовка или тело дают контраст не ниже 3:1 (WCAG для графики).
+        foreach (var (name, values) in Themes)
+        {
+            var black = values["AppBlackStoneColor"];
+            var blackOutline = values["AppBlackStoneOutlineColor"];
+            var blackHighlight = values["AppBlackStoneHighlightColor"];
+            var white = values["AppWhiteStoneColor"];
+            var whiteOutline = values["AppWhiteStoneOutlineColor"];
+            var whiteHighlight = values["AppWhiteStoneHighlightColor"];
+            var segmented = values["AppSegmentedBgColor"];
+            var accent = values["AppAccentColor"];
+
+            Assert.True(Luminance(black) <= 0.2, $"{name}: чёрный камень слишком светлый");
+            Assert.True(Luminance(white) >= 0.7, $"{name}: белый камень слишком тёмный");
+            Assert.NotEqual(black, blackHighlight);
+            Assert.True(Luminance(whiteHighlight) >= 0.9, $"{name}: блик белого камня не светлый");
+
+            var blackOnSegment = Math.Max(Contrast(black, segmented), Contrast(blackOutline, segmented));
+            var whiteOnSegment = Math.Max(Contrast(white, segmented), Contrast(whiteOutline, segmented));
+            var blackOnAccent = Math.Max(Contrast(black, accent), Contrast(blackOutline, accent));
+            var whiteOnAccent = Math.Max(Contrast(white, accent), Contrast(whiteOutline, accent));
+
+            Assert.True(
+                blackOnSegment >= 3.0,
+                $"{name}: чёрный камень на подложке сегмента — контраст {blackOnSegment:F2}:1");
+            Assert.True(
+                whiteOnSegment >= 3.0,
+                $"{name}: белый камень на подложке сегмента — контраст {whiteOnSegment:F2}:1");
+            Assert.True(
+                blackOnAccent >= 3.0,
+                $"{name}: чёрный камень на акценте — контраст {blackOnAccent:F2}:1");
+            Assert.True(
+                whiteOnAccent >= 3.0,
+                $"{name}: белый камень на акценте — контраст {whiteOnAccent:F2}:1");
+        }
+    }
+
     /// <summary>Читает цвета обеих тем из разметки темы.</summary>
     /// <returns>Словарь «имя темы — цвета этой темы».</returns>
     /// <remarks>
