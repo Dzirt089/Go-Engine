@@ -321,17 +321,17 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   `LevelHint`, `PreviewSizeLabel`; конструктор/свойство `Random` для детерминированных тестов;
   `ThemeRequested`; при «Начать партию» случайный выбор фиксируется в `BuildSettings`.
 
-- [ ] **Step 1: Написать падающие тесты.** `AiSetupViewTests`: есть шапка с «←» и «Партия с ИИ»,
+- [x] **Step 1: Написать падающие тесты.** `AiSetupViewTests`: есть шапка с «←» и «Партия с ИИ»,
   кнопки скина поднимают `ThemeRequested`; Desktop — есть `PreviewBoard` и подпись
   «Предпросмотр · 9×9», смена размера меняет подпись/доску; телефон — `PreviewHost` скрыт,
   одна колонка; есть кнопки «Чёрные»/«Белые»/«Случайно». `AiSetupViewModelTests`: «Случайно»
   при старте даёт детерминированный цвет при заданном seed; `LevelHint` меняется с уровнем;
   `BuildSettings` корректен.
-- [ ] **Step 2: Запустить RED:** фильтр `AiSetup`.
-- [ ] **Step 3: Реализовать разметку, модель и раскладку** по макету `ai-setup`.
-- [ ] **Step 4: Запустить GREEN:** `AiSetupViewTests`, `AiSetupViewModelTests`, `ShellViewModelTests`,
+- [x] **Step 2: Запустить RED:** фильтр `AiSetup`.
+- [x] **Step 3: Реализовать разметку, модель и раскладку** по макету `ai-setup`.
+- [x] **Step 4: Запустить GREEN:** `AiSetupViewTests`, `AiSetupViewModelTests`, `ShellViewModelTests`,
   build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): настройка партии с ИИ по макету ai-setup"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): настройка партии с ИИ по макету ai-setup"`.
 
 ---
 
