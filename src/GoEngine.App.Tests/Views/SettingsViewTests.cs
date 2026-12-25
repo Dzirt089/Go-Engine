@@ -27,8 +27,9 @@ namespace GoEngine.App.Tests;
 /// </remarks>
 public sealed class SettingsViewTests
 {
-    /// <summary>Заголовки секций настроек в порядке показа.</summary>
-    private static readonly string[] SectionHeaders = ["Оформление", "Партия", "Материал доски"];
+    /// <summary>Заголовки секций настроек в порядке показа: по макету прописными.</summary>
+    private static readonly string[] SectionHeaders =
+        ["ОФОРМЛЕНИЕ", "ПАРТИЯ", "СИСТЕМА ПОДСЧЁТА", "МАТЕРИАЛ ДОСКИ"];
 
     /// <summary>Поля секции «Партия»: чем играем, как звучит ход и когда что вступает в силу.</summary>
     private static readonly string[] GameControls =
@@ -71,6 +72,35 @@ public sealed class SettingsViewTests
             .ToArray();
 
         Assert.Equal(SectionHeaders, headings);
+    }
+
+    [Theory]
+    [InlineData("ThemeSegments", "Оформление")]
+    [InlineData("ScoringSegments", "Система подсчёта")]
+    [InlineData("MaterialSegments", "Материал доски")]
+    public void Группа_Сегментов_Имеет_Доступное_Имя(string groupName, string expectedName)
+    {
+        // В макете у групп есть aria-label: диктор должен называть, что именно выбирается.
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(expectedName, AutomationProperties.GetName(view.FindControl<Border>(groupName)!));
+    }
+
+    [Theory]
+    [InlineData("ThemeSystemButton", "Оформление: Авто")]
+    [InlineData("ThemeLightButton", "Оформление: Тёплый кедр")]
+    [InlineData("ThemeDarkButton", "Оформление: Обсидиан")]
+    [InlineData("ScoringJapaneseButton", "Система подсчёта: Японская")]
+    [InlineData("ScoringChineseButton", "Система подсчёта: Китайская")]
+    [InlineData("MaterialAutoButton", "Материал доски: Как в оформлении")]
+    [InlineData("MaterialCedarButton", "Материал доски: Кедр")]
+    [InlineData("MaterialObsidianButton", "Материал доски: Обсидиан")]
+    public void Кнопка_Сегмента_Имеет_Доступное_Имя_С_Группой(string buttonName, string expectedName)
+    {
+        // Имя сегмента называет и группу: иначе «Кедр» или «Японская» звучат без контекста.
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(expectedName, AutomationProperties.GetName(view.FindControl<Button>(buttonName)!));
     }
 
     [Fact]
@@ -125,6 +155,8 @@ public sealed class SettingsViewTests
     [InlineData("ThemeDarkButton", "Dark")]
     public void Клик_По_Кнопке_Темы_Сообщает_Выбор(string buttonName, string expectedName)
     {
+        // Намеренно проверяется и повторный клик по выбранной теме: событие обязано быть
+        // на каждый клик, а оболочка сама решает, менять ли оформление.
         var view = new SettingsView(AppSettings.Default);
         ThemeChoice? reported = null;
         view.ThemeChanged += (_, theme) => reported = theme;
@@ -221,17 +253,40 @@ public sealed class SettingsViewTests
     }
 
     [Theory]
-    [InlineData("ScoringJapaneseButton", "Japanese")]
-    [InlineData("ScoringChineseButton", "Chinese")]
-    public void Сегмент_Подсчёта_Сообщает_О_Смене_Правила(string buttonName, string expectedName)
+    [InlineData("ScoringJapaneseButton", "Japanese", "Chinese")]
+    [InlineData("ScoringChineseButton", "Chinese", "Japanese")]
+    public void Сегмент_Подсчёта_Сообщает_О_Смене_Правила(
+        string buttonName,
+        string expectedName,
+        string initialName)
     {
-        var view = new SettingsView(AppSettings.Default);
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            ScoringRule.FromName<ScoringRule>(initialName));
+        var view = new SettingsView(settings);
         ScoringRule? reported = null;
         view.ScoringRuleChanged += (_, rule) => reported = rule;
 
         Click(view.FindControl<Button>(buttonName)!);
 
         Assert.Equal(ScoringRule.FromName<ScoringRule>(expectedName), reported);
+    }
+
+    [Fact]
+    public void Повторный_Клик_По_Выбранному_Сегменту_Подсчёта_Не_Сообщает_О_Смене()
+    {
+        // Старый список в этом случае молчал; сегмент уже выбран, и событие не должно
+        // дёргать хозяина вида лишний раз.
+        var view = new SettingsView(AppSettings.Default);
+        var changes = 0;
+        view.ScoringRuleChanged += (_, _) => changes++;
+
+        Click(view.FindControl<Button>("ScoringJapaneseButton")!);
+
+        Assert.Equal(0, changes);
     }
 
     [Fact]
@@ -449,8 +504,8 @@ public sealed class SettingsViewTests
     [InlineData("SoundBox", "Звук ходов")]
     public void Поле_Настроек_Имеет_Доступное_Имя(string controlName, string expectedName)
     {
-        // G1#5: без доступного имени диктор называет только роль поля, а не «Размер доски»,
-        // «Коми» или «Система подсчёта».
+        // G1#5: без доступного имени диктор называет только роль поля, а не «Размер доски»
+        // или «Коми».
         var view = new SettingsView(AppSettings.Default);
 
         Assert.Equal(expectedName, AutomationProperties.GetName(view.FindControl<Control>(controlName)!));
@@ -556,6 +611,18 @@ public sealed class SettingsViewTests
             "Сохранить",
             view.FindControl<TextBlock>("NewGameHintText")!.Text ?? string.Empty,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Подсказка_Отмены_Называет_Тему_Подсчёт_И_Звук()
+    {
+        // Подсказка обязана говорить правду: оформление, правило подсчёта и звук действуют
+        // сразу, а «Отмена» возвращает их к прежним значениям.
+        var view = new SettingsView(AppSettings.Default);
+        var text = view.FindControl<TextBlock>("NewGameHintText")!.Text ?? string.Empty;
+
+        Assert.Contains("Система подсчёта, звук и оформление действуют сразу", text, StringComparison.Ordinal);
+        Assert.Contains("возвращает их к прежним значениям", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -676,7 +743,23 @@ public sealed class SettingsViewTests
 
         view.ApplyLayout(800);
 
-        Assert.DoesNotContain("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
+        Assert.All(
+            SegmentBorders,
+            name => Assert.DoesNotContain("compact", view.FindControl<Border>(name)!.Classes));
+        Assert.All(
+            AllSegmentButtons,
+            name => Assert.DoesNotContain("compact", view.FindControl<Button>(name)!.Classes));
+    }
+
+    [Fact]
+    public void На_Телефоне_Кнопки_Низ_Экрана_Делят_Ширину()
+    {
+        // Макет .modal-foot .btn { flex: 1 }: на телефоне «Отмена» и «Сохранить» равной ширины.
+        var view = new SettingsView(AppSettings.Default);
+
+        view.ApplyLayout(360);
+
+        Assert.True(view.FindControl<Grid>("FooterButtons")!.ColumnDefinitions.All(column => column.Width.IsStar));
     }
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>

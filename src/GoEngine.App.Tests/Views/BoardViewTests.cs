@@ -1663,6 +1663,86 @@ public sealed class BoardViewTests
         Assert.True(model.IsGameStarted == false);
     }
 
+    [Fact]
+    public void Настройки_В_Оверлее_Показывают_Текущую_Тему()
+    {
+        var (view, _) = CreateWithShell(ThemeChoice.Light);
+
+        view.ShowSettingsModal();
+
+        Assert.Equal(ThemeChoice.Light, SettingsArea(view).ThemeChoice);
+        Assert.Contains("selected", SettingsArea(view).FindControl<Button>("ThemeLightButton")!.Classes);
+    }
+
+    [Fact]
+    public void Отмена_В_Оверлее_Возвращает_Тему()
+    {
+        var (view, shell) = CreateWithShell(ThemeChoice.Light);
+        view.ShowSettingsModal();
+        Click(SettingsButton(view, "ThemeDarkButton"));
+
+        Assert.True(shell.IsDarkTheme);
+
+        Click(SettingsButton(view, "CancelButton"));
+
+        Assert.True(shell.IsLightTheme);
+        Assert.False(view.IsSettingsShown);
+    }
+
+    [Fact]
+    public void Крестик_В_Оверлее_Возвращает_Тему()
+    {
+        var (view, shell) = CreateWithShell(ThemeChoice.Light);
+        view.ShowSettingsModal();
+        Click(SettingsButton(view, "ThemeDarkButton"));
+
+        Click(view.FindControl<Button>("SettingsCloseButton")!);
+
+        Assert.True(shell.IsLightTheme);
+    }
+
+    [Fact]
+    public void Уход_Из_Раздела_Возвращает_Тему()
+    {
+        // CloseSettingsScreen зовёт оболочка при переходе на другой раздел — это та же отмена.
+        var (view, shell) = CreateWithShell(ThemeChoice.Light);
+        view.ShowSettingsModal();
+        Click(SettingsButton(view, "ThemeDarkButton"));
+
+        view.CloseSettingsScreen();
+
+        Assert.True(shell.IsLightTheme);
+    }
+
+    [Fact]
+    public void Сохранение_В_Оверлее_Оставляет_Выбранную_Тему()
+    {
+        var (view, shell) = CreateWithShell(ThemeChoice.Light);
+        view.ShowSettingsModal();
+        Click(SettingsButton(view, "ThemeDarkButton"));
+
+        Click(SettingsButton(view, "SaveButton"));
+
+        Assert.True(shell.IsDarkTheme);
+        Assert.False(view.IsSettingsShown);
+    }
+
+    [Fact]
+    public void Оболочка_Подписывает_Тему_Настроек_Партии()
+    {
+        // ShellView — второй хозяин вида настроек: сегмент темы должен менять оболочку.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var shellView = new ShellView(shell);
+        shellView.SaveTheme = _ => Result.Ok();
+        var board = shellView.GameArea!;
+
+        board.ShowSettingsModal();
+        Click(SettingsButton(board, "ThemeDarkButton"));
+
+        Assert.True(shell.IsDarkTheme);
+    }
+
     /// <summary>Создаёт вид партии 9×9 вместе с его моделью представления.</summary>
     /// <returns>Вид и модель, которой он показывает партию.</returns>
     /// <remarks>
@@ -1675,6 +1755,23 @@ public sealed class BoardViewTests
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
         return (new BoardView(settings, model), model);
+    }
+
+    /// <summary>Создаёт вид партии с оболочкой: она хранит тему для оверлея настроек.</summary>
+    /// <param name="theme">Тема оболочки на входе.</param>
+    /// <returns>Вид и модель оболочки.</returns>
+    private static (BoardView View, ShellViewModel Shell) CreateWithShell(ThemeChoice theme)
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(
+            settings,
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null),
+            theme: theme);
+        var view = new BoardView(settings, viewModel: shell.Game, shell: shell);
+        SettingsView.ApplyThemeOnChange(view.Settings!, shell);
+
+        return (view, shell);
     }
 
     /// <summary>Доводит партию до итога: два паса завершают её, подтверждать нечего.</summary>

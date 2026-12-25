@@ -7,6 +7,19 @@
        Тот же вид показывают настольное окно (SettingsWindow) и модальная карточка партии
        (BoardView): логика одна. «Сохранить» применяет выбор, «Отмена» закрывает без изменений;
        тема, система подсчёта и звук действуют сразу — их откат делает хозяин вида по снимку. -->
+  <UserControl.Styles>
+    <!-- Подпись секции по макетному .section-label: 11 px, прописные, трекинг .1em
+         (1.1 DIP при кегле 11). Текст прописными задан в разметке: у Avalonia TextBlock
+         нет text-transform. -->
+    <Style Selector="TextBlock.app-section">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1.1" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
   <Grid RowDefinitions="*,Auto">
 
     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
@@ -14,22 +27,30 @@
 
         <!-- Оформление: сегменты «Авто / Тёплый кедр / Обсидиан» и подпись про системную тему. -->
         <StackPanel Spacing="8">
-          <TextBlock Classes="app-section" Text="Оформление" Margin="0" />
-          <Border x:Name="ThemeSegments" Classes="app-segmented">
+          <TextBlock x:Name="ThemeSectionLabel"
+                     Classes="app-section"
+                     Text="ОФОРМЛЕНИЕ"
+                     Margin="0" />
+          <Border x:Name="ThemeSegments"
+                  Classes="app-segmented"
+                  AutomationProperties.Name="Оформление">
             <Grid ColumnDefinitions="*,*,*">
               <Button x:Name="ThemeSystemButton"
                       Grid.Column="0"
                       Content="Авто"
+                      AutomationProperties.Name="Оформление: Авто"
                       Classes="app-seg-btn"
                       Margin="0,0,2,0" />
               <Button x:Name="ThemeLightButton"
                       Grid.Column="1"
                       Content="Тёплый кедр"
+                      AutomationProperties.Name="Оформление: Тёплый кедр"
                       Classes="app-seg-btn"
                       Margin="2,0,2,0" />
               <Button x:Name="ThemeDarkButton"
                       Grid.Column="2"
                       Content="Обсидиан"
+                      AutomationProperties.Name="Оформление: Обсидиан"
                       Classes="app-seg-btn"
                       Margin="2,0,0,0" />
             </Grid>
@@ -43,7 +64,10 @@
         <!-- Партия: чем играем, звук и система подсчёта. Подсказки про коми, цвет и уровень
              сохранены: первые настройки новичка должны объясняться (находки QA L2, L3, L8). -->
         <StackPanel Spacing="10">
-          <TextBlock Classes="app-section" Text="Партия" Margin="0" />
+          <TextBlock x:Name="GameSectionLabel"
+                     Classes="app-section"
+                     Text="ПАРТИЯ"
+                     Margin="0" />
 
           <TextBlock Text="Размер доски" FontWeight="SemiBold" />
           <ComboBox x:Name="SizeBox"
@@ -102,17 +126,24 @@
             </Grid>
           </ToggleButton>
 
-          <TextBlock Text="Система подсчёта" FontWeight="SemiBold" />
-          <Border x:Name="ScoringSegments" Classes="app-segmented">
+          <TextBlock x:Name="ScoringSectionLabel"
+                     Classes="app-section"
+                     Text="СИСТЕМА ПОДСЧЁТА"
+                     Margin="0" />
+          <Border x:Name="ScoringSegments"
+                  Classes="app-segmented"
+                  AutomationProperties.Name="Система подсчёта">
             <Grid ColumnDefinitions="*,*">
               <Button x:Name="ScoringJapaneseButton"
                       Grid.Column="0"
                       Content="Японская"
+                      AutomationProperties.Name="Система подсчёта: Японская"
                       Classes="app-seg-btn"
                       Margin="0,0,2,0" />
               <Button x:Name="ScoringChineseButton"
                       Grid.Column="1"
                       Content="Китайская"
+                      AutomationProperties.Name="Система подсчёта: Китайская"
                       Classes="app-seg-btn"
                       Margin="2,0,0,0" />
             </Grid>
@@ -123,27 +154,35 @@
                      Classes="app-label"
                      TextWrapping="Wrap"
                      Margin="0,4,0,0"
-                     Text="«Сохранить» применяет выбор: уровень AI начинает играть со следующего хода соперника, а новый размер доски, цвет или коми начинают новую партию. «Отмена» закрывает настройки, ничего не меняя. Правило подсчёта и звук действуют сразу." />
+                     Text="«Сохранить» применяет выбор: уровень AI начинает играть со следующего хода соперника, а новый размер доски, цвет или коми начинают новую партию. Система подсчёта, звук и оформление действуют сразу; «Отмена» возвращает их к прежним значениям и закрывает настройки, ничего не меняя." />
         </StackPanel>
 
         <!-- Материал доски: необязательное переопределение темы. Выбор применяется по «Сохранить». -->
         <StackPanel Spacing="8">
-          <TextBlock Classes="app-section" Text="Материал доски" Margin="0" />
-          <Border x:Name="MaterialSegments" Classes="app-segmented">
+          <TextBlock x:Name="MaterialSectionLabel"
+                     Classes="app-section"
+                     Text="МАТЕРИАЛ ДОСКИ"
+                     Margin="0" />
+          <Border x:Name="MaterialSegments"
+                  Classes="app-segmented"
+                  AutomationProperties.Name="Материал доски">
             <Grid ColumnDefinitions="*,*,*">
               <Button x:Name="MaterialAutoButton"
                       Grid.Column="0"
                       Content="Как в оформлении"
+                      AutomationProperties.Name="Материал доски: Как в оформлении"
                       Classes="app-seg-btn"
                       Margin="0,0,2,0" />
               <Button x:Name="MaterialCedarButton"
                       Grid.Column="1"
                       Content="Кедр"
+                      AutomationProperties.Name="Материал доски: Кедр"
                       Classes="app-seg-btn"
                       Margin="2,0,2,0" />
               <Button x:Name="MaterialObsidianButton"
                       Grid.Column="2"
                       Content="Обсидиан"
+                      AutomationProperties.Name="Материал доски: Обсидиан"
                       Classes="app-seg-btn"
                       Margin="2,0,0,0" />
             </Grid>
@@ -153,17 +192,24 @@
       </StackPanel>
     </ScrollViewer>
 
-    <!-- Низ экрана: «Отмена» призрачная, «Сохранить» основная — как в макете. -->
+    <!-- Низ экрана: «Отмена» призрачная, «Сохранить» основная — как в макете.
+         На широком экране кнопки стоят справа, на телефоне делят ширину (ApplyLayout). -->
     <Border Grid.Row="1" Padding="20,10,20,16" Background="Transparent">
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Grid x:Name="FooterButtons"
+            ColumnDefinitions="Auto,Auto"
+            HorizontalAlignment="Right">
         <Button x:Name="CancelButton"
+                Grid.Column="0"
                 Content="Отмена"
-                Classes="app-ghost" />
+                Classes="app-ghost"
+                Margin="0,0,4,0" />
         <Button x:Name="SaveButton"
+                Grid.Column="1"
                 Content="Сохранить"
                 Classes="app-primary"
+                Margin="4,0,0,0"
                 IsDefault="True" />
-      </StackPanel>
+      </Grid>
     </Border>
 
   </Grid>

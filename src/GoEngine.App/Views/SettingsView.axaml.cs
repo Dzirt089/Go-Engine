@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using GoEngine.AI;
 using GoEngine.App.Rendering;
@@ -307,6 +308,16 @@ public sealed partial class SettingsView : UserControl
         {
             this.FindControl<Button>(name)?.Classes.Set("compact", compact);
         }
+
+        // На телефоне кнопки низа делят ширину, как .modal-foot .btn { flex: 1 } в макете;
+        // на настольной карточке они прижаты вправо и занимают ширину подписи.
+        if (this.FindControl<Grid>("FooterButtons") is { } footer)
+        {
+            footer.HorizontalAlignment = compact ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+            var columnWidth = compact ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            footer.ColumnDefinitions[0].Width = columnWidth;
+            footer.ColumnDefinitions[1].Width = columnWidth;
+        }
     }
 
     /// <summary>Применяет выбор звука сразу: игрок щёлкает переключатель, чтобы стало тихо.</summary>
@@ -350,6 +361,11 @@ public sealed partial class SettingsView : UserControl
 
     /// <summary>Запоминает выбранную тему и сообщает её хозяину вида.</summary>
     /// <param name="theme">Новое оформление.</param>
+    /// <remarks>
+    /// Событие поднимается и при клике по уже выбранному сегменту: бриф требует событие
+    /// «при клике по сегменту», а <see cref="ShellViewModel.SelectTheme"/> повторный выбор
+    /// сам игнорирует и файл не переписывает.
+    /// </remarks>
     private void SelectTheme(ThemeOption theme)
     {
         ThemeChoice = theme;
@@ -384,10 +400,18 @@ public sealed partial class SettingsView : UserControl
     /// </remarks>
     private void SelectScoringRule(ScoringRule rule)
     {
+        var changed = rule != Selected.ToScoringRule();
+
         _scoringRule = rule;
-        Selected = Selected with { ScoringRule = rule.Name };
         UpdateScoringSelection();
         ShowScoringHint();
+
+        if (!changed)
+        {
+            return;
+        }
+
+        Selected = Selected with { ScoringRule = rule.Name };
         ScoringRuleChanged?.Invoke(this, rule);
     }
 

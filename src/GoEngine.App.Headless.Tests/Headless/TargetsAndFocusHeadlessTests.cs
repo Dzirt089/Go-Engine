@@ -606,6 +606,41 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
+    public void Заголовки_Секций_Настроек_Мелкие_Прописные_С_Трекингом()
+    {
+        // Макетный .section-label: 11 px, прописные, letter-spacing .1em (1.1 DIP).
+        var view = new SettingsView(AppSettings.Default);
+        var headings = new[]
+        {
+            "ThemeSectionLabel", "GameSectionLabel", "ScoringSectionLabel", "MaterialSectionLabel"
+        };
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                foreach (var name in headings)
+                {
+                    var heading = view.FindControl<TextBlock>(name)!;
+                    var text = heading.Text ?? string.Empty;
+
+                    Assert.Equal(11d, heading.FontSize);
+                    Assert.InRange(heading.LetterSpacing, 1.09, 1.11);
+                    Assert.Equal(text.ToUpperInvariant(), text);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Поля_И_Переключатели_Настроек_Имеют_Цель_48()
     {
         var view = new SettingsView(AppSettings.Default);

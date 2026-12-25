@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using GoEngine.AI;
 using GoEngine.App.Composition;
 using GoEngine.App.Services;
@@ -98,6 +99,104 @@ public sealed class MainWindowHeadlessTests
     }
 
     [Fact]
+    public void Окно_Настроек_Берёт_Тему_Оболочки_И_Откатывает_По_Отмене()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(
+            settings,
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null),
+            theme: ThemeChoice.Light);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var window = new MainWindow(shell);
+
+            try
+            {
+                window.Show();
+                window.SaveSettings = _ => Result.Ok();
+                var host = window.FindControl<ContentControl>("ModeShellHost");
+                Assert.NotNull(host);
+                var shellView = Assert.IsType<ShellView>(host!.Content);
+                shellView.SaveTheme = _ => Result.Ok();
+
+                OpenSettings(window);
+                await HeadlessScreen.WaitAsync(
+                    () => window.OwnedWindows.OfType<SettingsWindow>().Any(),
+                    "окно настроек не открылось");
+
+                var dialog = window.OwnedWindows.OfType<SettingsWindow>().First();
+                var view = dialog.Settings;
+                Assert.Equal(ThemeChoice.Light, view.ThemeChoice);
+                Assert.Contains("selected", view.FindControl<Button>("ThemeLightButton")!.Classes);
+
+                Click(view.FindControl<Button>("ThemeDarkButton")!);
+                Assert.True(shell.IsDarkTheme);
+
+                Click(view.FindControl<Button>("CancelButton")!);
+                await HeadlessScreen.WaitAsync(
+                    () => !window.OwnedWindows.OfType<SettingsWindow>().Any() && shell.IsLightTheme,
+                    "откат темы по отмене не выполнен");
+            }
+            finally
+            {
+                window.Close();
+                global::GoEngine.App.App.KeepScreenOn = false;
+            }
+        });
+    }
+
+    [Fact]
+    public void Крестик_Окна_Настроек_Откатывает_Тему()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(
+            settings,
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null),
+            theme: ThemeChoice.Light);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var window = new MainWindow(shell);
+
+            try
+            {
+                window.Show();
+                window.SaveSettings = _ => Result.Ok();
+                var host = window.FindControl<ContentControl>("ModeShellHost");
+                Assert.NotNull(host);
+                var shellView = Assert.IsType<ShellView>(host!.Content);
+                shellView.SaveTheme = _ => Result.Ok();
+
+                OpenSettings(window);
+                await HeadlessScreen.WaitAsync(
+                    () => window.OwnedWindows.OfType<SettingsWindow>().Any(),
+                    "окно настроек не открылось");
+
+                var dialog = window.OwnedWindows.OfType<SettingsWindow>().First();
+                Click(dialog.Settings.FindControl<Button>("ThemeDarkButton")!);
+                Assert.True(shell.IsDarkTheme);
+
+                dialog.Close();
+                await HeadlessScreen.WaitAsync(
+                    () => !window.OwnedWindows.OfType<SettingsWindow>().Any() && shell.IsLightTheme,
+                    "откат темы по крестику не выполнен");
+            }
+            finally
+            {
+                window.Close();
+                global::GoEngine.App.App.KeepScreenOn = false;
+            }
+        });
+    }
+
+    [Fact]
     public void Окно_Резолвится_Из_Контейнера()
     {
         // B8: контейнер изолирован от профиля пользователя временными файлами настроек,
@@ -165,4 +264,18 @@ public sealed class MainWindowHeadlessTests
             directory.Delete(recursive: true);
         }
     }
+
+    /// <summary>Открывает окно настроек пунктом меню, как это делает игрок.</summary>
+    /// <param name="window">Главное окно.</param>
+    private static void OpenSettings(MainWindow window)
+    {
+        var item = window.FindControl<MenuItem>("SettingsItem");
+        Assert.NotNull(item);
+        item!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        HeadlessScreen.Pump();
+    }
+
+    /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
+    /// <param name="button">Кнопка разметки.</param>
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 }

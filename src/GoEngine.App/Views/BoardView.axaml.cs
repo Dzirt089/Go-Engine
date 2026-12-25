@@ -278,6 +278,22 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private AppSettings _settingsOnOpen = AppSettings.Default;
 
+    /// <summary>Снимок темы на входе в настройки: по нему «Отмена» возвращает оформление.</summary>
+    /// <remarks>
+    /// Тема применяется и записывается сразу, как только игрок щёлкнул сегмент. Без снимка
+    /// «Отмена»/крестик/уход из раздела оставляли бы новую тему и записанный файл, хотя обещают
+    /// «ничего не меняя». Снимок снимается при показе оверлея и сбрасывается при закрытии.
+    /// </remarks>
+    private ThemeChoice? _settingsThemeOnOpen;
+
+    /// <summary>Модель оболочки: источник текущей темы для настроек в оверлее.</summary>
+    /// <remarks>
+    /// Необязательна: вид партии создаётся и без оболочки (тесты и отдельные проверки). Без неё
+    /// сегмент темы остаётся системным, а откатывать нечего — окно из меню ведёт себя через
+    /// <see cref="MainWindow"/>.
+    /// </remarks>
+    private readonly ShellViewModel? _shell;
+
     /// <summary>Текущая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layoutMode;
 
@@ -303,12 +319,15 @@ public sealed partial class BoardView : UserControl
     /// <summary>Создаёт вид с готовыми настройками и моделью партии.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="viewModel">Готовая модель партии.</param>
+    /// <param name="shell">
+    /// Модель оболочки для темы в оверлее настроек; <c>null</c> — вид создан без оболочки.
+    /// </param>
     /// <remarks>
     /// Модель приходит снаружи: её владеет оболочка режимов, поэтому переключение между партией
     /// и задачами не сбрасывает партию (<c>DECISIONS.md</c>, D-061). Конструктора без зависимостей
     /// нет: вид не обращается к композиционному корню сам (<c>backend.md</c>, п. 6).
     /// </remarks>
-    public BoardView(AppSettings settings, MainViewModel viewModel)
+    public BoardView(AppSettings settings, MainViewModel viewModel, ShellViewModel? shell = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -319,6 +338,7 @@ public sealed partial class BoardView : UserControl
         AvaloniaXamlLoader.Load(this);
 
         ViewModel = viewModel;
+        _shell = shell;
         DataContext = ViewModel;
 
         _boardControl = this.FindControl<BoardControl>("Board");
@@ -920,9 +940,14 @@ public sealed partial class BoardView : UserControl
     /// <summary>Инициализирует вид настроек снимком и показывает слой поверх партии.</summary>
     private void ShowSettingsOverlay()
     {
+        // Снимок темы — до инициализации вида: «Отмена», крестик и уход из раздела вернут
+        // оформление к тому, что было при открытии, как и в настольном окне из меню.
+        _settingsThemeOnOpen = _shell?.Theme;
+
         // Значения для показа берутся у модели: она один источник правды, поэтому диалог
         // не может показать «25 кю», когда партия играет «10 кю» (жалоба 2026-10-03).
-        _settingsView?.Initialize(_settingsOnOpen, ViewModel.HasModelFor);
+        // Тема — свойство оболочки, поэтому сегменту передаётся её текущее значение.
+        _settingsView?.Initialize(_settingsOnOpen, ViewModel.HasModelFor, _settingsThemeOnOpen);
 
         if (_overlay is null)
         {
@@ -2080,11 +2105,18 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private void OnSettingsCancelled(object? sender, EventArgs e) => CancelSettings();
 
-    /// <summary>Возвращает партию и звук к снимку на входе и закрывает настройки.</summary>
+    /// <summary>Возвращает партию, звук и тему к снимку на входе и закрывает настройки.</summary>
     private void CancelSettings()
     {
         ViewModel.ScoringRule = _settingsOnOpen.ToScoringRule();
         StoneSoundPlayer.SoundEnabled = _settingsOnOpen.SoundEnabled;
+
+        // Тема применяется сразу и пишется в файл оболочкой: откатываем тем же путём, которым
+        // её меняли, — через SelectTheme, иначе после «Отмены» остался бы новый скин и файл.
+        if (_shell is not null && _settingsThemeOnOpen is not null)
+        {
+            _shell.SelectTheme(_settingsThemeOnOpen);
+        }
 
         HideSettings();
     }
@@ -2098,6 +2130,7 @@ public sealed partial class BoardView : UserControl
     private void HideSettings()
     {
         _startGameAfterSettings = false;
+        _settingsThemeOnOpen = null;
 
         if (_overlay is not null)
         {

@@ -136,7 +136,7 @@ public sealed partial class ShellView : UserControl
             // Оценщик виду не передаётся: модель партии уже собрана композиционным корнем
             // и несёт его в себе. Раньше здесь читался App.Evaluator, хотя при готовой модели
             // аргумент не использовался.
-            GameArea = new BoardView(shell.Settings, viewModel: shell.Game);
+            GameArea = new BoardView(shell.Settings, viewModel: shell.Game, shell: shell);
 
             // Тема в настройках партии применяется сразу, как и в настольном окне: подписка
             // одна на оба хозяина вида и живёт в помощнике вида настроек.
