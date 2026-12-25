@@ -101,6 +101,32 @@
     <Setter Property="FontSize" Value="{DynamicResource AppFontDisplayMobile}" />
   </Style>
 
+  <!-- Сегменты на телефоне по макету: .segmented — радиус 12 и padding 3, .seg-btn — 12px.
+       Файл подключается после UiStyles, но для обеих платформ, поэтому телефонные значения
+       включаются классом compact (его ставит вид на Border.app-segmented или на саму кнопку
+       по ширине экрана, как у TextBlock.app-title.compact): иначе настольные сегменты тоже
+       стали бы 12/12/3 вместо 13/14/4. -->
+  <Style Selector="Border.app-segmented.compact">
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+    <Setter Property="Padding" Value="3" />
+  </Style>
+
+  <Style Selector="Border.app-segmented.compact Button.app-seg-btn">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+  </Style>
+
+  <Style Selector="Border.app-segmented.compact ToggleButton.app-seg-btn">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+  </Style>
+
+  <Style Selector="Button.app-seg-btn.compact">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+  </Style>
+
+  <Style Selector="ToggleButton.app-seg-btn.compact">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+  </Style>
+
   <!-- Главное действие телефона: пас и «Посчитать». Размеры те же, что у кнопок действия, —
        палец не должен искать мелкую кнопку среди крупных. -->
   <Style Selector="Button.app-primary">

@@ -160,6 +160,39 @@ public sealed class UiThemeSkinTests
     }
 
     [Fact]
+    public void Трекинг_Eyebrow_По_Макету()
+    {
+        var styles = ReadStyles();
+        var eyebrow = StyleBlock(styles, "TextBlock.app-eyebrow");
+        var spacing = double.Parse(Value(eyebrow, "LetterSpacing"), CultureInfo.InvariantCulture);
+
+        // CSS-трекинг .12em при кегле 11 равен 1.32 DIP; у Avalonia LetterSpacing в DIP, не в em.
+        Assert.Equal(1.32, spacing, 2);
+    }
+
+    [Fact]
+    public void Мобильные_Сегменты_По_Макету()
+    {
+        var mobile = ReadMarkup("UiStyles.Mobile.axaml");
+
+        var segmented = StyleBlock(mobile, "Border.app-segmented.compact");
+        Assert.Equal("12", ResolveNumber(Value(segmented, "CornerRadius")));
+        Assert.Equal("3", Value(segmented, "Padding"));
+
+        foreach (var selector in new[]
+        {
+            "Border.app-segmented.compact Button.app-seg-btn",
+            "Border.app-segmented.compact ToggleButton.app-seg-btn",
+            "Button.app-seg-btn.compact",
+            "ToggleButton.app-seg-btn.compact"
+        })
+        {
+            var button = StyleBlock(mobile, selector);
+            Assert.Equal("12", ResolveNumber(Value(button, "FontSize")));
+        }
+    }
+
+    [Fact]
     public void В_Разметке_Нет_Старых_Синих_Цветов()
     {
         var assemblyDirectory = Path.GetDirectoryName(typeof(UiThemeSkinTests).Assembly.Location)!;

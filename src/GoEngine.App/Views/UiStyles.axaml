@@ -864,11 +864,13 @@
   </Style>
 
   <!-- Надзаголовок (eyebrow) макета: мелкий полужирный приглушённый текст; прописные буквы
-       задаются самим текстом в разметке. -->
+       задаются самим текстом в разметке. Трекинг .12em из макета при кегле 11 равен 1.32 DIP:
+       Avalonia LetterSpacing задаётся в DIP, а не в em, поэтому значение записано числом. -->
   <Style Selector="TextBlock.app-eyebrow">
     <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.32" />
   </Style>
 
   <!-- Заголовок экрана: «Меню», «Игра с другом», «Во что будем играть?». Крупный и
