@@ -45,6 +45,7 @@ public sealed partial class ShellView : UserControl
     private readonly ToggleButton? _networkModeButton;
     private readonly Border? _studyHeader;
     private readonly Border? _studyTabs;
+    private readonly Grid? _studyTabsGrid;
     private readonly Button? _studyLessonsTab;
     private readonly Button? _studyReviewsTab;
     private readonly Button? _studyProblemsTab;
@@ -104,6 +105,7 @@ public sealed partial class ShellView : UserControl
         _networkModeButton = this.FindControl<ToggleButton>("NetworkModeButton");
         _studyHeader = this.FindControl<Border>("StudyHeader");
         _studyTabs = this.FindControl<Border>("StudyTabs");
+        _studyTabsGrid = this.FindControl<Grid>("StudyTabsGrid");
         _studyLessonsTab = this.FindControl<Button>("LessonsTab");
         _studyReviewsTab = this.FindControl<Button>("ReviewsTab");
         _studyProblemsTab = this.FindControl<Button>("ProblemsTab");
@@ -994,6 +996,15 @@ public sealed partial class ShellView : UserControl
             _studyTabs.HorizontalAlignment = compact
                 ? Avalonia.Layout.HorizontalAlignment.Stretch
                 : Avalonia.Layout.HorizontalAlignment.Center;
+        }
+
+        if (_studyTabsGrid is not null)
+        {
+            // Звёздные колонки растягивают группу на всю доступную ширину; на столе нужны
+            // авто-колонки, чтобы группа оставалась компактной и центрировалась по макету.
+            _studyTabsGrid.ColumnDefinitions = compact
+                ? new ColumnDefinitions("*,*,*")
+                : new ColumnDefinitions("Auto,Auto,Auto");
         }
 
         UpdateChrome();

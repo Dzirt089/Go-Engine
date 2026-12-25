@@ -24,6 +24,8 @@ public sealed partial class ProblemView : UserControl
     private readonly ComboBox? _problemBox;
     private readonly TextBlock? _heading;
     private readonly Border? _verdictChip;
+    private readonly Avalonia.Controls.Shapes.Path? _verdictChipCheck;
+    private readonly Avalonia.Controls.Shapes.Path? _verdictChipCross;
     private readonly ScrollViewer? _conditionsScroll;
 
     /// <summary>Состояние списка задач: программное обновление не считается выбором игрока.</summary>
@@ -56,6 +58,8 @@ public sealed partial class ProblemView : UserControl
         _problemBox = this.FindControl<ComboBox>("ProblemBox");
         _heading = this.FindControl<TextBlock>("Heading");
         _verdictChip = this.FindControl<Border>("VerdictChip");
+        _verdictChipCheck = this.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon");
+        _verdictChipCross = this.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipCrossIcon");
 
         if (_boardControl is not null)
         {
@@ -137,8 +141,21 @@ public sealed partial class ProblemView : UserControl
             return;
         }
 
-        _verdictChip.Classes.Set("ok", ViewModel.HasVerdictChip && ViewModel.IsVerdictCorrect);
-        _verdictChip.Classes.Set("bad", ViewModel.HasVerdictChip && !ViewModel.IsVerdictCorrect);
+        var ok = ViewModel.HasVerdictChip && ViewModel.IsVerdictCorrect;
+        var bad = ViewModel.HasVerdictChip && !ViewModel.IsVerdictCorrect;
+
+        _verdictChip.Classes.Set("ok", ok);
+        _verdictChip.Classes.Set("bad", bad);
+
+        if (_verdictChipCheck is not null)
+        {
+            _verdictChipCheck.IsVisible = ok;
+        }
+
+        if (_verdictChipCross is not null)
+        {
+            _verdictChipCross.IsVisible = bad;
+        }
     }
 
     /// <summary>Играет ход игрока по щелчку в доску.</summary>

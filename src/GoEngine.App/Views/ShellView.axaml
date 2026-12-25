@@ -242,7 +242,7 @@
                     Classes="app-segmented"
                     HorizontalAlignment="Center"
                     AutomationProperties.Name="Разделы обучения">
-              <Grid ColumnDefinitions="*,*,*">
+              <Grid x:Name="StudyTabsGrid" ColumnDefinitions="Auto,Auto,Auto">
                 <Button x:Name="LessonsTab"
                         Grid.Column="0"
                         Classes="app-seg-btn"

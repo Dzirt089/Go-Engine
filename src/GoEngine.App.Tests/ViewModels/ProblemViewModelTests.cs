@@ -26,29 +26,86 @@ public sealed class ProblemViewModelTests
     }
 
     [Fact]
-    public void Надзаголовок_И_Заголовок_Задачи_Русские_И_По_Макету()
+    public void Категории_Всех_Встроенных_Задач_Верны()
     {
         var model = new ProblemViewModel();
-        string[] allowed = ["ЖИЗНЬ И СМЕРТЬ", "КО-БОРЬБА", "АТАРИ"];
+        Dictionary<string, string> expected = new(StringComparer.Ordinal)
+        {
+            ["ts-001"] = "Атари",
+            ["ts-002"] = "Жизнь и смерть",
+            ["ts-003"] = "Жизнь и смерть",
+            ["ts-004"] = "Жизнь и смерть",
+            ["ts-005"] = "Жизнь и смерть",
+            ["ts-006"] = "Жизнь и смерть",
+            ["ts-007"] = "Жизнь и смерть",
+            ["ts-008"] = "Ко-борьба",
+            ["ts-009"] = "Жизнь и смерть",
+            ["ts-010"] = "Атари",
+            ["ts-011"] = "Жизнь и смерть",
+            ["ts-012"] = "Атари",
+            ["ts-013"] = "Жизнь и смерть",
+            ["ts-014"] = "Жизнь и смерть",
+            ["ts-015"] = "Жизнь и смерть",
+            ["ts-016"] = "Жизнь и смерть",
+            ["ts-017"] = "Жизнь и смерть",
+            ["ts-018"] = "Жизнь и смерть",
+            ["ts-019"] = "Жизнь и смерть",
+            ["ts-020"] = "Жизнь и смерть",
+            ["ts-021"] = "Жизнь и смерть",
+            ["ts-022"] = "Жизнь и смерть",
+            ["ts-023"] = "Жизнь и смерть",
+            ["ts-024"] = "Жизнь и смерть",
+            ["ts-025"] = "Жизнь и смерть",
+            ["ts-026"] = "Жизнь и смерть",
+            ["ts-027"] = "Жизнь и смерть",
+            ["ts-028"] = "Жизнь и смерть",
+            ["ts-029"] = "Жизнь и смерть",
+            ["ts-030"] = "Жизнь и смерть",
+            ["ts-031"] = "Ко-борьба",
+            ["ts-032"] = "Жизнь и смерть",
+            ["ts-033"] = "Жизнь и смерть",
+            ["ts-034"] = "Жизнь и смерть",
+            ["ts-035"] = "Жизнь и смерть",
+            ["ts-036"] = "Жизнь и смерть"
+        };
+
+        Assert.Equal(expected.Count, model.Problems.Count);
 
         for (var index = 0; index < model.Problems.Count; index++)
         {
             model.Select(index);
+            var id = model.Problems[index].Id;
+            var category = expected[id];
 
-            Assert.Equal($"ЗАДАЧА {index + 1} · {model.ProblemCategory.ToUpperInvariant()}", model.ProblemEyebrow);
+            Assert.Equal(category, model.ProblemCategory);
+            Assert.Equal($"ЗАДАЧА {index + 1} · {category.ToUpperInvariant()}", model.ProblemEyebrow);
             Assert.Equal($"Задача {index + 1}", model.ProblemHeading);
-            Assert.Contains(model.ProblemCategory.ToUpperInvariant(), allowed);
-            Assert.DoesNotContain("REFERENCE", model.ProblemEyebrow, StringComparison.Ordinal);
-            Assert.DoesNotContain("CAPTURE", model.ProblemEyebrow, StringComparison.Ordinal);
-            Assert.DoesNotContain("DEAD", model.ProblemEyebrow, StringComparison.Ordinal);
         }
 
-        model.Select(6);
-        Assert.Equal("ЗАДАЧА 7 · ЖИЗНЬ И СМЕРТЬ", model.ProblemEyebrow);
-        model.Select(7);
-        Assert.Equal("ЗАДАЧА 8 · КО-БОРЬБА", model.ProblemEyebrow);
-        model.Select(0);
-        Assert.Equal("ЗАДАЧА 1 · АТАРИ", model.ProblemEyebrow);
+        Assert.Equal("ЗАДАЧА 3 · ЖИЗНЬ И СМЕРТЬ", EyebrowOf(model, "ts-003"));
+        Assert.Equal("ЗАДАЧА 5 · ЖИЗНЬ И СМЕРТЬ", EyebrowOf(model, "ts-005"));
+        Assert.Equal("ЗАДАЧА 6 · ЖИЗНЬ И СМЕРТЬ", EyebrowOf(model, "ts-006"));
+        Assert.Equal("ЗАДАЧА 18 · ЖИЗНЬ И СМЕРТЬ", EyebrowOf(model, "ts-018"));
+        Assert.Equal("ЗАДАЧА 8 · КО-БОРЬБА", EyebrowOf(model, "ts-008"));
+        Assert.Equal("ЗАДАЧА 1 · АТАРИ", EyebrowOf(model, "ts-001"));
+    }
+
+    /// <summary>Надзаголовок задачи по её идентификатору в библиотеке.</summary>
+    /// <param name="model">Модель задач.</param>
+    /// <param name="id">Идентификатор задачи.</param>
+    /// <returns>Надзаголовок выбранной задачи.</returns>
+    private static string EyebrowOf(ProblemViewModel model, string id)
+    {
+        for (var index = 0; index < model.Problems.Count; index++)
+        {
+            if (model.Problems[index].Id == id)
+            {
+                model.Select(index);
+                return model.ProblemEyebrow;
+            }
+        }
+
+        throw new InvalidOperationException($"Задача {id} не найдена.");
     }
 
     [Fact]

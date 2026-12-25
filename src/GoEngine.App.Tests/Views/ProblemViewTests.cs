@@ -153,7 +153,9 @@ public sealed class ProblemViewTests
         Assert.Equal("Пока не то", text.Text);
         Assert.Contains("bad", chip.Classes);
         Assert.Equal(1, chip.BorderThickness.Left);
-        Assert.NotNull(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon"));
+        Assert.True(chip.CornerRadius.TopLeft >= 999, $"радиус чипа {chip.CornerRadius.TopLeft}");
+        Assert.False(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon")!.IsVisible);
+        Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipCrossIcon")!.IsVisible);
     }
 
     [Fact]
@@ -170,7 +172,9 @@ public sealed class ProblemViewTests
         Assert.Equal("Верно!", text.Text);
         Assert.Contains("ok", chip.Classes);
         Assert.Equal(1, chip.BorderThickness.Left);
-        Assert.NotNull(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon"));
+        Assert.True(chip.CornerRadius.TopLeft >= 999, $"радиус чипа {chip.CornerRadius.TopLeft}");
+        Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon")!.IsVisible);
+        Assert.False(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipCrossIcon")!.IsVisible);
     }
 
     [Fact]
@@ -213,6 +217,19 @@ public sealed class ProblemViewTests
 
         Assert.Equal("Попыток: 1", attempts.Text);
         Assert.Contains("Попыток: 1", attempts.Text);
+
+        model.Next();
+        Assert.Equal("Попыток: 0", attempts.Text);
+
+        model.Select(0);
+        model.Play(model.AcceptedMoves[0].Point);
+        Assert.Equal("Попыток: 1", attempts.Text);
+        model.Reset();
+        Assert.Equal("Попыток: 0", attempts.Text);
+
+        model.Play(model.AcceptedMoves[0].Point);
+        model.Back();
+        Assert.Equal("Попыток: 0", attempts.Text);
     }
 
     [Fact]

@@ -76,6 +76,23 @@ public sealed class ReviewCostTests
         Assert.Null(result.Value.Comment);
     }
 
+    /// <summary>Оценка позиции после хода: 9×9, 13×13 и 19×19 сверяются с вероятностью после хода.</summary>
+    /// <param name="size">Размер доски.</param>
+    [Fact]
+    public void Оценка_позиции_относится_к_позиции_после_хода()
+    {
+        foreach (var size in new[] { BoardSize.Size9, BoardSize.Size13, BoardSize.Size19 })
+        {
+            var game = GameOn(size, Move.Play(new Point(5, 5), StoneColor.Black));
+            var session = new ReviewSession(game, new PhaseWinEvaluator());
+
+            var result = session.EvaluateCost(0);
+
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.Equal(0.7, result.Value.PositionWinProbability!.Value, 6);
+        }
+    }
+
     /// <summary>Отмена токена не оставляет ни частичной позиции, ни недосчитанной цены.</summary>
     [Fact]
     public void Отмена_токена_не_оставляет_частичную_позицию()
@@ -441,6 +458,27 @@ public sealed class ReviewCostTests
             }
 
             return new PositionEvaluation(policy, 0.5, area, lead);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик, различающий позицию до и после хода: до хода 0.9, после — 0.3.</summary>
+    private sealed class PhaseWinEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            // Соперник (белые) ходит после чёрного камня (5,5): его шанс 0.3,
+            // значит у сделавшего ход чёрного — 0.7; до хода у ходящего 0.9.
+            var win = board.At(new Point(5, 5)) == StoneColor.Black ? 0.3 : 0.9;
+
+            return new PositionEvaluation(policy, win, area, null);
         }
 
         /// <inheritdoc />

@@ -531,14 +531,17 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
             return LifeAndDeathCategory;
         }
 
-        var text = $"{problem.Name} {problem.Description}";
+        // Категорию задаёт название листа, а не описание: в описании встречаются слова
+        // «атари» и «ко-борьба» как часть условия («белые не должны добиться ко-борьбы»),
+        // и эвристика по описанию ошибалась на ts-003, ts-005, ts-006, ts-018.
+        var name = problem.Name;
 
-        if (text.Contains("ко-бор", StringComparison.OrdinalIgnoreCase))
+        if (name.Contains("ко-борьб", StringComparison.OrdinalIgnoreCase))
         {
             return KoCategory;
         }
 
-        if (text.Contains("атари", StringComparison.OrdinalIgnoreCase))
+        if (name.Contains("атари", StringComparison.OrdinalIgnoreCase))
         {
             return AtariCategory;
         }

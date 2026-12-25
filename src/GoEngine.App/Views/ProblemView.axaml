@@ -10,7 +10,8 @@
     <Style Selector="Border.verdict-chip">
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
-      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="Padding" Value="12,6" />
     </Style>
     <Style Selector="Border.verdict-chip.ok">
       <Setter Property="Background" Value="{DynamicResource AppOkSoftBrush}" />
@@ -98,6 +99,7 @@
             <Border x:Name="VerdictChip"
                     Classes="verdict-chip"
                     BorderThickness="1"
+                    CornerRadius="999"
                     HorizontalAlignment="Left"
                     IsVisible="{Binding HasVerdictChip}"
                     AutomationProperties.Name="{Binding VerdictChipText}">
@@ -111,6 +113,16 @@
                       StrokeJoin="Round"
                       VerticalAlignment="Center"
                       Data="M5,12.5 L9.5,17 L19,7.5" />
+                <Path x:Name="VerdictChipCrossIcon"
+                      Width="14"
+                      Height="14"
+                      Stretch="Uniform"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      VerticalAlignment="Center"
+                      IsVisible="False"
+                      Data="M6,6 L18,18 M18,6 L6,18" />
                 <TextBlock x:Name="VerdictChipText"
                            Text="{Binding VerdictChipText}"
                            TextWrapping="Wrap"

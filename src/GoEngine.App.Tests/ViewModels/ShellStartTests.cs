@@ -519,6 +519,23 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Вкладки_Обучения_На_Столе_Компактные_И_По_Центру()
+    {
+        var (view, _) = Start();
+        InWindow(view);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        InWindow(view);
+
+        var tabs = view.FindControl<Border>("StudyTabs")!;
+        var grid = tabs.Child as Grid;
+
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, tabs.HorizontalAlignment);
+        Assert.NotNull(grid);
+        Assert.Equal(3, grid!.ColumnDefinitions.Count);
+        Assert.All(grid.ColumnDefinitions, column => Assert.Equal(Avalonia.Controls.GridUnitType.Auto, column.Width.GridUnitType));
+    }
+
+    [Fact]
     public void Кнопка_Назад_В_Шапке_Обучения_Возвращает_На_Главную()
     {
         var (view, shell) = Start();

@@ -626,7 +626,10 @@ public sealed class ReviewViewModelTests
 
             gate.Set();
 
-            await WaitAsync(() => evaluator.Finished == 2, "оба расчёта оценки завершились");
+            // На 9×9 после правки оценки позиции после хода каждый расчёт делает два вызова
+            // оценщика (корень и позиция после хода): у нового расчёта два вызова, у отменённого —
+            // один, всего три завершения.
+            await WaitAsync(() => evaluator.Finished >= 3, "оба расчёта оценки завершились");
 
             Assert.Equal(1, model.Cost?.MoveNumber);
             Assert.False(model.IsEvaluating);

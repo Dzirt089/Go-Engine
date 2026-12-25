@@ -446,11 +446,21 @@ public sealed class ReviewSession
         progress?.Report(25);
 
         var best = Policy.Best(board, toMove, root.Value);
+        var opponent = toMove.Opponent();
+        var playedBoard = board.ApplyMove(played);
 
         if (Game.Size == BoardSize.Size9)
         {
             // Сеть 9×9 не считает перевес в очках (контракт OnnxModelTests): показывать число
-            // значило бы выдумать его. Лучший ход политики при этом остаётся полезным.
+            // значило бы выдумать его. Но вероятность позиции после сыгранного хода есть,
+            // и полоса оценки должна относиться к позиции после хода, а не до него.
+            var played9 = EvaluatePosition(playedBoard, opponent, WithMove(history, played), cancellationToken);
+
+            if (!played9.IsSuccess)
+            {
+                return Result<ReviewCost>.Fail(played9.Error!);
+            }
+
             progress?.Report(100);
 
             if (cancellationToken.IsCancellationRequested)
@@ -458,7 +468,8 @@ public sealed class ReviewSession
                 return Result<ReviewCost>.Fail(CancellationText);
             }
 
-            return Result<ReviewCost>.Ok(Unavailable(moveNumber, played, best, root.Value.WinProbability));
+            return Result<ReviewCost>.Ok(
+                Unavailable(moveNumber, played, best, 1.0 - played9.Value.WinProbability));
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -466,9 +477,7 @@ public sealed class ReviewSession
             return Result<ReviewCost>.Fail(CancellationText);
         }
 
-        var opponent = toMove.Opponent();
         var bestBoard = board.ApplyMove(best);
-        var playedBoard = board.ApplyMove(played);
         var bestEvaluationResult = EvaluatePosition(bestBoard, opponent, WithMove(history, best), cancellationToken);
 
         if (!bestEvaluationResult.IsSuccess)

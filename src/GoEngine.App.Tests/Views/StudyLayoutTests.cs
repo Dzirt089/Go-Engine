@@ -107,6 +107,16 @@ public sealed class StudyLayoutTests
         Assert.StartsWith("УРОК ", eyebrow.Text);
         Assert.Equal(model.StepCount, dots.Children.Count);
         Assert.All(dots.Children.OfType<Border>(), dot => Assert.Contains("step-dot", dot.Classes));
+        Assert.Equal(model.StepNumber, dots.Children.OfType<Border>().Count(dot => dot.Classes.Contains("on")));
+
+        var before = model.StepNumber;
+
+        if (model.CanGoNext)
+        {
+            model.Next();
+            Assert.NotEqual(before, model.StepNumber);
+            Assert.Equal(model.StepNumber, dots.Children.OfType<Border>().Count(dot => dot.Classes.Contains("on")));
+        }
     }
 
     [Fact]
@@ -121,7 +131,9 @@ public sealed class StudyLayoutTests
 
         var bar = view.FindControl<ProgressBar>("CostProgress")!;
         Assert.True(bar.IsVisible);
-        Assert.Null(bar.GetType().GetProperty("IsVisible")?.GetValue(bar) is false ? bar : null);
+        Assert.Equal(0d, bar.Value);
+        Assert.Equal(model.PositionAssessmentText, view.FindControl<TextBlock>("AssessmentText")!.Text);
+        Assert.StartsWith("Оценка позиции ", view.FindControl<TextBlock>("AssessmentText")!.Text);
     }
 
     [Fact]
