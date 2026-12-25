@@ -58,7 +58,8 @@ public sealed class UiThemeMetricsTests
     public void Радиусы_Совпадают_С_Метриками_Платформы()
     {
         Assert.Equal(Number(Phone.RadiusSmall), Value("AppMobileRadiusSmall"));
-        Assert.Equal(Number(Desktop.RadiusSmall), Value("AppRadiusSmall"));
+        // AppRadiusSmall — дизайн-токен макета (12), а не метрика платформы Desktop (8).
+        Assert.Equal("12", Value("AppRadiusSmall"));
         Assert.Equal(Number(Desktop.RadiusMedium), Value("AppRadiusMedium"));
     }
 

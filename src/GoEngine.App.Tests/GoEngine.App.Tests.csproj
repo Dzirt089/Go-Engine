@@ -21,32 +21,15 @@
     <ProjectReference Include="..\GoEngine.App\GoEngine.App.csproj" />
   </ItemGroup>
 
-  <!-- Тема — часть контракта размеров: её числа обязаны совпадать с PlatformMetrics.For.
-       Файл включён ресурсом сборки тестов, чтобы проверка читала ту же разметку, что уезжает
-       в приложение, а не копию в тестовом коде. -->
+  <!-- Разметка приложения включается ресурсом сборки тестов, чтобы проверки читали ту же
+       разметку, что уезжает в приложение, а не копию в тестовом коде. Все Views/*.axaml и
+       App.axaml нужны ещё и скану на старые цвета (UiThemeSkinTests). -->
   <ItemGroup>
-    <Content Include="..\GoEngine.App\Views\UiTheme.axaml" Link="Views\UiTheme.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Главный экран: статический тест читает ту же разметку, что уезжает в приложение,
-         и проверяет локальные on-accent-цвета карточки «Партия с ИИ» (R-003, D-125). -->
-    <Content Include="..\GoEngine.App\Views\HomeView.axaml" Link="Views\HomeView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\Views\*.axaml" Link="Views\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\GoEngine.App\App.axaml" Link="App.axaml" CopyToOutputDirectory="PreserveNewest" />
     <!-- Разметка полосы форм и стиль выбранного чипа: без окна и темы кнопки-чипы не
          материализуются, поэтому проверяется сама связка класса со стилем (D-116). -->
     <Content Include="..\GoEngine.App\Controls\ShapeChipsControl.axaml" Link="Views\ShapeChipsControl.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Разметка партии: статическая проверка имени доски для экранного диктора (D-148). -->
-    <Content Include="..\GoEngine.App\Views\BoardView.axaml" Link="Views\BoardView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\UiStyles.Controls.axaml" Link="Views\UiStyles.Controls.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Базовые и мобильные стили: проверка размеров целей и зазоров читает ту же разметку,
-         что уезжает в приложение (D-158, T-086 D3). -->
-    <Content Include="..\GoEngine.App\Views\UiStyles.axaml" Link="Views\UiStyles.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\UiStyles.Mobile.axaml" Link="Views\UiStyles.Mobile.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Озвучка выбранных строк меню и разделов навигации: проверка разметки (D-159). -->
-    <Content Include="..\GoEngine.App\Views\AppMenuView.axaml" Link="Views\AppMenuView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\ShellView.axaml" Link="Views\ShellView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Зазоры 8 DIP в шапках экранов, лобби и настройках: проверка разметки (D-158). -->
-    <Content Include="..\GoEngine.App\Views\ProblemView.axaml" Link="Views\ProblemView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\LessonView.axaml" Link="Views\LessonView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\ReviewView.axaml" Link="Views\ReviewView.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\GoEngine.App\Views\NetworkLobbyView.axaml" Link="Views\NetworkLobbyView.axaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

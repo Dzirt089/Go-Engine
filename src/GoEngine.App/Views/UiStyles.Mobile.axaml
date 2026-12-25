@@ -95,6 +95,12 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
+  <!-- Заголовок экрана на телефоне: Display 32 вместо 38 на настольном окне. Класс compact
+       ставит вид, который знает ширину экрана (например, HomeView.ApplyLayout). -->
+  <Style Selector="TextBlock.app-title.compact">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontDisplayMobile}" />
+  </Style>
+
   <!-- Главное действие телефона: пас и «Посчитать». Размеры те же, что у кнопок действия, —
        палец не должен искать мелкую кнопку среди крупных. -->
   <Style Selector="Button.app-primary">

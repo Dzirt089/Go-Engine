@@ -43,6 +43,28 @@
       <SolidColorBrush x:Key="AppFieldBrush" Color="{StaticResource AppFieldColor}" />
       <SolidColorBrush x:Key="AppHoverBrush" Color="{StaticResource AppHoverColor}" />
 
+      <!-- Токены макетов редизайна: сильная поверхность карточек-модалок, линии, чипы,
+           вторичные кнопки и подложка сегментированных переключателей. Старые имена выше
+           оставлены для совместимости. -->
+      <Color x:Key="AppSurfaceStrongColor">#FFFCF6</Color>
+      <Color x:Key="AppLineColor">#D9CBB6</Color>
+      <Color x:Key="AppMutedColor">#6B5B45</Color>
+      <Color x:Key="AppAccentTextColor">#FFF8EE</Color>
+      <Color x:Key="AppSecondaryColor">#F3E9D8</Color>
+      <Color x:Key="AppChipColor">#EFE4D0</Color>
+      <Color x:Key="AppChipTextColor">#4A3925</Color>
+      <Color x:Key="AppOkColor">#2E6A43</Color>
+      <Color x:Key="AppSegmentedBgColor">#EADFCB</Color>
+      <SolidColorBrush x:Key="AppSurfaceStrongBrush" Color="{StaticResource AppSurfaceStrongColor}" />
+      <SolidColorBrush x:Key="AppLineBrush" Color="{StaticResource AppLineColor}" />
+      <SolidColorBrush x:Key="AppMutedBrush" Color="{StaticResource AppMutedColor}" />
+      <SolidColorBrush x:Key="AppAccentTextBrush" Color="{StaticResource AppAccentTextColor}" />
+      <SolidColorBrush x:Key="AppSecondaryBrush" Color="{StaticResource AppSecondaryColor}" />
+      <SolidColorBrush x:Key="AppChipBrush" Color="{StaticResource AppChipColor}" />
+      <SolidColorBrush x:Key="AppChipTextBrush" Color="{StaticResource AppChipTextColor}" />
+      <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
+      <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
+
       <!-- Текст: основной и приглушённый. Подписи не соревнуются с содержимым, но остаются
            читаемыми на любой поверхности (не ниже 4.5:1). -->
       <Color x:Key="AppTextColor">#2A2117</Color>
@@ -101,6 +123,7 @@
            как лёгкая глубина, а основную работу делают рамка и уровни поверхности. -->
       <BoxShadows x:Key="AppShadowCard">0 18 44 0 #24462D12</BoxShadows>
       <BoxShadows x:Key="AppShadowOverlay">0 18 48 0 #332A2117</BoxShadows>
+      <BoxShadows x:Key="AppShadowModal">0 30 80 0 #66000000</BoxShadows>
 
       <!-- Кисти Fluent, которые используют виды (панели, шапки, подсказки). В Avalonia имена
            SystemControl* пришли из WinUI; их значения — серые по умолчанию, поэтому виды
@@ -182,6 +205,26 @@
       <SolidColorBrush x:Key="AppFieldBrush" Color="{StaticResource AppFieldColor}" />
       <SolidColorBrush x:Key="AppHoverBrush" Color="{StaticResource AppHoverColor}" />
 
+      <!-- Токены макетов редизайна: значения тёмного скина «Обсидиан и нефрит». -->
+      <Color x:Key="AppSurfaceStrongColor">#141B22</Color>
+      <Color x:Key="AppLineColor">#2A3540</Color>
+      <Color x:Key="AppMutedColor">#A6B2B2</Color>
+      <Color x:Key="AppAccentTextColor">#17130B</Color>
+      <Color x:Key="AppSecondaryColor">#1E1C18</Color>
+      <Color x:Key="AppChipColor">#24221D</Color>
+      <Color x:Key="AppChipTextColor">#E3D4B4</Color>
+      <Color x:Key="AppOkColor">#7FC08C</Color>
+      <Color x:Key="AppSegmentedBgColor">#1A242D</Color>
+      <SolidColorBrush x:Key="AppSurfaceStrongBrush" Color="{StaticResource AppSurfaceStrongColor}" />
+      <SolidColorBrush x:Key="AppLineBrush" Color="{StaticResource AppLineColor}" />
+      <SolidColorBrush x:Key="AppMutedBrush" Color="{StaticResource AppMutedColor}" />
+      <SolidColorBrush x:Key="AppAccentTextBrush" Color="{StaticResource AppAccentTextColor}" />
+      <SolidColorBrush x:Key="AppSecondaryBrush" Color="{StaticResource AppSecondaryColor}" />
+      <SolidColorBrush x:Key="AppChipBrush" Color="{StaticResource AppChipColor}" />
+      <SolidColorBrush x:Key="AppChipTextBrush" Color="{StaticResource AppChipTextColor}" />
+      <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
+      <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
+
       <!-- Текст: 14:1 на поверхности и 7:1 у приглушённого — читается и на телефоне на солнце,
            и на большом экране ночью. -->
       <Color x:Key="AppTextColor">#EEE7D8</Color>
@@ -235,6 +278,7 @@
       <!-- Тени: глубже и заметнее, но всё ещё мягкие — обсидиан даёт место для тени. -->
       <BoxShadows x:Key="AppShadowCard">0 22 48 0 #6B000000</BoxShadows>
       <BoxShadows x:Key="AppShadowOverlay">0 28 64 0 #B3000000</BoxShadows>
+      <BoxShadows x:Key="AppShadowModal">0 30 80 0 #66000000</BoxShadows>
 
       <!-- Кисти Fluent, которые используют виды (панели, шапки, подсказки): см. комментарий
            в светлой теме. -->
@@ -300,12 +344,14 @@
   <x:Double x:Key="TextControlThemeMinHeight">48</x:Double>
   <Thickness x:Key="TextControlThemePadding">12,10</Thickness>
 
-  <!-- Типографика: семь ступеней, больше не нужно. От темы не зависит.
-       Display (28) — заголовок экрана, Heading (20) — заголовок карточки и секции,
-       Title (22) — ступень метрик платформы (AppFontTitle), Subtitle (16) — подзаголовок,
-       Body (14) — текст, Action (13) — подписи компактных кнопок, Caption (12) — подписи,
-       Nav (11) — подпись раздела нижней навигации. -->
-  <x:Double x:Key="AppFontDisplay">28</x:Double>
+  <!-- Типографика: восемь ступеней, больше не нужно. От темы не зависит.
+       Display (38; телефон — AppFontDisplayMobile 32) — заголовок экрана, Heading (20) — заголовок
+       карточки и секции, Title (22) — ступень метрик платформы (AppFontTitle), Subtitle (16) —
+       подзаголовок, Body (14) — текст, Action (13) — подписи компактных кнопок, Caption (12) —
+       подписи, Nav (11) — подпись раздела нижней навигации, Eyebrow (11) — надзаголовок макета. -->
+  <x:Double x:Key="AppFontDisplay">38</x:Double>
+  <x:Double x:Key="AppFontDisplayMobile">32</x:Double>
+  <x:Double x:Key="AppFontEyebrow">11</x:Double>
   <x:Double x:Key="AppFontHeading">20</x:Double>
   <x:Double x:Key="AppFontTitle">22</x:Double>
   <x:Double x:Key="AppFontSubtitle">16</x:Double>
@@ -314,11 +360,11 @@
   <x:Double x:Key="AppFontCaption">12</x:Double>
   <x:Double x:Key="AppFontNav">11</x:Double>
 
-  <!-- Радиусы: один ритм на всё приложение. Small — кнопки и поля, Medium — карточки,
-       Large — шторки и крупные поверхности, Panel — панели-диалоги, Pill — круглые подложки значков.
-       Small и Medium совпадают с PlatformMetrics (Desktop): 8 и 14 — расхождение ловит
-       UiThemeMetricsTests. -->
-  <CornerRadius x:Key="AppRadiusSmall">8</CornerRadius>
+  <!-- Радиусы: один ритм на всё приложение. Small — кнопки и поля (макет 12), Medium — карточки
+       и сегменты (14), Large — крупные карточки (22), Panel — панели-диалоги и шторки (26),
+       Pill — круглые подложки значков и чипы (999). С метрикой Desktop совпадает только Medium:
+       AppRadiusSmall — дизайн-токен макета, а не метрика платформы (UiThemeMetricsTests). -->
+  <CornerRadius x:Key="AppRadiusSmall">12</CornerRadius>
   <CornerRadius x:Key="AppRadiusMedium">14</CornerRadius>
   <CornerRadius x:Key="AppRadiusLarge">22</CornerRadius>
   <CornerRadius x:Key="AppRadiusPanel">26</CornerRadius>

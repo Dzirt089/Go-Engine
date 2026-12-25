@@ -258,10 +258,17 @@
     <Setter Property="Padding" Value="12,4" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-    <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AppChipBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}" />
+  </Style>
+
+  <!-- Чип-плашка макета (не кнопка): фон AppChipBrush и радиус-таблетка AppRadiusPill. -->
+  <Style Selector="Border.app-chip">
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+    <Setter Property="Background" Value="{DynamicResource AppChipBrush}" />
   </Style>
 
   <Style Selector="Button.app-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -491,6 +498,28 @@
        селектор с псевдоклассом не проигрывает классу selected по порядку объявления. -->
   <Style Selector="Button.app-chip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Сегменты: обычный фокус — акцентная рамка 2 DIP; выбранный сегмент уже залит акцентом,
+       поэтому его фокус — контрастный цвет «на акценте» (тот же приём, что у акцентных кнопок). -->
+  <Style Selector="Button.app-seg-btn:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="ToggleButton.app-seg-btn:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button.app-seg-btn.selected:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentTextBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="ToggleButton.app-seg-btn:checked:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentTextBrush}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
 
