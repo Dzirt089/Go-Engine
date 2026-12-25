@@ -354,14 +354,14 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
 - Produces: событие/команда «Словарь терминов» → `Shell.ShowGlossary()` (существующий путь);
   выбор темы по-прежнему `Shell.SelectTheme(...)`.
 
-- [ ] **Step 1: Написать падающие тесты.** `AppMenuViewTests`: есть три сегмента с подписями и
+- [x] **Step 1: Написать падающие тесты.** `AppMenuViewTests`: есть три сегмента с подписями и
   клик даёт `System`/`Light`/`Dark`; есть строка «Словарь терминов», клик открывает словарь;
   внизу «офлайн»; нет строк «Экран» / «Партия с другом» / `HomeRow` / `GameModeRow`;
   `VersionText` начинается с «Go Engine ».
-- [ ] **Step 2: Запустить RED:** фильтр `AppMenuView`.
-- [ ] **Step 3: Реализовать разметку** по макету `menu`; обновить тесты.
-- [ ] **Step 4: Запустить GREEN:** `AppMenuViewTests`, `ShellStartTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): меню по макету menu"`.
+- [x] **Step 2: Запустить RED:** фильтр `AppMenuView`.
+- [x] **Step 3: Реализовать разметку** по макету `menu`; обновить тесты.
+- [x] **Step 4: Запустить GREEN:** `AppMenuViewTests`, `ShellStartTests`, build 0 предупреждений.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): меню по макету menu"`.
 
 ---
 
