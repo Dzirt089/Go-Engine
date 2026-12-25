@@ -481,15 +481,15 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   «Закрыть» (`app-ghost`). Удалить «Открыть Issues»/старую строку «Версия: …» и «Скачать и
   установить» (заменить на «Обновить сейчас» при установке).
 
-- [ ] **Step 1: Написать падающие тесты.** `AboutViewTests`: `AboutTitle` начинается с
+- [x] **Step 1: Написать падающие тесты.** `AboutViewTests`: `AboutTitle` начинается с
   «Go Engine », `AboutSubtitle` = «Игра го · офлайн»; есть `ModelsText`, `LogsText`,
   кнопки «Проверить обновления», «Скопировать сведения о проблеме», «Открыть папку с логами»/
   «Поделиться логом», «Закрыть»; нет кнопки «Открыть Issues»; сбой отображается чипом;
   карточка использует `app-modal-card`.
-- [ ] **Step 2: Запустить RED:** фильтр `About`.
-- [ ] **Step 3: Реализовать разметку/тексты** по макету `about`.
-- [ ] **Step 4: Запустить GREEN:** `AboutViewTests`, `AboutWindowHeadlessTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): окно о программе по макету about"`.
+- [x] **Step 2: Запустить RED:** фильтр `About`.
+- [x] **Step 3: Реализовать разметку/тексты** по макету `about`.
+- [x] **Step 4: Запустить GREEN:** `AboutViewTests`, `AboutWindowHeadlessTests`, build 0 предупреждений.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): окно о программе по макету about"`.
 
 ---
 
