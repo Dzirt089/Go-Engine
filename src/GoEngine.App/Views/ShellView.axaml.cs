@@ -229,6 +229,13 @@ public sealed partial class ShellView : UserControl
             // на главный экран. Навигацию решает оболочка, модель партии про разделы не знает.
             GameArea.NetworkReturnHomeRequested += OnNetworkReturnHomeRequested;
             GameArea.HomeRequested += OnGameHomeRequested;
+
+            // «Разбор партии» в окне результата открывает существующий раздел разбора:
+            // вид партии про разделы приложения не знает, навигацию решает оболочка.
+            if (GameArea.ResultBannerView is { } resultBanner)
+            {
+                resultBanner.ReviewRequested += OnGameReviewRequested;
+            }
         }
 
         if (LessonArea is not null)
@@ -672,6 +679,22 @@ public sealed partial class ShellView : UserControl
         _ = sender;
         _ = e;
         ReturnToHome();
+    }
+
+    /// <summary>Игрок нажал «Разбор партии» в окне результата: открывает раздел разбора партий.</summary>
+    /// <param name="sender">Окно результата.</param>
+    /// <param name="e">Признак запроса.</param>
+    /// <remarks>
+    /// Разбор текущей партии пока недоступен, поэтому открывается существующий раздел обучения
+    /// «Разбор партий» тем же путём, что и кнопка «Партии» в переключателе обучения.
+    /// </remarks>
+    private void OnGameReviewRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        GameArea?.CloseMenu();
+        Shell.ShowStudy(StudyPart.Reviews);
     }
 
     /// <summary>Открывает «О программе» из раздела «Меню».</summary>

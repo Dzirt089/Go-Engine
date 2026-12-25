@@ -62,65 +62,58 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void В_Телефонной_Раскладке_Подробности_Счёта_Не_Дублируются()
+    public void В_Телефонной_Раскладке_Предварительный_Счёт_Стоит_Только_В_Окне_Подробностей()
     {
+        // Макет details: предварительный счёт с пленными и территорией — в окне подробностей,
+        // а не в карточке статуса телефона.
         var (view, model) = Create();
         Finish(model);
         var details = view.FindControl<Border>("DetailsOverlay")!;
         var mobile = view.FindControl<Grid>("MobileLayout")!;
 
-        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
-        Assert.Equal(0, CountTexts(mobile, model.ScoreJapanese));
+        Assert.Equal(1, CountTexts(details, "ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ"));
+        Assert.Equal(0, CountTexts(mobile, "ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ"));
         Assert.Equal(0, CountTexts(mobile, model.BlackScoreText));
     }
 
     [Fact]
-    public void Объяснение_Счёта_Стоит_Только_В_Окне_Подробностей()
+    public void Технический_Разбор_Счёта_Убран_Из_Подробностей()
     {
+        // Новый макет details: вместо стены технических строк — предварительный счёт и поля партии.
         var (view, model) = Create();
         Finish(model);
         var details = view.FindControl<Border>("DetailsOverlay")!;
-        var layout = view.FindControl<Grid>("Layout")!;
 
-        // Три величины — три блока: «стену» из японской и китайской строк читать нельзя
-        // (жалоба пользователя 2026-10-11). Каждая строка стоит ровно один раз — в окне
-        // подробностей; на главной панели их нет.
-        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
-        Assert.Equal(1, CountTexts(details, model.ScoreChinese));
-        Assert.Equal(1, CountTexts(details, model.ScoreDeadGroups));
-        Assert.Equal(0, CountTexts(layout, model.ScoreJapanese));
-        Assert.NotEqual(model.ScoreJapanese, model.ScoreChinese);
+        Assert.Null(view.FindControl<TextBlock>("DesktopScoreJapaneseText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopScoreChineseText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopScoreDeadText"));
+        Assert.Equal(0, CountTexts(details, model.ScoreJapanese));
+        Assert.Equal(0, CountTexts(details, model.ScoreChinese));
+        Assert.Equal(0, CountTexts(details, model.ScoreDeadGroups));
+        Assert.Equal(1, CountTexts(details, "ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ"));
     }
 
     [Fact]
-    public void Объяснение_Счёта_Стоит_Только_В_Подробностях_Телефона()
+    public void Окно_Подробностей_Одно_На_Обе_Раскладки()
     {
-        var (view, model) = Create();
-        Finish(model);
-        var details = view.FindControl<Border>("DetailsOverlay")!;
-        var mobile = view.FindControl<Grid>("MobileLayout")!;
+        // Старые копии — настольная панель и телефонная шторка-копия — удалены.
+        var (view, _) = Create();
 
-        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
-        Assert.Equal(1, CountTexts(details, model.ScoreChinese));
-        Assert.Equal(1, CountTexts(details, model.ScoreDeadGroups));
-        Assert.Equal(0, CountTexts(mobile, model.ScoreJapanese));
+        Assert.Null(view.FindControl<StackPanel>("DesktopDetailsPanel"));
+        Assert.Null(view.FindControl<ScrollViewer>("SheetDetails"));
+        Assert.Single(view.GetLogicalDescendants().OfType<Border>(), border => border.Name == "DetailsDialog");
     }
 
     [Fact]
-    public void Карточка_Итога_Видна_В_Подробностях()
+    public void Окно_Результата_Показывается_Вместо_Карточки_В_Подробностях()
     {
-        // Жалоба пользователя 2026-10-11: «была когда синее объявление об исходе партии
-        // в подробностях. Давай вернем». Карточка показывает исход словами и цветом.
+        // Итог живёт в отдельном окне результата по макету result, а не в старом блоке подробностей.
         var (view, model) = Create();
         Finish(model);
 
-        var card = view.FindControl<Border>("DesktopResultCard")!;
-
-        Assert.True(card.IsVisible, "карточка итога скрыта");
-        Assert.Equal(model.ResultHeadline, view.FindControl<TextBlock>("DesktopResultHeadline")!.Text);
-        Assert.True(
-            card.Classes.Contains("result-win") || card.Classes.Contains("result-loss") || card.Classes.Contains("result-draw"),
-            "у карточки нет цвета исхода");
+        Assert.Null(view.FindControl<Border>("DesktopResultCard"));
+        Assert.True(view.FindControl<GameResultBanner>("ResultBanner")!.IsVisible);
+        Assert.Contains(model.Outcome, view.FindControl<TextBlock>("TurnLineText")!.Text!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -228,7 +221,7 @@ public sealed class BoardViewTests
         Assert.Null(view.FindControl<Control>("MobileFilesPanel"));
         Assert.Null(view.FindControl<TextBlock>("MobileStatsText"));
         Assert.Null(view.FindControl<TextBlock>("MobileLevelHintText"));
-        Assert.False(view.FindControl<TextBlock>("DesktopLevelHintText")!.IsVisible);
+        Assert.Null(view.FindControl<TextBlock>("DesktopLevelHintText"));
         Assert.Equal(2, view.FindControl<Grid>("MobileActionRow")!.ColumnDefinitions.Count);
         Assert.Equal(1, Grid.GetColumn(view.FindControl<Control>("MobileTerritoryButton")!));
 
@@ -248,9 +241,12 @@ public sealed class BoardViewTests
         Assert.Contains("Ты: белые", mobileSummary.Text, StringComparison.Ordinal);
         Assert.Contains("(чёрные)", mobileSummary.Text, StringComparison.Ordinal);
 
-        // «Подробности» в сети не пропадают: в них разбор счёта и пленные, а не уровень ИИ.
+        // «Подробности» в сети не пропадают: поля партии показывают соперника и цвет из сети,
+        // а не уровень ИИ.
         Assert.True(view.FindControl<Button>("DetailsButton")!.IsVisible);
-        Assert.False(view.FindControl<TextBlock>("DesktopStatsText")!.IsVisible);
+        Assert.Null(view.FindControl<TextBlock>("DesktopStatsText"));
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Уровень соперника");
+        Assert.Contains(model.DetailsFieldRows, row => row.Key == "Соперник");
     }
 
     [Fact]
@@ -273,14 +269,15 @@ public sealed class BoardViewTests
         Assert.Equal(model.BlackScoreText, view.FindControl<TextBlock>("BlackScoreText")!.Text);
         Assert.Equal(model.WhiteScoreText, view.FindControl<TextBlock>("WhiteScoreText")!.Text);
 
-        // Способ завершения остаётся на экране, но в «Подробностях»: на главной панели
-        // он дублировал «Партия окончена» третьей строкой (жалоба пользователя 2026-11-09).
-        var reason = view.FindControl<TextBlock>("DesktopStatusReasonText")!;
-        var details = view.FindControl<StackPanel>("DesktopDetailsPanel")!;
+        // Итог и способ завершения остаются в окне «Подробности», но само окно после итога
+        // не раскрывается: игрок видит доску и карточку результата.
+        Assert.Null(view.FindControl<TextBlock>("DesktopStatusReasonText"));
+        var details = view.FindControl<Border>("DetailsOverlay")!;
+        var statusLine = view.FindControl<TextBlock>("DetailsStatusLine")!;
 
-        Assert.Contains(reason, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Equal(model.Status, reason.Text);
         Assert.False(details.IsVisible, "подробности раскрылись сами после итога");
+        Assert.Contains(model.Outcome, statusLine.Text, StringComparison.Ordinal);
+        Assert.Contains("Ход", statusLine.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -428,20 +425,28 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Пленные_Стоят_Только_В_Подробностях_Окна()
+    public void Пленные_Показаны_Только_В_Окне_Подробностей()
     {
         // Жалоба 2026-10-02 №3: одна и та же величина стояла и на главном экране, и в подробностях.
-        // Пленные — техническая строка: им место только в окне подробностей.
+        // Пленные и территория — в блоке предварительного счёта окна подробностей.
         var (view, model) = Create();
         Finish(model);
 
         var details = view.FindControl<Border>("DetailsOverlay")!;
         var mobile = view.FindControl<Grid>("MobileLayout")!;
-        var prisoners = view.FindControl<TextBlock>("DesktopPrisonersText")!;
+        var scores = model.DetailsScoreRows;
+        var texts = details.GetLogicalDescendants().OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
 
-        Assert.Equal(1, CountTexts(details, model.PrisonersLine));
-        Assert.Contains(prisoners, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Equal(0, CountTexts(mobile, model.PrisonersLine));
+        Assert.Null(view.FindControl<TextBlock>("DesktopPrisonersText"));
+        Assert.Contains(scores, row => row.Key.Contains("пленных", StringComparison.Ordinal));
+        Assert.All(scores, row =>
+        {
+            Assert.Contains(row.Key, texts);
+            Assert.Contains(row.Value, texts);
+        });
+        Assert.Equal(0, CountTexts(mobile, "ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ"));
     }
 
     [Fact]
@@ -531,36 +536,18 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Технические_Строки_Счёта_Стоят_Только_В_Подробностях_Окна()
+    public void Старые_Технические_Строки_Счёта_Убраны()
     {
-        // Жалоба пользователя 2026-11-09: «Территория — …» и «Камни — …» стояли на главном
-        // экране после каждой партии. Техническая разбивка — только в окне подробностей.
+        // Новый макет details убрал стену технических строк: остались поля партии и
+        // предварительный счёт с пленными и территорией.
         var (view, _) = Create();
 
-        var details = view.FindControl<Border>("DetailsOverlay")!;
-        var mobile = view.FindControl<Grid>("MobileLayout")!;
-        var breakdown = view.FindControl<TextBlock>("DesktopBreakdownText")!;
-        var terms = view.FindControl<TextBlock>("DesktopTermsHint")!;
-
-        Assert.True(breakdown.IsVisible);
-        Assert.Contains(breakdown, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Contains(terms, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.DoesNotContain(breakdown, mobile.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Null(view.FindControl<ScrollViewer>("SheetDetails"));
-    }
-
-    [Fact]
-    public void Технические_Строки_Счёта_Стоят_Только_В_Подробностях_Панели()
-    {
-        var (view, _) = Create();
-
-        var details = view.FindControl<StackPanel>("DesktopDetailsPanel")!;
-        var breakdown = view.FindControl<TextBlock>("DesktopBreakdownText")!;
-        var prisoners = view.FindControl<TextBlock>("DesktopPrisonersText")!;
-
-        Assert.Contains(breakdown, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Contains(prisoners, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.False(details.IsVisible, "подробности раскрыты по умолчанию");
+        Assert.Null(view.FindControl<TextBlock>("DesktopBreakdownText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopTermsHint"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopLevelHintText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopPrisonersText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopStatusReasonText"));
+        Assert.Null(view.FindControl<StackPanel>("DesktopDetailsPanel"));
     }
 
     [Fact]
@@ -1101,11 +1088,13 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         Finish(model);
 
-        var territory = view.FindControl<ToggleButton>("DesktopDetailsTerritoryButton")!;
+        var territory = view.FindControl<ToggleButton>("DetailsTerritoryToggle")!;
 
         Assert.True(territory.IsVisible);
+        Assert.Contains("app-switch", territory.Classes);
         Assert.Contains(territory, view.FindControl<Border>("DetailsOverlay")!.GetLogicalDescendants().OfType<ToggleButton>());
         Assert.Null(view.FindControl<ToggleButton>("MobileDetailsTerritoryButton"));
+        Assert.Null(view.FindControl<ToggleButton>("DesktopDetailsTerritoryButton"));
     }
 
     [Fact]
@@ -1190,19 +1179,20 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Толкование_Терминов_Не_Показано_В_Свёрнутой_Шторке()
+    public void Толкование_Терминов_Ушло_Из_Подробностей()
     {
-        // Толкование нужно там, где видны сами термины, и один раз: в подробностях, а не
-        // в конце каждой партии на главном экране (жалоба пользователя 2026-11-09).
-        var (view, model) = Create();
-        Finish(model);
+        // Новый макет details заменяет старую подсказку терминов примечанием к предварительному
+        // счёту: «Счёт предварительный — уточняется после отметки территории».
+        var (view, _) = Create();
 
-        var status = view.FindControl<Border>("MobileStatusCard")!;
-        var terms = view.FindControl<TextBlock>("DesktopTermsHint")!;
-
-        Assert.DoesNotContain(terms, status.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Null(view.FindControl<TextBlock>("DesktopTermsHint"));
         Assert.Null(view.FindControl<TextBlock>("MobileTermsHint"));
-        Assert.Equal(1, CountTexts(view.FindControl<Border>("DetailsOverlay")!, "Пленные — камни"));
+        Assert.Equal(0, CountTexts(view, "Пленные — камни"));
+        Assert.Equal(
+            1,
+            CountTexts(
+                view.FindControl<Border>("DetailsOverlay")!,
+                "Счёт предварительный — уточняется после отметки территории."));
     }
 
     [Fact]
@@ -1335,20 +1325,15 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Подсказка_Терминов_Объясняет_Пленных_И_Коми_Один_Раз()
+    public void Примечание_Подробностей_Объясняет_Предварительный_Счёт()
     {
-        // Находки QA L3 и L4: «пленные» и «коми» стоят в счёте без расшифровки. Строка живёт
-        // только в подробностях (там же, где числа) и звучит одинаково на обеих раскладках.
         var (view, _) = Create();
-        var desktop = view.FindControl<TextBlock>("DesktopTermsHint")!;
-        var text = desktop.Text ?? string.Empty;
+        var note = view.FindControl<TextBlock>("DetailsNote")!;
 
-        Assert.Contains("Пленные", text, StringComparison.Ordinal);
-        Assert.Contains("Коми", text, StringComparison.Ordinal);
-        Assert.Contains("чёрные ходят первыми", text, StringComparison.Ordinal);
-        Assert.Null(view.FindControl<TextBlock>("MobileTermsHint"));
-        Assert.Contains(desktop, view.FindControl<StackPanel>("DesktopDetailsPanel")!.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Contains(desktop, view.FindControl<Border>("DetailsOverlay")!.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Equal("Счёт предварительный — уточняется после отметки территории.", note.Text);
+        Assert.Contains(
+            note,
+            view.FindControl<Border>("DetailsOverlay")!.GetLogicalDescendants().OfType<TextBlock>());
     }
 
     [Fact]
@@ -1592,7 +1577,7 @@ public sealed class BoardViewTests
         Click(view.FindControl<Button>("DetailsCloseButton")!);
 
         Assert.False(view.IsDetailsShown);
-        Assert.False(view.FindControl<StackPanel>("DesktopDetailsPanel")!.IsVisible);
+        Assert.False(view.FindControl<Border>("DetailsOverlay")!.IsVisible);
     }
 
     [Fact]
@@ -1613,7 +1598,7 @@ public sealed class BoardViewTests
         Finish(model);
         view.ShowDetails();
 
-        var territory = view.FindControl<ToggleButton>("DesktopDetailsTerritoryButton")!;
+        var territory = view.FindControl<ToggleButton>("DetailsTerritoryToggle")!;
         Assert.True(territory.IsVisible);
         Assert.False(territory.IsChecked);
 
@@ -1621,7 +1606,143 @@ public sealed class BoardViewTests
 
         Assert.True(territory.IsChecked);
         Assert.True(view.FindControl<ToggleButton>("TerritoryButton")!.IsChecked);
-        Assert.Contains("Завершена", view.FindControl<TextBlock>("DetailsStatusText")!.Text, StringComparison.Ordinal);
+
+        var status = view.FindControl<TextBlock>("DetailsStatusLine")!.Text ?? string.Empty;
+
+        Assert.Equal(model.DetailsStatusLine, status);
+        Assert.StartsWith("Партия окончена", status, StringComparison.Ordinal);
+        Assert.Contains(model.Outcome, status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Окно_Подробностей_Оформлено_Модальной_Карточкой_Ширины_460()
+    {
+        var (view, _) = Create();
+
+        var dialog = view.FindControl<Border>("DetailsDialog")!;
+        var close = view.FindControl<Button>("DetailsCloseButton")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(460, dialog.MaxWidth);
+        Assert.Equal("Подробности партии", view.FindControl<TextBlock>("DetailsTitle")!.Text);
+        Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("DetailsEyebrow")!.Text);
+        Assert.NotNull(view.FindControl<Button>("DetailsCloseIconButton"));
+        Assert.Equal("Закрыть", close.Content);
+        Assert.Contains("app-ghost", close.Classes);
+    }
+
+    [Fact]
+    public void Подробности_Показывают_Строку_Статуса_И_Поля_Партии()
+    {
+        var (view, model) = Create();
+        view.ShowDetails();
+
+        var status = view.FindControl<TextBlock>("DetailsStatusLine")!.Text ?? string.Empty;
+        var rows = view.FindControl<StackPanel>("DetailsRows")!;
+        var texts = rows.GetLogicalDescendants().OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
+
+        Assert.Equal(model.DetailsStatusLine, status);
+        Assert.Contains("Партия идёт · Ход", status, StringComparison.Ordinal);
+        Assert.Contains("Чёрные ходят", status, StringComparison.Ordinal);
+        Assert.Equal(6, model.DetailsFieldRows.Count);
+        Assert.Equal(
+            ["Ход", "Коми", "Размер доски", "Уровень соперника", "Мой цвет", "Система подсчёта"],
+            model.DetailsFieldRows.Select(row => row.Key).ToArray());
+        Assert.All(model.DetailsFieldRows, row =>
+        {
+            Assert.Contains(row.Key, texts);
+            Assert.Contains(row.Value, texts);
+        });
+    }
+
+    [Fact]
+    public void Подробности_Показывают_Предварительный_Счёт_И_Примечание()
+    {
+        var (view, model) = Create();
+        Finish(model);
+        view.ShowDetails();
+
+        var overlay = view.FindControl<Border>("DetailsOverlay")!;
+        var scoreTitle = view.FindControl<TextBlock>("DetailsScoreTitle")!;
+        var scoreRows = view.FindControl<StackPanel>("DetailsScoreRows")!;
+        var texts = scoreRows.GetLogicalDescendants().OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
+
+        Assert.Equal("ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ", scoreTitle.Text);
+        Assert.Contains("app-eyebrow", scoreTitle.Classes);
+        Assert.Equal(3, model.DetailsScoreRows.Count);
+        Assert.Equal("Итог", model.DetailsScoreRows[2].Key);
+        Assert.All(model.DetailsScoreRows, row =>
+        {
+            Assert.Contains(row.Key, texts);
+            Assert.Contains(row.Value, texts);
+        });
+        Assert.Contains(
+            overlay.GetLogicalDescendants().OfType<TextBlock>(),
+            block => block.Text == "Счёт предварительный — уточняется после отметки территории.");
+    }
+
+    [Fact]
+    public void Переключатель_Территории_В_Подробностях_Доступен_Во_Время_Партии()
+    {
+        var (view, model) = Create();
+        var territory = view.FindControl<ToggleButton>("DetailsTerritoryToggle")!;
+
+        Assert.Contains("app-switch", territory.Classes);
+        Assert.True(territory.IsVisible);
+        Assert.True(territory.IsEnabled);
+        Assert.False(territory.IsChecked);
+
+        model.ShowTerritory = true;
+
+        Assert.True(territory.IsChecked);
+    }
+
+    [Fact]
+    public void Модель_Собирает_Строки_Окна_Подробностей()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        Assert.Equal("Партия идёт · Ход 0 · Чёрные ходят", model.DetailsStatusLine);
+        Assert.Equal(
+            [
+                new KeyValuePair<string, string>("Ход", "0"),
+                new KeyValuePair<string, string>("Коми", "5,5"),
+                new KeyValuePair<string, string>("Размер доски", "9×9"),
+                new KeyValuePair<string, string>("Уровень соперника", "20 кю"),
+                new KeyValuePair<string, string>("Мой цвет", "Чёрные"),
+                new KeyValuePair<string, string>("Система подсчёта", "Японская")
+            ],
+            model.DetailsFieldRows.ToArray());
+
+        Finish(model);
+
+        Assert.StartsWith("Партия окончена · Ход", model.DetailsStatusLine, StringComparison.Ordinal);
+        Assert.Contains(model.Outcome, model.DetailsStatusLine, StringComparison.Ordinal);
+        Assert.Equal("Победа чёрных", model.ResultHeadline);
+        Assert.Equal("Японская система · коми 5,5", model.ResultCaption);
+        Assert.Equal(3, model.DetailsScoreRows.Count);
+        Assert.Equal("Итог", model.DetailsScoreRows[2].Key);
+        Assert.StartsWith("Чёрные +", model.DetailsScoreRows[2].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Китайская_Система_Меняет_Подпись_И_Строку_Счёта_Итога()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9, ScoringRule.Chinese);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        _ = model.LoadGame(DeadCornerGame());
+
+        Assert.Equal("Китайская система · коми 5,5", model.ResultCaption);
+        Assert.Equal("Китайская", model.DetailsFieldRows.Single(row => row.Key == "Система подсчёта").Value);
+        Assert.StartsWith("Чёрные ", model.ResultScoreLine, StringComparison.Ordinal);
+        Assert.Contains(",", model.ResultScoreLine, StringComparison.Ordinal);
+        Assert.EndsWith(" Белые", model.ResultScoreLine, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1636,6 +1757,108 @@ public sealed class BoardViewTests
         Assert.NotNull(view.FindControl<Border>("SettingsDialog"));
         Assert.Equal("Настройки", view.FindControl<TextBlock>("SettingsTitle")!.Text);
         Assert.Same(board, model.Board);
+    }
+
+    [Fact]
+    public void Окно_Настроек_Оформлено_Модальной_Карточкой_Ширины_440()
+    {
+        var (view, _) = Create();
+        view.ShowSettingsModal();
+
+        var dialog = view.FindControl<Border>("SettingsDialog")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(440, dialog.MaxWidth);
+        Assert.Equal("Настройки", view.FindControl<TextBlock>("SettingsTitle")!.Text);
+        Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("SettingsEyebrow")!.Text);
+        Assert.NotNull(view.FindControl<Button>("SettingsCloseButton"));
+        Assert.Same(SettingsArea(view), view.Settings);
+        Assert.Equal("Отмена", SettingsButton(view, "CancelButton").Content);
+        Assert.Equal("Сохранить", SettingsButton(view, "SaveButton").Content);
+    }
+
+    [Fact]
+    public void Подтверждение_Отмены_Оформлено_Модальной_Карточкой()
+    {
+        var (view, model) = Create();
+        model.StartGame();
+        view.ShowAbortConfirm();
+
+        var dialog = view.FindControl<Border>("AbortDialog")!;
+        var title = view.FindControl<TextBlock>("AbortTitle")!;
+        var text = view.FindControl<TextBlock>("AbortText")!;
+        var stay = view.FindControl<Button>("AbortCancelButton")!;
+        var abort = view.FindControl<Button>("AbortConfirmButton")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(400, dialog.MaxWidth);
+        Assert.Equal("Отменить партию?", title.Text);
+        Assert.Equal("Текущая партия будет потеряна.", text.Text);
+        Assert.Equal("Продолжить", stay.Content);
+        Assert.Contains("app-primary", stay.Classes);
+        Assert.Equal("Отменить партию", abort.Content);
+        Assert.Contains("app-action", abort.Classes);
+        Assert.Contains("danger", abort.Classes);
+    }
+
+    [Fact]
+    public void Подтверждение_Конца_Партии_Оформлено_Модальной_Карточкой()
+    {
+        var (view, model) = Create();
+        model.StartGame();
+        view.ShowFinishConfirm();
+
+        var dialog = view.FindControl<Border>("FinishDialog")!;
+        var stay = view.FindControl<Button>("FinishCancelButton")!;
+        var finish = view.FindControl<Button>("FinishConfirmButton")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(400, dialog.MaxWidth);
+        Assert.Equal("Продолжить", stay.Content);
+        Assert.Contains("app-primary", stay.Classes);
+        Assert.Equal("Закончить партию", finish.Content);
+        Assert.Contains("app-action", finish.Classes);
+    }
+
+    [Fact]
+    public void На_Телефоне_Окна_Подробностей_Настроек_И_Подтверждений_Становятся_Шторками()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var view = new BoardView(settings, model);
+        view.Measure(new Avalonia.Size(380, 780));
+        view.Arrange(new Avalonia.Rect(0, 0, 380, 780));
+        if (view.Content is Control content)
+        {
+            content.Measure(new Avalonia.Size(380, 780));
+            content.Arrange(new Avalonia.Rect(0, 0, 380, 780));
+        }
+
+        foreach (var name in new[] { "DetailsDialog", "SettingsDialog", "AbortDialog", "FinishDialog" })
+        {
+            var dialog = view.FindControl<Border>(name)!;
+
+            Assert.Contains("bottom-sheet", dialog.Classes);
+            Assert.Equal(VerticalAlignment.Bottom, dialog.VerticalAlignment);
+            Assert.Equal(HorizontalAlignment.Stretch, dialog.HorizontalAlignment);
+        }
+    }
+
+    [Fact]
+    public void Разбор_Партии_Из_Итога_Открывает_Раздел_Разборов()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var shellView = new ShellView(shell);
+        shell.ShowGame();
+        var board = shellView.GameArea!;
+        _ = shell.Game.LoadGame(DeadCornerGame());
+        var banner = board.FindControl<GameResultBanner>("ResultBanner")!;
+
+        Click(banner.FindControl<Button>("ReviewButton")!);
+
+        Assert.True(shell.IsLessonSection);
+        Assert.True(shell.IsReviewsStudy);
     }
 
     [Fact]

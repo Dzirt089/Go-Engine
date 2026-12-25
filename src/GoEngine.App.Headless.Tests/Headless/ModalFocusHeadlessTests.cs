@@ -73,6 +73,54 @@ public sealed class ModalFocusHeadlessTests
     }
 
     [Fact]
+    public void Окно_Подробностей_Захватывает_Фокус_И_Возвращает_Его()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var overlay = view.FindControl<Border>("DetailsOverlay")!;
+                var close = view.FindControl<Button>("DetailsCloseButton")!;
+                var initiator = view.FindControl<Button>("DetailsButton")!;
+                var layout = view.FindControl<Grid>("Layout")!;
+
+                model.StartGame();
+                HeadlessScreen.Pump();
+                initiator.Focus(NavigationMethod.Tab);
+                HeadlessScreen.Pump();
+                Assert.True(initiator.IsFocused, "кнопка-инициатор не получила фокус");
+
+                view.ShowDetails();
+                HeadlessScreen.Pump();
+
+                Assert.True(overlay.IsVisible);
+                Assert.Equal(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation(overlay));
+                Assert.True(close.IsFocused, "фокус не перешёл на «Закрыть» в подробностях");
+                Assert.False(layout.IsEnabled, "фон остался активным при открытых подробностях");
+
+                view.HideDetails();
+                HeadlessScreen.Pump();
+
+                Assert.False(overlay.IsVisible);
+                Assert.True(layout.IsEnabled, "фон не вернулся после закрытия подробностей");
+                Assert.True(initiator.IsFocused, "фокус не вернулся к кнопке, открывшей подробности");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Подтверждение_Конца_Партии_Захватывает_Фокус_И_Возвращает_Его()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);

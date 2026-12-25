@@ -9,7 +9,7 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты баннера итога партии: подключение к модели и кнопка «Новая партия».</summary>
+/// <summary>Тесты баннера итога партии: подключение к модели и кнопки новой партии и разбора.</summary>
 /// <remarks>
 /// Регрессия D-065 §6: оба баннера создаёт разметка конструктором без параметров, поэтому модель
 /// приходит только через <see cref="GameResultBanner.Attach"/>. Без подключения баннер не показывал
@@ -64,7 +64,30 @@ public sealed class GameResultBannerTests
 
         banner.Attach(model);
 
-        Assert.Equal(model.ResultHeadline, Headline(banner));
+        Assert.Equal(model.ResultHeadline, ResultHeadline(banner));
+        Assert.Equal("Победа чёрных", ResultHeadline(banner));
+    }
+
+    [Fact]
+    public void После_Attach_Надзаголовок_Баннера_Партия_Завершена()
+    {
+        var banner = new GameResultBanner();
+
+        banner.Attach(FinishedModel());
+
+        Assert.Equal("ПАРТИЯ ЗАВЕРШЕНА", ResultEyebrow(banner));
+    }
+
+    [Fact]
+    public void После_Attach_Строка_Счёта_Совпадает_С_Моделью()
+    {
+        var model = FinishedModel();
+        var banner = new GameResultBanner();
+
+        banner.Attach(model);
+
+        Assert.Equal(model.ResultScoreLine, ResultScoreLine(banner));
+        Assert.Matches(@"^Чёрные \d+ : \d+(,\d+)? Белые$", ResultScoreLine(banner));
     }
 
     [Fact]
@@ -75,7 +98,27 @@ public sealed class GameResultBannerTests
 
         banner.Attach(model);
 
-        Assert.Equal(model.ResultDetail, Detail(banner));
+        Assert.Equal(model.ResultCaption, ResultCaption(banner));
+        Assert.Equal("Японская система · коми 5,5", ResultCaption(banner));
+    }
+
+    [Fact]
+    public void Модель_Называет_Победу_Белых_При_Перевесе_Белых()
+    {
+        var model = Create();
+        _ = model.LoadGame(DeadCornerGame(new Komi(10)));
+
+        Assert.Equal("Победа белых", model.ResultHeadline);
+    }
+
+    [Fact]
+    public void Модель_Называет_Ничью_При_Равном_Счёте()
+    {
+        // Тот же угол с коми 6 даёт ровно 6 : 6 — ничья.
+        var model = Create();
+        _ = model.LoadGame(DeadCornerGame(new Komi(6)));
+
+        Assert.Equal("Ничья", model.ResultHeadline);
     }
 
     [Fact]
@@ -89,6 +132,55 @@ public sealed class GameResultBannerTests
         banner.Attach(model);
 
         Assert.Contains("result-win", Card(banner).Classes);
+    }
+
+    [Fact]
+    public void Баннер_Оформлен_Модальной_Карточкой_Ширины_440()
+    {
+        var banner = new GameResultBanner();
+
+        Assert.Contains("app-modal-card", Card(banner).Classes);
+        Assert.Equal(440, Card(banner).MaxWidth);
+    }
+
+    [Fact]
+    public void Баннер_Показывает_Кнопки_Новой_Партии_Разбора_И_Закрытия()
+    {
+        var banner = new GameResultBanner(FinishedModel());
+
+        Assert.Equal("Новая партия", NewGameButton(banner).Content);
+        Assert.Equal("Разбор партии", ReviewButton(banner).Content);
+        Assert.Equal("Закрыть", CloseButton(banner).Content);
+        Assert.Contains("app-primary", NewGameButton(banner).Classes);
+        Assert.Contains("app-action", ReviewButton(banner).Classes);
+        Assert.Contains("app-ghost", CloseButton(banner).Classes);
+        Assert.True(NewGameButton(banner).IsVisible);
+        Assert.True(ReviewButton(banner).IsVisible);
+        Assert.True(CloseButton(banner).IsVisible);
+    }
+
+    [Fact]
+    public void В_Обычном_Результате_Нет_Старых_Кнопок_Продолжить_И_Выйти_Из_Сети()
+    {
+        var banner = new GameResultBanner(FinishedModel());
+
+        Assert.False(ResumeButton(banner).IsVisible);
+        Assert.False(LeaveNetworkButton(banner).IsVisible);
+    }
+
+    [Fact]
+    public void Кнопка_Разбора_Поднимает_Событие_ReviewRequested()
+    {
+        var model = FinishedModel();
+        var banner = new GameResultBanner(model);
+        var requested = 0;
+        banner.ReviewRequested += (_, _) => requested++;
+        var moves = model.MoveNumber;
+
+        ReviewButton(banner).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        Assert.Equal(1, requested);
+        Assert.Equal(moves, model.MoveNumber);
     }
 
     [Fact]
@@ -230,12 +322,43 @@ public sealed class GameResultBannerTests
     }
 
     [Fact]
+    public void Мобильная_Раскладка_Делает_Карточку_Шторкой_Снизу()
+    {
+        var banner = new GameResultBanner();
+
+        banner.IsTouch = true;
+
+        var card = Card(banner);
+
+        Assert.Contains("bottom-sheet", card.Classes);
+        Assert.Equal(
+            (HorizontalAlignment.Stretch, VerticalAlignment.Bottom),
+            (card.HorizontalAlignment, card.VerticalAlignment));
+    }
+
+    [Fact]
+    public void Возврат_К_Настольной_Раскладке_Возвращает_Карточку_В_Центр()
+    {
+        var banner = new GameResultBanner();
+        banner.IsTouch = true;
+
+        banner.IsTouch = false;
+
+        var card = Card(banner);
+
+        Assert.DoesNotContain("bottom-sheet", card.Classes);
+        Assert.Equal(
+            (HorizontalAlignment.Center, VerticalAlignment.Center),
+            (card.HorizontalAlignment, card.VerticalAlignment));
+    }
+
+    [Fact]
     public void Карточка_Ограничена_По_Ширине()
     {
         // Без ограничения карточка растянулась бы в строку через весь монитор.
         var banner = new GameResultBanner();
 
-        Assert.InRange(Card(banner).MaxWidth, 1, 900);
+        Assert.Equal(440, Card(banner).MaxWidth);
     }
 
     [Fact]
@@ -322,19 +445,22 @@ public sealed class GameResultBannerTests
         banner.IsTouch = true;
 
         Assert.Contains("touch", CloseButton(banner).Classes);
+        Assert.Contains("touch", ReviewButton(banner).Classes);
     }
 
     [Fact]
-    public void Подпись_Баннера_Не_Повторяет_Счёт()
+    public void Строка_Счёта_Баннера_Показывает_Обе_Стороны_И_Коми()
     {
-        // Жалоба пользователя 2026-10-02 №3: счёт показывался трижды, в том числе в баннере.
-        // Баннер называет исход и перевес, счёт живёт в панели партии и в шторке.
-        var model = FinishedModel();
-        var banner = new GameResultBanner();
+        // Макет result выносит счёт отдельной строкой: «Чёрные 36 : 35,5 Белые».
+        var banner = new GameResultBanner(FinishedModel());
 
-        banner.Attach(model);
+        var line = ResultScoreLine(banner);
 
-        Assert.DoesNotContain(model.Score, Detail(banner), StringComparison.Ordinal);
+        Assert.Contains("Чёрные", line, StringComparison.Ordinal);
+        Assert.Contains(":", line, StringComparison.Ordinal);
+        Assert.Contains(",", line, StringComparison.Ordinal);
+        Assert.Contains("Белые", line, StringComparison.Ordinal);
+        Assert.Equal(2, line.Split(':').Length);
     }
 
     [Fact]
@@ -384,6 +510,12 @@ public sealed class GameResultBannerTests
     /// <returns>Кнопка разметки.</returns>
     private static Button ResumeButton(GameResultBanner banner) =>
         banner.FindControl<Button>("ResumeButton")!;
+
+    /// <summary>Кнопка «Разбор партии» внутри карточки.</summary>
+    /// <param name="banner">Баннер с разметкой.</param>
+    /// <returns>Кнопка разметки.</returns>
+    private static Button ReviewButton(GameResultBanner banner) =>
+        banner.FindControl<Button>("ReviewButton")!;
 
     /// <summary>Создаёт модель представления со случайным соперником: партия в тесте идёт быстро.</summary>
     /// <returns>Модель представления партии 9×9; построение — общее для тестов.</returns>
@@ -482,17 +614,29 @@ public sealed class GameResultBannerTests
     private static Button NewGameButton(GameResultBanner banner) =>
         banner.FindControl<Button>("NewGameButton")!;
 
+    /// <summary>Надзаголовок карточки результата.</summary>
+    /// <param name="banner">Баннер с разметкой.</param>
+    /// <returns>Текст надзаголовка.</returns>
+    private static string ResultEyebrow(GameResultBanner banner) =>
+        banner.FindControl<TextBlock>("ResultEyebrow")!.Text ?? string.Empty;
+
     /// <summary>Крупный заголовок баннера.</summary>
     /// <param name="banner">Баннер с разметкой.</param>
     /// <returns>Текст заголовка.</returns>
-    private static string Headline(GameResultBanner banner) =>
-        banner.FindControl<TextBlock>("HeadlineText")!.Text ?? string.Empty;
+    private static string ResultHeadline(GameResultBanner banner) =>
+        banner.FindControl<TextBlock>("ResultHeadline")!.Text ?? string.Empty;
 
-    /// <summary>Строка под заголовком баннера.</summary>
+    /// <summary>Строка счёта карточки результата.</summary>
+    /// <param name="banner">Баннер с разметкой.</param>
+    /// <returns>Текст строки счёта.</returns>
+    private static string ResultScoreLine(GameResultBanner banner) =>
+        banner.FindControl<TextBlock>("ResultScoreLine")!.Text ?? string.Empty;
+
+    /// <summary>Подпись системы подсчёта и коми.</summary>
     /// <param name="banner">Баннер с разметкой.</param>
     /// <returns>Текст подписи.</returns>
-    private static string Detail(GameResultBanner banner) =>
-        banner.FindControl<TextBlock>("DetailText")!.Text ?? string.Empty;
+    private static string ResultCaption(GameResultBanner banner) =>
+        banner.FindControl<TextBlock>("ResultCaption")!.Text ?? string.Empty;
 
     /// <summary>Карточка баннера: по её классам видно тон итога.</summary>
     /// <param name="banner">Баннер с разметкой.</param>
@@ -524,5 +668,4 @@ public sealed class GameResultBannerTests
             Move.Pass(StoneColor.White)
         ],
         null);
-
 }

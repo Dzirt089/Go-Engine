@@ -231,13 +231,14 @@ public sealed class EndgameScoreTests
     }
 
     [Fact]
-    public void Итог_Показывается_Словами_Игрока()
+    public void Итог_Называет_Победившую_Сторону()
     {
         var model = CreateCountingModel();
 
-        // Итог называется глазами игрока: цвет победителя сам по себе ничего ему не говорит.
+        // Макет result называет сторону-победителя: «Победа чёрных». Тон по-прежнему оценивается
+        // глазами игрока — он красит карточку результата.
         Assert.NotEqual(GameTone.None, model.ResultTone);
-        Assert.Contains("Вы ", model.ResultHeadline, StringComparison.Ordinal);
+        Assert.Equal("Победа чёрных", model.ResultHeadline);
     }
 
     [Fact]
@@ -570,7 +571,7 @@ public sealed class EndgameScoreTests
 
         // Пока партия идёт, итог не показывается; после двух пасов он назван без единого нажатия.
         Assert.True(GameStatusLines.ShowOutcome(model.HasOutcome));
-        Assert.Contains("Вы ", model.ResultHeadline, StringComparison.Ordinal);
+        Assert.Equal("Победа чёрных", model.ResultHeadline);
     }
 
     [Fact]

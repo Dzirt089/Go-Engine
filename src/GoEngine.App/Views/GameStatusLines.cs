@@ -192,34 +192,27 @@ public static class GameStatusLines
     public static string StatsLine(string level, string playerColor, string moveNumber, string komi) =>
         $"Соперник: {level} · вы: {playerColor} · ход №{moveNumber} · коми {komi}";
 
-    /// <summary>Заголовок баннера итога: выигрыш, проигрыш или ничья — и с каким перевесом.</summary>
+    /// <summary>Заголовок окна результата по макету result: кто победил или ничья.</summary>
     /// <param name="hasOutcome">У партии есть итог.</param>
-    /// <param name="outcome">Итог словами: «Победили чёрные».</param>
-    /// <param name="margin">Перевес победителя строкой без знака: «7.5».</param>
-    /// <param name="tone">Итог глазами игрока: выиграл, проиграл или ничья.</param>
-    /// <returns>Крупную строку баннера.</returns>
+    /// <param name="outcome">Итог словами: «Победили чёрные», «Победили белые», «Ничья».</param>
+    /// <returns>«Победа чёрных», «Победа белых», «Ничья»; пустую строку, пока итога нет.</returns>
     /// <remarks>
-    /// Строка называется глазами игрока, а не языком протокола: «Победили чёрные» ничего не
-    /// говорит тому, кто играет белыми, и заставляет пересчитывать в уме. Поэтому первым словом
-    /// идёт «Вы победили» или «Вы проиграли», а цвет победителя назван ниже, в счёте.
+    /// Макет result называет сторону, а не обращается к игроку: «Победа чёрных», «Победа белых»
+    /// или «Ничья». Перевес и счёт вынесены в отдельную строку счёта (<see cref="MainViewModel.ResultScoreLine"/>),
+    /// поэтому в заголовке их нет. Недоигранная позиция называется моделью отдельно.
     /// </remarks>
-    public static string ResultHeadline(bool hasOutcome, string outcome, string margin, GameTone tone)
+    public static string ResultHeadline(bool hasOutcome, string outcome)
     {
-        _ = outcome;
-
         if (!hasOutcome)
         {
             return string.Empty;
         }
 
-        // Сдача не имеет перевеса по доске: цифра из счёта только путала бы игрока.
-        var suffix = string.IsNullOrEmpty(margin) ? string.Empty : $" · {(tone == GameTone.Win ? "+" : "−")}{margin}";
-
-        return tone switch
+        return outcome switch
         {
-            GameTone.Draw => "Ничья",
-            GameTone.Win => $"Вы победили{suffix}",
-            GameTone.Loss => $"Вы проиграли{suffix}",
+            "Победили чёрные" => "Победа чёрных",
+            "Победили белые" => "Победа белых",
+            "Ничья" => "Ничья",
             _ => string.Empty
         };
     }

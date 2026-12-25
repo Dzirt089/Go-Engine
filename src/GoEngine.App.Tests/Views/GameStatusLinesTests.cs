@@ -106,37 +106,26 @@ public sealed class GameStatusLinesTests
     }
 
     [Fact]
-    public void Итог_Сдачи_Не_Показывает_Перевес_По_Доске()
+    public void Заголовок_Баннера_Называет_Победу_Чёрных()
     {
-        // Сдача решает партию независимо от счёта доски: цифра перевеса здесь только
-        // запутывала игрока (победитель по сдаче мог видеть отрицательный перевес).
-        var headline = GameStatusLines.ResultHeadline(true, "Победили чёрные", string.Empty, GameTone.Win);
+        // Макет result называет сторону-победителя: «Победа чёрных», а не «Вы победили».
+        var headline = GameStatusLines.ResultHeadline(true, "Победили чёрные");
 
-        Assert.Equal("Вы победили", headline);
+        Assert.Equal("Победа чёрных", headline);
     }
 
     [Fact]
-    public void Заголовок_Баннера_Называет_Итог_Словами_Игрока()
+    public void Заголовок_Баннера_Называет_Победу_Белых()
     {
-        // «Победили чёрные» игроку ничего не говорит: важно, выиграл он сам или нет
-        // (жалоба 2026-09-30).
-        var headline = GameStatusLines.ResultHeadline(true, "Победили чёрные", "7.5", GameTone.Win);
+        var headline = GameStatusLines.ResultHeadline(true, "Победили белые");
 
-        Assert.Equal("Вы победили · +7.5", headline);
+        Assert.Equal("Победа белых", headline);
     }
 
     [Fact]
-    public void Заголовок_Баннера_При_Проигрыше_Показывает_Перевес_Соперника()
+    public void Заголовок_Баннера_При_Ничьей()
     {
-        var headline = GameStatusLines.ResultHeadline(true, "Победили белые", "2.5", GameTone.Loss);
-
-        Assert.Equal("Вы проиграли · −2.5", headline);
-    }
-
-    [Fact]
-    public void Заголовок_Баннера_При_Ничьей_Без_Перевеса()
-    {
-        var headline = GameStatusLines.ResultHeadline(true, "Ничья", "0", GameTone.Draw);
+        var headline = GameStatusLines.ResultHeadline(true, "Ничья");
 
         Assert.Equal("Ничья", headline);
     }
@@ -144,7 +133,7 @@ public sealed class GameStatusLinesTests
     [Fact]
     public void Без_Итога_Баннер_Пуст()
     {
-        Assert.Empty(GameStatusLines.ResultHeadline(false, string.Empty, "0", GameTone.None));
+        Assert.Empty(GameStatusLines.ResultHeadline(false, string.Empty));
     }
 
     [Fact]

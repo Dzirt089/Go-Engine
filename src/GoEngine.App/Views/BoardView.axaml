@@ -108,17 +108,53 @@
       <Setter Property="Padding" Value="4,2" />
     </Style>
 
-    <!-- Модальная карточка окон «Подробности» и «Настройки»: поверхность, рамка, радиус
-         панели и тень оверлея берутся из темы. На телефоне карточка становится шторкой снизу. -->
-    <Style Selector="Border.modal-card">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPanel}" />
-      <Setter Property="BoxShadow" Value="{DynamicResource AppShadowOverlay}" />
+    <!-- Заголовок модальной карточки макета: 22 px на столе, 20 px на телефоне (класс compact
+         ставит ApplyMode). -->
+    <Style Selector="TextBlock.modal-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style Selector="Border.modal-card.bottom-sheet">
-      <Setter Property="CornerRadius" Value="22,22,0,0" />
+    <Style Selector="TextBlock.modal-title.compact">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
+    </Style>
+
+    <!-- Строка статуса окна «Подробности партии»: мягкая акцентная подложка, как .status-line. -->
+    <Style Selector="Border.details-status">
+      <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+
+    <!-- Подкарточка предварительного счёта: поверхность, рамка линии и радиус 16. -->
+    <Style Selector="Border.details-subcard">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="12,14" />
+    </Style>
+
+    <!-- Строка «поле — значение»: тонкая линия разделителя, без коробок. -->
+    <Style Selector="Border.kv-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.kv-row.last">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.kv-label">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.kv-value">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </UserControl.Styles>
 
@@ -771,166 +807,144 @@
          открываются поверх всего. -->
     <views:GameResultBanner x:Name="ResultBanner" />
 
-    <!-- Окно «Подробности партии»: модальная карточка поверх партии (на телефоне — шторка
-         снизу). Содержит статус, параметры, предварительный счёт, подсказку уровня и
-         переключатель территории. Партию открытие и закрытие не трогают. -->
+    <!-- Окно «Подробности партии» по макету details: модальная карточка 460 (на телефоне —
+         шторка снизу). Содержит статус, пары «поле — значение», блок предварительного счёта,
+         переключатель территории и примечание. Партию открытие и закрытие не трогают. -->
     <Border x:Name="DetailsOverlay"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border x:Name="DetailsDialog"
-              Classes="modal-card"
+              Classes="app-modal-card"
               MaxWidth="460"
-              MaxHeight="640"
+              MaxHeight="680"
               Margin="12"
-              Padding="0"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid x:Name="DetailsHeader"
                 Grid.Row="0"
                 ColumnDefinitions="*,Auto"
-                Margin="16,12,8,8">
-            <TextBlock x:Name="DetailsTitle"
-                       Classes="app-subtitle"
-                       Text="Подробности партии"
-                       VerticalAlignment="Center" />
+                Margin="0,0,0,12">
+            <StackPanel Spacing="5">
+              <TextBlock x:Name="DetailsEyebrow"
+                         Classes="app-eyebrow"
+                         Text="{Binding TurnEyebrowText}" />
+              <TextBlock x:Name="DetailsTitle"
+                         Classes="modal-title"
+                         Text="Подробности партии" />
+            </StackPanel>
             <Button x:Name="DetailsCloseIconButton"
                     Grid.Column="1"
-                    Content="×"
-                    Classes="app-icon"
+                    Classes="app-icon-btn"
                     AutomationProperties.Name="Закрыть подробности"
-                    ToolTip.Tip="Закрыть" />
+                    ToolTip.Tip="Закрыть">
+              <Path Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
+            </Button>
           </Grid>
 
           <ScrollViewer Grid.Row="1"
                         VerticalScrollBarVisibility="Auto"
-                        Padding="16,0">
-            <StackPanel Spacing="8">
-              <!-- Статус партии: «Идёт» или способ завершения. Привязка к модели, чтобы
-                   строка обновлялась вместе с партией без ручной пересборки. -->
-              <TextBlock x:Name="DetailsStatusText"
-                         FontSize="16"
-                         FontWeight="SemiBold"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12">
+              <Border Classes="details-status">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                  <Ellipse Width="12"
+                           Height="12"
+                           Fill="{DynamicResource AppTextBrush}"
+                           VerticalAlignment="Center" />
+                  <TextBlock x:Name="DetailsStatusLine"
+                             FontSize="13"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource AppTextBrush}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"
+                             Text="{Binding DetailsStatusLine}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Пары «поле — значение» строит код вида из ViewModel.DetailsFieldRows. -->
+              <StackPanel x:Name="DetailsRows" Spacing="0" />
+
+              <Border Classes="details-subcard">
+                <StackPanel Spacing="0">
+                  <TextBlock x:Name="DetailsScoreTitle"
+                             Classes="app-eyebrow"
+                             Text="ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ"
+                             Margin="0,0,0,4" />
+                  <!-- Строки предварительного счёта строит код вида из ViewModel.DetailsScoreRows. -->
+                  <StackPanel x:Name="DetailsScoreRows" Spacing="0" />
+                </StackPanel>
+              </Border>
+
+              <!-- Переключатель территории нужен и во время партии: предпросмотр владения
+                   безопасен в любой момент и не меняет правила и счёт (D-071). -->
+              <ToggleButton x:Name="DetailsTerritoryToggle"
+                            Classes="app-switch"
+                            AutomationProperties.Name="Показать территорию"
+                            MinHeight="48"
+                            HorizontalAlignment="Stretch"
+                            IsChecked="{Binding ShowTerritory}"
+                            IsEnabled="{Binding CanToggleTerritory}">
+                <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                  <TextBlock Text="Показать территорию" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Classes="app-switch-track" VerticalAlignment="Center">
+                    <Border Classes="app-switch-knob" />
+                  </Border>
+                </Grid>
+              </ToggleButton>
+
+              <TextBlock x:Name="DetailsNote"
+                         Classes="app-label"
                          TextWrapping="Wrap"
-                         Text="{Binding Status}" />
-
-              <StackPanel x:Name="DesktopDetailsPanel" Spacing="6" IsVisible="False">
-                <!-- Способ завершения партии: «Завершена сдачей». На главном экране он повторял
-                     строку состояния, поэтому живёт в подробностях: кому нужно — развернёт. -->
-                <TextBlock x:Name="DesktopStatusReasonText"
-                           Classes="app-label"
-                           TextWrapping="Wrap"
-                           IsVisible="False" />
-
-                <!-- Сведения о партии одной строкой: соперник, номер хода и коми. -->
-                <TextBlock x:Name="DesktopStatsText"
-                           Classes="app-label"
-                           TextWrapping="Wrap" />
-
-                <!-- Разбор обеих систем словами: он нужен тому, кто проверяет счёт, а не тому,
-                     кто играет. Отдельное имя: строка короткого счёта стоит выше и заполняется
-                     тем же текстом, но живёт всегда. -->
-                <Border x:Name="DesktopResultCard"
-                        Classes="app-banner result-card"
-                        IsVisible="False"
-                        Padding="10"
-                        CornerRadius="8">
-                  <StackPanel Spacing="4">
-                    <TextBlock x:Name="DesktopResultHeadline" Classes="app-banner-title" TextWrapping="Wrap" />
-                    <TextBlock x:Name="DesktopResultDetail" Classes="app-banner-detail" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
-
-                <TextBlock x:Name="DesktopScoreJapaneseText"
-                           Classes="app-label"
-                           TextWrapping="Wrap" />
-                <TextBlock x:Name="DesktopScoreChineseText"
-                           Classes="app-label"
-                           TextWrapping="Wrap" />
-                <TextBlock x:Name="DesktopScoreDeadText"
-                           Classes="app-label"
-                           TextWrapping="Wrap" />
-
-                <!-- Технические строки счёта — только здесь: на главном экране они превращались
-                     в стену текста после каждой партии (жалоба пользователя 2026-11-09). -->
-                <TextBlock x:Name="DesktopPrisonersText"
-                           Classes="app-value"
-                           TextWrapping="Wrap"
-                           IsVisible="False" />
-                <TextBlock x:Name="DesktopBreakdownText"
-                           Classes="app-label"
-                           TextWrapping="Wrap"
-                           IsVisible="False" />
-
-                <!-- Расшифровка двух слов, которые новичок встречает первыми: «пленные» и «коми».
-                     Строка стоит рядом с числами, где эти слова действительно видны, и только
-                     в подробностях — в конце каждой партии на главном экране она была лишней. -->
-                <TextBlock x:Name="DesktopTermsHint"
-                           Classes="app-label"
-                           TextWrapping="Wrap"
-                           Text="Пленные — камни, снятые с доски. Коми — бонус белым за то, что чёрные ходят первыми." />
-
-                <!-- Подсказка о том, почему уровней с сетью нет: строка нужна, но показывается
-                     только когда есть что сказать. -->
-                <TextBlock x:Name="DesktopLevelHintText"
-                           Classes="app-label"
-                           TextWrapping="Wrap" />
-
-                <!-- После партии разметка территории уходит с главного экрана вместе с рядом
-                     действий: кнопка без хода — мёртвая. Кому нужен предпросмотр владения,
-                     найдёт его здесь. -->
-                <ToggleButton x:Name="DesktopDetailsTerritoryButton"
-                              Content="Показать территорию"
-                              Classes="app-toggle"
-                              IsVisible="False"
-                              IsChecked="{Binding ShowTerritory}"
-                              IsEnabled="{Binding CanToggleTerritory}" />
-              </StackPanel>
+                         Text="Счёт предварительный — уточняется после отметки территории." />
             </StackPanel>
           </ScrollViewer>
 
-          <Border Grid.Row="2"
-                  Padding="16,10"
-                  BorderBrush="{DynamicResource AppBorderBrush}"
-                  BorderThickness="0,1,0,0">
+          <Border Grid.Row="2" Padding="0,16,0,0">
             <Button x:Name="DetailsCloseButton"
                     Content="Закрыть"
-                    Classes="app-action"
-                    HorizontalAlignment="Stretch"
+                    Classes="app-ghost"
+                    HorizontalAlignment="Right"
                     HorizontalContentAlignment="Center" />
           </Border>
         </Grid>
       </Border>
     </Border>
 
-    <!-- Подтверждение отмены партии: тот же вопрос, что у «Выхода», и по той же причине —
-         одно неосторожное нажатие не должно уносить партию. Раньше «Отменить партию»
-         обнуляла доску сразу, без диалога (дефект 1 QA 2026-10-17). Затемнение и карточка —
-         те же классы темы, что у подтверждения выхода в оболочке; «Отмена» возвращает
-         к партии, «Отменить партию» — единственный путь отсюда к отмене. -->
+    <!-- Подтверждение отмены партии по макету confirm: модальная карточка 400 (на телефоне —
+         шторка снизу). «Продолжить» возвращает к партии, «Отменить партию» — единственный путь
+         к отмене; без вопроса одно нажатие обнуляло партию (дефект 1 QA 2026-10-17). -->
     <Border x:Name="AbortOverlay"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="AbortDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="app-subtitle"
-                     Text="Отменить партию?"
-                     HorizontalAlignment="Center" />
-          <TextBlock Classes="app-label"
-                     Text="Несохранённая партия будет потеряна."
+        <StackPanel>
+          <TextBlock x:Name="AbortTitle"
+                     Classes="modal-title"
+                     Text="Отменить партию?" />
+          <TextBlock x:Name="AbortText"
+                     Classes="app-label"
+                     Text="Текущая партия будет потеряна."
                      TextWrapping="Wrap"
-                     TextAlignment="Center" />
-          <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                     Margin="0,10,0,0" />
+          <Grid x:Name="AbortButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
             <Button x:Name="AbortCancelButton"
                     Grid.Column="0"
-                    Content="Отмена"
-                    Classes="app-action"
+                    Content="Продолжить"
+                    Classes="app-primary"
                     Margin="0,0,4,0"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center" />
@@ -946,34 +960,38 @@
       </Border>
     </Border>
 
-    <!-- Подтверждение конца партии: счёт подводится, и законченную партию уже не продолжить.
-         Вопрос нужен по той же причине, что и у отмены: одно неосторожное нажатие в меню
-         не должно завершать недоигранную партию. «Отмена» возвращает к партии, «Закончить
-         партию» — единственный путь к итогу по согласию (блокер B1 отчёта QA 2026-10-17).
-         Если позиция явно недоиграна, счёт не принимается, и карточка итога предложит
-         вернуться к партии (N2 отчёта QA 2026-10-17). -->
+    <!-- Подтверждение конца партии — того же вида, что подтверждение отмены: карточка 400
+         (на телефоне — шторка), «Продолжить» возвращает к партии, «Закончить партию» —
+         единственный путь к итогу по согласию (блокер B1 отчёта QA 2026-10-17). Если позиция
+         явно недоиграна, счёт не принимается, и карточка итога предложит вернуться к партии
+         (N2 отчёта QA 2026-10-17). -->
     <Border x:Name="FinishOverlay"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="FinishDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="app-subtitle"
-                     Text="Закончить партию?"
-                     HorizontalAlignment="Center" />
-          <TextBlock Classes="app-label"
+        <StackPanel>
+          <TextBlock x:Name="FinishTitle"
+                     Classes="modal-title"
+                     Text="Закончить партию?" />
+          <TextBlock x:Name="FinishText"
+                     Classes="app-label"
                      Text="Партия завершится сейчас: счёт посчитается по текущей позиции, и итог появится на экране. Если позиция недоиграна, счёт не будет принят, и партию можно будет доиграть."
                      TextWrapping="Wrap"
-                     TextAlignment="Center" />
-          <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                     Margin="0,10,0,0" />
+          <Grid x:Name="FinishButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
             <Button x:Name="FinishCancelButton"
                     Grid.Column="0"
-                    Content="Отмена"
-                    Classes="app-action"
+                    Content="Продолжить"
+                    Classes="app-primary"
                     Margin="0,0,4,0"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center" />
@@ -1055,17 +1073,17 @@
       </Border>
     </Border>
 
-    <!-- Настройки партии: модальная карточка поверх партии (на телефоне — шторка снизу).
-         Внутри — тот же SettingsView, что и у окна SettingsWindow: «Сохранить» применяет,
+    <!-- Настройки партии по макету settings: модальная карточка 440 (на телефоне — шторка
+         снизу). Внутри — тот же SettingsView, что и у окна SettingsWindow: «Сохранить» применяет,
          «Отмена» и крестик откатывают снимок настроек, партия не сбрасывается. -->
     <Border x:Name="SettingsOverlay"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border x:Name="SettingsDialog"
-              Classes="modal-card"
+              Classes="app-modal-card"
               MaxWidth="440"
-              MaxHeight="680"
+              MaxHeight="720"
               Margin="12"
               Padding="0"
               HorizontalAlignment="Center"
@@ -1077,20 +1095,26 @@
           <Grid RowDefinitions="Auto,*">
             <Border x:Name="SettingsHeader"
                     Grid.Row="0"
-                    Padding="16,8,8,8"
-                    BorderBrush="{DynamicResource AppBorderBrush}"
-                    BorderThickness="0,0,0,1">
+                    Padding="20,22,20,0">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="SettingsTitle"
-                           Classes="app-subtitle"
-                           Text="Настройки"
-                           VerticalAlignment="Center" />
+                <StackPanel Spacing="5">
+                  <TextBlock x:Name="SettingsEyebrow"
+                             Classes="app-eyebrow"
+                             Text="{Binding TurnEyebrowText}" />
+                  <TextBlock x:Name="SettingsTitle"
+                             Classes="modal-title"
+                             Text="Настройки" />
+                </StackPanel>
                 <Button x:Name="SettingsCloseButton"
                         Grid.Column="1"
-                        Content="×"
-                        Classes="app-icon"
+                        Classes="app-icon-btn"
                         AutomationProperties.Name="Закрыть настройки"
-                        ToolTip.Tip="Закрыть без сохранения" />
+                        ToolTip.Tip="Закрыть без сохранения">
+                  <Path Width="16"
+                        Height="16"
+                        Stretch="Uniform"
+                        Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
+                </Button>
               </Grid>
             </Border>
 

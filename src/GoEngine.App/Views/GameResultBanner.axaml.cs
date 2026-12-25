@@ -53,7 +53,11 @@ public sealed partial class GameResultBanner : UserControl
     private readonly ILogger _log = AppLog.For<GameResultBanner>();
 
     /// <summary>Кнопки карточки: на телефоне всем им нужен размер пальца.</summary>
-    private static readonly string[] ActionButtons = ["ResumeButton", "NewGameButton", "LeaveNetworkButton", "CloseButton"];
+    private static readonly string[] ActionButtons =
+        ["ResumeButton", "NewGameButton", "LeaveNetworkButton", "ReviewButton", "CloseButton"];
+
+    /// <summary>Карточка на телефоне стоит шторкой снизу: класс и координаты как у макета.</summary>
+    private const string BottomSheetClass = "bottom-sheet";
 
     /// <summary>Подключённая модель представления; <c>null</c>, пока владелец вида не подключил баннер.</summary>
     private MainViewModel? _viewModel;
@@ -73,6 +77,14 @@ public sealed partial class GameResultBanner : UserControl
     /// </para>
     /// </remarks>
     private string? _dismissedOutcome;
+
+    /// <summary>Игрок попросил открыть разбор партии из окна результата.</summary>
+    /// <remarks>
+    /// Вид партии не знает разделов приложения: событие поднимает окно результата, а открывает
+    /// раздел разбора оболочка. Если разбор текущей партии недоступен, кнопка остаётся и событие
+    /// всё равно поднимается — оболочка открывает общий раздел разбора.
+    /// </remarks>
+    public event EventHandler? ReviewRequested;
 
     /// <summary>Создаёт баннер без модели: так его создаёт XAML.</summary>
     /// <remarks>
@@ -114,6 +126,7 @@ public sealed partial class GameResultBanner : UserControl
         Wire("ResumeButton", OnResumeClick);
         Wire("NewGameButton", OnNewGameClick);
         Wire("LeaveNetworkButton", OnLeaveNetworkClick);
+        Wire("ReviewButton", OnReviewClick);
         Wire("CloseButton", OnCloseClick);
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -121,10 +134,11 @@ public sealed partial class GameResultBanner : UserControl
         Refresh();
     }
 
-    /// <summary>Раскладка мобильная: кнопка баннера становится крупнее.</summary>
+    /// <summary>Раскладка мобильная: карточка становится шторкой снизу, кнопки — крупнее.</summary>
     /// <remarks>
-    /// Класс ставит вид партии при смене раскладки: баннер один на обе раскладки, а размер
-    /// цели нажатия у них разный (48 точек на телефоне против 38 на настольной версии).
+    /// Класс и форму ставит вид партии при смене раскладки: баннер один на обе раскладки.
+    /// На телефоне карточка — шторка снизу по макету result (верхние углы 26, отступы 18/16/22),
+    /// на столе — карточка по центру 440. Размер цели нажатия остаётся 48 DIP в обеих раскладках.
     /// </remarks>
     public bool IsTouch
     {
@@ -137,6 +151,21 @@ public sealed partial class GameResultBanner : UserControl
                 {
                     button.Classes.Set(TouchClass, value);
                 }
+            }
+
+            if (this.FindControl<Border>("BannerCard") is { } card)
+            {
+                card.Classes.Set(BottomSheetClass, value);
+                card.HorizontalAlignment = value
+                    ? Avalonia.Layout.HorizontalAlignment.Stretch
+                    : Avalonia.Layout.HorizontalAlignment.Center;
+                card.VerticalAlignment = value
+                    ? Avalonia.Layout.VerticalAlignment.Bottom
+                    : Avalonia.Layout.VerticalAlignment.Center;
+                card.Margin = value ? new Avalonia.Thickness(0) : new Avalonia.Thickness(12);
+                card.Padding = value
+                    ? new Avalonia.Thickness(16, 18, 16, 22)
+                    : new Avalonia.Thickness(24, 26, 24, 22);
             }
         }
     }
@@ -156,26 +185,32 @@ public sealed partial class GameResultBanner : UserControl
         // Итог называется сразу, как только партия закончилась: шага подтверждения подсчёта нет.
         var show = GameStatusLines.ShowOutcome(_viewModel.HasOutcome);
         var headline = _viewModel.ResultHeadline;
-        var detail = _viewModel.ResultDetail;
+        var scoreLine = _viewModel.ResultScoreLine;
+        var caption = _viewModel.ResultCaption;
         var unfinished = _viewModel.NeedsScoreConfirmation;
 
         // Итог сменился (новая партия, другой результат) — закрытие снимается. Пока итога нет,
-        // текст пуст, и это тоже «другой итог»: начатая партия отменяет прошлое решение игрока.
-        if (!string.Equals(OutcomeKey(headline, detail), _dismissedOutcome, StringComparison.Ordinal))
+        // заголовок пуст, и это тоже «другой итог»: начатая партия отменяет решение игрока.
+        if (!string.Equals(OutcomeKey(headline, scoreLine, caption), _dismissedOutcome, StringComparison.Ordinal))
         {
             _dismissedOutcome = null;
         }
 
         IsVisible = show && _dismissedOutcome is null;
 
-        if (this.FindControl<TextBlock>("HeadlineText") is { } headlineText)
+        if (this.FindControl<TextBlock>("ResultHeadline") is { } headlineText)
         {
             headlineText.Text = headline;
         }
 
-        if (this.FindControl<TextBlock>("DetailText") is { } detailText)
+        if (this.FindControl<TextBlock>("ResultScoreLine") is { } scoreText)
         {
-            detailText.Text = detail;
+            scoreText.Text = scoreLine;
+        }
+
+        if (this.FindControl<TextBlock>("ResultCaption") is { } captionText)
+        {
+            captionText.Text = caption;
         }
 
         if (this.FindControl<Button>("ResumeButton") is { } resume)
@@ -188,6 +223,13 @@ public sealed partial class GameResultBanner : UserControl
         if (this.FindControl<Button>("CloseButton") is { } close)
         {
             close.IsVisible = !unfinished;
+        }
+
+        // Разбор доступен для оконченной партии; на недоигранной он не предлагается рядом
+        // с «Продолжить партию».
+        if (this.FindControl<Button>("ReviewButton") is { } review)
+        {
+            review.IsVisible = !unfinished;
         }
 
         // В сетевой партии новая партия начинается только после выхода из сетевого режима.
@@ -226,6 +268,7 @@ public sealed partial class GameResultBanner : UserControl
         Unwire("ResumeButton", OnResumeClick);
         Unwire("NewGameButton", OnNewGameClick);
         Unwire("LeaveNetworkButton", OnLeaveNetworkClick);
+        Unwire("ReviewButton", OnReviewClick);
         Unwire("CloseButton", OnCloseClick);
 
         _viewModel = null;
@@ -254,17 +297,30 @@ public sealed partial class GameResultBanner : UserControl
         }
 
         _dismissedOutcome = _viewModel is { } viewModel
-            ? OutcomeKey(viewModel.ResultHeadline, viewModel.ResultDetail)
+            ? OutcomeKey(viewModel.ResultHeadline, viewModel.ResultScoreLine, viewModel.ResultCaption)
             : null;
 
         IsVisible = false;
     }
 
-    /// <summary>Ключ итога: заголовок и строка исхода — то, что игрок видит на карточке.</summary>
+    /// <summary>Открывает разбор партии: поднимает событие для оболочки.</summary>
+    /// <param name="sender">Кнопка «Разбор партии».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnReviewClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        ReviewRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Ключ итога: заголовок, строка счёта и подпись — то, что игрок видит на карточке.</summary>
     /// <param name="headline">Крупная строка итога.</param>
-    /// <param name="detail">Строка исхода словами.</param>
+    /// <param name="scoreLine">Строка счёта.</param>
+    /// <param name="caption">Подпись системы подсчёта и коми.</param>
     /// <returns>Текст итога, по которому видно, тот же он или сменился.</returns>
-    private static string OutcomeKey(string headline, string detail) => $"{headline}\n{detail}";
+    private static string OutcomeKey(string headline, string scoreLine, string caption) =>
+        $"{headline}\n{scoreLine}\n{caption}";
 
     /// <summary>Подписывает кнопку карточки на обработчик нажатия.</summary>
     /// <param name="name">Имя кнопки в разметке.</param>

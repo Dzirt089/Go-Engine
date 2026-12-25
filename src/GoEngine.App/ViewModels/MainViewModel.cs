@@ -708,19 +708,154 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Показывать ли итог партии: он есть только у завершённой.</summary>
     public bool HasOutcome => Outcome.Length > 0;
 
-    /// <summary>Крупная строка итога для баннера: кто победил и с каким перевесом.</summary>
+    /// <summary>Крупная строка окна результата: «Победа чёрных», «Победа белых» или «Ничья».</summary>
     /// <remarks>
-    /// Итог партии виден и в строке состояния, но её легко не заметить: на настольной версии
-    /// строка стоит среди прочих, а на телефоне прячется в шторке. Баннер называет исход
-    /// отдельно и заметно (жалоба 2026-09-30).
+    /// Макет result называет сторону-победителя, а не обращается к игроку. Недоигранная позиция
+    /// называется отдельно: победитель без территории не называется (N2 отчёта QA 2026-10-17).
     /// </remarks>
     public string ResultHeadline => NeedsScoreConfirmation
         ? "Партия недоиграна"
-        : Views.GameStatusLines.ResultHeadline(
-            HasOutcome,
-            Outcome,
-            _game.Status == GameStatus.FinishedByResign ? string.Empty : Margin.ToString(CultureInfo.InvariantCulture),
-            ResultTone);
+        : Views.GameStatusLines.ResultHeadline(HasOutcome, Outcome);
+
+    /// <summary>Строка счёта окна результата: «Чёрные 36 : 35,5 Белые».</summary>
+    /// <remarks>
+    /// Счёт берётся из того же итога, что и панель (<see cref="CurrentScore"/>), по выбранной системе
+    /// подсчёта. Дробная часть печатается через запятую, как коми в подписи: «35,5».
+    /// </remarks>
+    public string ResultScoreLine
+    {
+        get
+        {
+            var score = CurrentScore;
+            var chinese = ScoringRule == Core.ScoringRule.Chinese;
+            var black = chinese ? score.BlackArea : score.BlackTerritoryPoints;
+            var white = (chinese ? score.WhiteArea : score.WhiteTerritoryPoints) + score.Komi.Value;
+
+            return $"Чёрные {NumberText(black)} : {NumberText(white)} Белые";
+        }
+    }
+
+    /// <summary>Подпись окна результата: «Японская система · коми 5,5».</summary>
+    public string ResultCaption => $"{ScoringRuleLabel} система · коми {KomiText}";
+
+    /// <summary>Строка статуса окна «Подробности партии».</summary>
+    /// <remarks>
+    /// Для идущей партии — «Партия идёт · Ход 42 · Чёрные ходят»; после итога — «Партия окончена ·
+    /// Ход 58 · Победили чёрные»; недоигранная позиция называется «Партия недоиграна» без победителя.
+    /// </remarks>
+    public string DetailsStatusLine
+    {
+        get
+        {
+            if (NeedsScoreConfirmation)
+            {
+                return $"{Views.GameStatusLines.UnfinishedMark} · Ход {MoveNumber} · {Outcome}";
+            }
+
+            if (HasOutcome)
+            {
+                return $"{Views.GameStatusLines.FinishedMark} · Ход {MoveNumber} · {Outcome}";
+            }
+
+            if (IsGamePaused)
+            {
+                return $"Партия идёт · Ход {MoveNumber} · Пауза";
+            }
+
+            return $"Партия идёт · Ход {MoveNumber} · {ToMove} ходят";
+        }
+    }
+
+    /// <summary>Пары «поле — значение» окна «Подробности партии».</summary>
+    /// <remarks>
+    /// Порядок строк — как в макете details: ход, коми, размер доски, уровень соперника, мой цвет,
+    /// система подсчёта. В сетевой партии вместо уровня ИИ называется соперник: уровень к человеку
+    /// не относится, а имя соперника игроку нужно.
+    /// </remarks>
+    public IReadOnlyList<KeyValuePair<string, string>> DetailsFieldRows
+    {
+        get
+        {
+            List<KeyValuePair<string, string>> rows =
+            [
+                new("Ход", MoveNumber),
+                new("Коми", KomiText),
+                new("Размер доски", BoardSizes.Label(_settings.ToBoardSize())),
+                IsNetworkGame
+                    ? new("Соперник", NetworkAvatars.NameOf(NetworkOpponentAvatarId))
+                    : new("Уровень соперника", Level),
+                new("Мой цвет", IsNetworkGame ? CapitalizeFirst(NetworkPlayerColorText) : PlayerColor),
+                new("Система подсчёта", ScoringRuleLabel)
+            ];
+
+            return rows.AsReadOnly();
+        }
+    }
+
+    /// <summary>Строки предварительного счёта окна «Подробности партии».</summary>
+    /// <remarks>
+    /// Каждая строка — «состав — итог»: у чёрных пленные и территория, у белых ещё коми, последняя
+    /// строка называет итог по выбранной системе подсчёта. Числа берутся из <see cref="CurrentScore"/>:
+    /// второго подсчёта в проекте нет. В китайской системе пленные не входят в очки, поэтому
+    /// называются камни и территория.
+    /// </remarks>
+    public IReadOnlyList<KeyValuePair<string, string>> DetailsScoreRows
+    {
+        get
+        {
+            var score = CurrentScore;
+            var chinese = ScoringRule == Core.ScoringRule.Chinese;
+            var blackPoints = chinese ? score.BlackArea : score.BlackTerritoryPoints;
+            var whitePoints = (chinese ? score.WhiteArea : score.WhiteTerritoryPoints) + score.Komi.Value;
+            var blackLabel = chinese
+                ? $"Чёрные · {score.BlackStones} {StoneCount(score.BlackStones)} + {score.BlackTerritory} {TerritoryCount(score.BlackTerritory)}"
+                : $"Чёрные · {score.BlackPrisoners} {PrisonerCount(score.BlackPrisoners)} + {score.BlackTerritory} {TerritoryCount(score.BlackTerritory)}";
+            var whiteLabel = chinese
+                ? $"Белые · {score.WhiteStones} {StoneCount(score.WhiteStones)} + {score.WhiteTerritory} {TerritoryCount(score.WhiteTerritory)} + {KomiText} коми"
+                : $"Белые · {score.WhitePrisoners} {PrisonerCount(score.WhitePrisoners)} + {score.WhiteTerritory} {TerritoryCount(score.WhiteTerritory)} + {KomiText} коми";
+            var winner = score.Winner;
+            var margin = Margin;
+            var total = winner == StoneColor.Empty || margin <= 0
+                ? "Ничья"
+                : $"{(winner == StoneColor.Black ? "Чёрные" : "Белые")} +{NumberText(margin)}";
+
+            List<KeyValuePair<string, string>> rows =
+            [
+                new(blackLabel, NumberText(blackPoints)),
+                new(whiteLabel, NumberText(whitePoints)),
+                new("Итог", total)
+            ];
+
+            return rows.AsReadOnly();
+        }
+    }
+
+    /// <summary>Система подсчёта в родительном падеже для подписи окна результата.</summary>
+    private string ScoringRuleLabel => ScoringRule == Core.ScoringRule.Chinese ? "Китайская" : "Японская";
+
+    /// <summary>Делает первую букву прописной: в полях подробностей цвет пишется как «Чёрные».</summary>
+    /// <param name="text">Текст; пустая строка остаётся пустой.</param>
+    /// <returns>Текст с прописной первой буквой.</returns>
+    private static string CapitalizeFirst(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    /// <summary>Склонение слова «пленный» по числу.</summary>
+    /// <param name="count">Число пленных.</param>
+    /// <returns>«пленный», «пленных» или «пленных».</returns>
+    private static string PrisonerCount(int count) =>
+        Views.GameStatusLines.Plural(count, "пленный", "пленных", "пленных");
+
+    /// <summary>Склонение слова «камень» по числу для китайской системы.</summary>
+    /// <param name="count">Число камней.</param>
+    /// <returns>«камень», «камня» или «камней».</returns>
+    private static string StoneCount(int count) =>
+        Views.GameStatusLines.Plural(count, "камень", "камня", "камней");
+
+    /// <summary>Склонение слова «территория» по числу.</summary>
+    /// <param name="count">Число точек территории.</param>
+    /// <returns>«территория», «территории» или «территорий».</returns>
+    private static string TerritoryCount(int count) =>
+        Views.GameStatusLines.Plural(count, "территория", "территории", "территорий");
 
     /// <summary>Строка под заголовком баннера: только исход словами, без счёта.</summary>
     /// <remarks>
@@ -2601,11 +2736,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(HasOutcome),
             nameof(ResultHeadline),
             nameof(ResultDetail),
+            nameof(ResultScoreLine),
+            nameof(ResultCaption),
             nameof(ResultTone),
             nameof(Margin),
             nameof(PrisonersLine),
             nameof(IsPositionUnfinished),
             nameof(NeedsScoreConfirmation),
+            nameof(DetailsStatusLine),
+            nameof(DetailsFieldRows),
+            nameof(DetailsScoreRows),
             nameof(BlackScoreText),
             nameof(WhiteScoreText),
             nameof(TurnLineText),
@@ -2788,10 +2928,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(HasOutcome),
             nameof(ResultHeadline),
             nameof(ResultDetail),
+            nameof(ResultScoreLine),
+            nameof(ResultCaption),
             nameof(ResultTone),
             nameof(Margin),
             nameof(IsPositionUnfinished),
             nameof(NeedsScoreConfirmation),
+            nameof(DetailsStatusLine),
+            nameof(DetailsFieldRows),
+            nameof(DetailsScoreRows),
             nameof(IsGameStarted),
             nameof(IsGameRunning),
             nameof(IsGamePaused),

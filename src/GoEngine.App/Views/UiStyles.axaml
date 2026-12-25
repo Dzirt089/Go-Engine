@@ -923,6 +923,13 @@
     <Setter Property="BoxShadow" Value="{DynamicResource AppShadowModal}" />
   </Style>
 
+  <!-- Модальная карточка на телефоне становится шторкой снизу: верхние углы 26, отступы
+       18/16/22 по макету. Класс bottom-sheet ставит вид по раскладке. -->
+  <Style Selector="Border.app-modal-card.bottom-sheet">
+    <Setter Property="CornerRadius" Value="26,26,0,0" />
+    <Setter Property="Padding" Value="16,18,16,22" />
+  </Style>
+
   <!-- Затемнение под шторкой и карточками: кнопка во весь слой. Нажатие по ней закрывает то,
        что на ней стоит. -->
   <Style Selector="Button.app-backdrop">
