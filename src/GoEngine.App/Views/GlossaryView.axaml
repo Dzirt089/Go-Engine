@@ -2,67 +2,186 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:GoEngine.App.ViewModels"
              x:Class="GoEngine.App.Views.GlossaryView"
-             x:DataType="vm:GlossaryViewModel">
+             x:DataType="vm:GlossaryViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Словарь терминов Го, которые встречаются в обучении. Объяснения — на русском, оригинальное
-       название (японское или китайское) стоит рядом как справка: обучение ведётся по-русски,
-       а термины игрок всё равно услышит и на них (замечание пользователя 2026-10-07).
+  <!-- Словарь терминов Го по макету glossary: строка поиска-пилюля и карточка с виртуализованным
+       списком строк-карточек. Объяснения — на русском, оригинальное название (японское или
+       китайское) стоит рядом как справка: обучение ведётся по-русски, а термины игрок всё равно
+       услышит и на них (замечание пользователя 2026-10-07).
 
        Список виртуализован (ListBox со своим ScrollViewer): на телефоне с экраном 120 Гц
        прокрутка обычного списка из двух десятков абзацев с переносами «фризила» — кадры уходили
        на перерисовку всего содержимого сразу. ListBox держит на экране только видимые строки,
        поэтому прокрутка идёт ровно, сколько бы терминов ни добавили (замечание 2026-10-07
        о быстрых экранах). Строки при этом не выбираются и не подсвечиваются: словарь читают,
-       а не выбирают. -->
-  <ListBox x:Name="TermsList"
-           ItemsSource="{Binding Terms}"
-           Background="Transparent"
-           BorderThickness="0"
-           Padding="16,12"
-           Focusable="False"
-           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       а не выбирают. Колонка не шире 720 точек по макету; на телефоне её распахивает ApplyLayout. -->
+  <UserControl.Styles>
 
-    <ListBox.ItemsPanel>
-      <ItemsPanelTemplate>
-        <!-- Панель с виртуализацией: держит в дереве только видимые строки. -->
-        <VirtualizingStackPanel />
-      </ItemsPanelTemplate>
-    </ListBox.ItemsPanel>
+    <!-- Тело экрана: поля макета 34/22/34/28 на столе и 14/12/14/16 на телефоне. -->
+    <Style Selector="Border.glossary-body">
+      <Setter Property="Padding" Value="34,22,34,28" />
+    </Style>
 
-    <ListBox.Styles>
-      <!-- Строка словаря — просто текст: ни рамки, ни подсветки наведения, ни фокуса.
-           Нажатий строка не ловит вовсе, поэтому жест прокрутки доходит до списка целиком. -->
-      <Style Selector="ListBoxItem">
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="0,0,0,14" />
-        <Setter Property="MinHeight" Value="0" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="IsHitTestVisible" Value="False" />
-        <Setter Property="Focusable" Value="False" />
-      </Style>
-    </ListBox.Styles>
+    <Style Selector="Border.glossary-body.compact">
+      <Setter Property="Padding" Value="14,12,14,16" />
+    </Style>
 
-    <ListBox.ItemTemplate>
-      <DataTemplate x:DataType="vm:GlossaryLine">
-        <StackPanel Spacing="2">
+    <!-- Поиск-пилюля макета: поверхность карточки, тонкая линия и радиус-таблетка. Цель 48 DIP
+         сохраняется (D-158), как у остальных полей ввода. -->
+    <Style Selector="TextBox.search-pill">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="MinHeight" Value="48" />
+    </Style>
 
-          <!-- Название и оригинал в одну строку: русское слово первым, оригинал — справкой. -->
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Original}"
-                       Classes="app-label"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+    <Style Selector="TextBox.search-pill.compact">
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    </Style>
 
-          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+    <!-- Карточка списка: поля макета 6/20 на столе и 4/16 на телефоне. -->
+    <Style Selector="Border.glossary-card">
+      <Setter Property="Padding" Value="20,6" />
+    </Style>
 
-          <TextBlock Text="{Binding Lessons}"
+    <Style Selector="Border.glossary-card.compact">
+      <Setter Property="Padding" Value="16,4" />
+    </Style>
+
+    <!-- Строка термина: разделитель снизу, как у .term-row макета. -->
+    <Style Selector="Border.term-row">
+      <Setter Property="Padding" Value="0,13" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+
+    <!-- Чип урока в строке: фон и радиус-таблетка темы, компактные поля .term-tag макета. -->
+    <Style Selector="Border.term-chip">
+      <Setter Property="Padding" Value="9,3" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <Border x:Name="GlossaryBody" Classes="glossary-body">
+    <Grid x:Name="GlossaryInner"
+          Width="720"
+          HorizontalAlignment="Center"
+          RowDefinitions="Auto,*"
+          RowSpacing="12">
+
+      <TextBox x:Name="SearchBox"
+               Grid.Row="0"
+               Classes="search-pill"
+               Watermark="Поиск термина"
+               Text="{Binding SearchText, Mode=TwoWay}"
+               AutomationProperties.Name="Поиск термина"
+               HorizontalAlignment="Stretch">
+        <TextBox.InnerLeftContent>
+          <!-- Лупа нарисована вектором: значкового шрифта в проекте нет. -->
+          <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+            <Canvas Width="24" Height="24">
+              <Ellipse Canvas.Left="3"
+                       Canvas.Top="3"
+                       Width="13"
+                       Height="13"
+                       Stroke="{DynamicResource AppTextMutedBrush}"
+                       StrokeThickness="2" />
+              <Path Stroke="{DynamicResource AppTextMutedBrush}"
+                    StrokeThickness="2"
+                    Data="M14.5,14.5 L21,21" />
+            </Canvas>
+          </Viewbox>
+        </TextBox.InnerLeftContent>
+      </TextBox>
+
+      <Border x:Name="TermsCard"
+              Grid.Row="1"
+              Classes="app-card glossary-card">
+        <Grid>
+          <ListBox x:Name="TermsList"
+                   ItemsSource="{Binding VisibleTerms}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   Padding="0"
+                   Focusable="False"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <!-- Панель с виртуализацией: держит в дереве только видимые строки. -->
+                <VirtualizingStackPanel />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+
+            <ListBox.Styles>
+              <!-- Строка словаря — не выбор: ни рамки, ни подсветки наведения, ни фокуса.
+                   Нажатий строка не ловит вовсе, поэтому жест прокрутки доходит до списка целиком. -->
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+                <Setter Property="Focusable" Value="False" />
+              </Style>
+            </ListBox.Styles>
+
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:GlossaryLine">
+                <Border Classes="term-row">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+
+                    <StackPanel Grid.Column="0" Spacing="3">
+                      <!-- Название и оригинал в одну строку: русское слово первым, оригинал — справкой. -->
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Name}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Original}"
+                                   Classes="app-label"
+                                   FontSize="11"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+
+                      <TextBlock Text="{Binding Text}"
+                                 Classes="app-label"
+                                 TextWrapping="Wrap"
+                                 MaxLines="2"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Classes="app-chip term-chip"
+                            IsVisible="{Binding LessonChip, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                      <TextBlock Text="{Binding LessonChip}"
+                                 FontSize="11"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource AppChipTextBrush}" />
+                    </Border>
+
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock x:Name="EmptyResultText"
+                     Text="Ничего не найдено."
                      Classes="app-label"
-                     TextWrapping="Wrap"
-                     IsVisible="{Binding Lessons, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding IsEmptyResult}" />
+        </Grid>
+      </Border>
 
-        </StackPanel>
-      </DataTemplate>
-    </ListBox.ItemTemplate>
-  </ListBox>
+    </Grid>
+  </Border>
 </UserControl>

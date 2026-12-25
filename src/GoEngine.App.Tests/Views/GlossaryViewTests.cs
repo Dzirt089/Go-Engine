@@ -1,7 +1,13 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.LogicalTree;
+using GoEngine.AI;
+using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
+using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
@@ -44,5 +50,153 @@ public sealed class GlossaryViewTests
             .FirstOrDefault(item => item.Selector?.ToString() == "ListBoxItem");
 
         Assert.NotNull(style);
+    }
+
+    [Fact]
+    public void Поиск_Термина_Есть_С_Подсказкой()
+    {
+        var view = new GlossaryView();
+        var box = view.FindControl<TextBox>("SearchBox");
+
+        Assert.NotNull(box);
+        Assert.Equal("Поиск термина", box!.Watermark);
+        Assert.Equal("Поиск термина", AutomationProperties.GetName(box));
+    }
+
+    [Fact]
+    public void Ввод_В_Поиск_Фильтрует_Список()
+    {
+        var view = new GlossaryView();
+        var box = view.FindControl<TextBox>("SearchBox")!;
+        var list = view.FindControl<ListBox>("TermsList")!;
+
+        box.Text = "двойное";
+
+        var visible = Assert.IsAssignableFrom<IReadOnlyList<GlossaryLine>>(list.ItemsSource);
+        var line = Assert.Single(visible);
+        Assert.Equal("Двойное атари", line.Name);
+    }
+
+    [Theory]
+    [InlineData("сикацу", "Жизнь и смерть")]
+    [InlineData("половина очка", "Коми")]
+    [InlineData("ДВОЙНОЕ", "Двойное атари")]
+    public void Поиск_Ищет_По_Термину_Оригиналу_И_Пояснению(string query, string expectedName)
+    {
+        var view = new GlossaryView();
+        var box = view.FindControl<TextBox>("SearchBox")!;
+        var list = view.FindControl<ListBox>("TermsList")!;
+
+        box.Text = query;
+
+        var visible = Assert.IsAssignableFrom<IReadOnlyList<GlossaryLine>>(list.ItemsSource);
+        Assert.Contains(visible, line => line.Name == expectedName);
+        Assert.All(
+            visible,
+            line => Assert.True(
+                line.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || line.Original.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || line.Text.Contains(query, StringComparison.OrdinalIgnoreCase),
+                $"строка «{line.Name}» не содержит «{query}»"));
+    }
+
+    [Fact]
+    public void Пустой_Поиск_Возвращает_Все_Термины()
+    {
+        var view = new GlossaryView();
+        var box = view.FindControl<TextBox>("SearchBox")!;
+        var list = view.FindControl<ListBox>("TermsList")!;
+
+        box.Text = "двойное";
+        box.Text = string.Empty;
+
+        Assert.Equal(view.ViewModel.Count, (list.ItemsSource as IReadOnlyList<GlossaryLine>)!.Count);
+    }
+
+    [Fact]
+    public void Строка_Словаря_Показывает_Чип_Урока()
+    {
+        var view = new GlossaryView();
+        var list = view.FindControl<ListBox>("TermsList")!;
+        var line = view.ViewModel.Terms.First(term => term.Name == "Глаз");
+
+        Assert.Contains("Урок 2", line.LessonChips);
+
+        var root = list.ItemTemplate!.Build(line)!;
+        root.DataContext = line;
+        var chip = root.GetLogicalDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(border => border.Classes.Contains("app-chip"));
+
+        Assert.NotNull(chip);
+        Assert.Contains(
+            "Урок 2",
+            chip!.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text));
+    }
+
+    [Fact]
+    public void Шапка_Словаря_Показывает_Заголовок()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var view = new ShellView(shell);
+        var title = view.FindControl<TextBlock>("GlossaryTitle");
+        var back = view.FindControl<Button>("GlossaryBackButton");
+
+        Assert.NotNull(title);
+        Assert.NotNull(back);
+        Assert.Equal("Словарь терминов", title!.Text);
+        Assert.Contains("app-title", title.Classes);
+        Assert.Contains("app-icon", back!.Classes);
+    }
+
+    [Fact]
+    public void Строка_Словаря_Оформлена_С_Разделителем_В_Карточке()
+    {
+        var view = new GlossaryView();
+        var card = view.FindControl<Border>("TermsCard")!;
+        var list = view.FindControl<ListBox>("TermsList")!;
+        var line = view.ViewModel.Terms[0];
+        var root = list.ItemTemplate!.Build(line)!;
+        root.DataContext = line;
+
+        Assert.Contains("app-card", card.Classes);
+        var row = Assert.IsType<Border>(root);
+        Assert.Contains("term-row", row.Classes);
+        Assert.Contains(
+            view.Styles.OfType<Avalonia.Styling.Style>(),
+            style => style.Selector?.ToString() == "Border.term-row");
+        Assert.Contains(
+            row.GetLogicalDescendants().OfType<Border>(),
+            border => border.Classes.Contains("app-chip"));
+    }
+
+    [Fact]
+    public void На_Телефоне_Колонка_На_Всю_Ширину()
+    {
+        var view = new GlossaryView();
+
+        view.ApplyLayout(390);
+
+        Assert.True(view.IsCompactLayout);
+        var inner = view.FindControl<Grid>("GlossaryInner")!;
+        Assert.True(double.IsNaN(inner.Width));
+        Assert.Equal(HorizontalAlignment.Stretch, inner.HorizontalAlignment);
+        Assert.Contains("compact", view.FindControl<TextBox>("SearchBox")!.Classes);
+        Assert.Contains("compact", view.FindControl<Border>("TermsCard")!.Classes);
+        Assert.Contains("compact", view.FindControl<Border>("GlossaryBody")!.Classes);
+    }
+
+    [Fact]
+    public void На_Столе_Колонка_Словаря_Не_Шире_720()
+    {
+        var view = new GlossaryView();
+
+        view.ApplyLayout(920);
+
+        Assert.False(view.IsCompactLayout);
+        var inner = view.FindControl<Grid>("GlossaryInner")!;
+        Assert.Equal(720, inner.Width);
+        Assert.Equal(HorizontalAlignment.Center, inner.HorizontalAlignment);
     }
 }

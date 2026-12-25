@@ -55,6 +55,11 @@ public sealed partial class ShellView : UserControl
     private readonly Border? _mobileNav;
     private readonly Border? _aboutOverlay;
     private readonly Border? _glossaryOverlay;
+    private readonly Border? _glossaryTopBar;
+    private readonly TextBlock? _glossaryTitle;
+    private readonly Button? _glossaryThemeCedarButton;
+    private readonly Button? _glossaryThemeObsidianButton;
+    private readonly GlossaryView? _glossaryArea;
     private readonly Border? _networkOverlay;
     private NetworkLobbyView? _networkArea;
     private bool _networkReturnMenu;
@@ -115,6 +120,11 @@ public sealed partial class ShellView : UserControl
         _mobileNav = this.FindControl<Border>("MobileNav");
         _aboutOverlay = this.FindControl<Border>("AboutOverlay");
         _glossaryOverlay = this.FindControl<Border>("GlossaryOverlay");
+        _glossaryTopBar = this.FindControl<Border>("GlossaryTopBar");
+        _glossaryTitle = this.FindControl<TextBlock>("GlossaryTitle");
+        _glossaryThemeCedarButton = this.FindControl<Button>("GlossaryThemeCedarButton");
+        _glossaryThemeObsidianButton = this.FindControl<Button>("GlossaryThemeObsidianButton");
+        _glossaryArea = this.FindControl<GlossaryView>("GlossaryArea");
         _networkOverlay = this.FindControl<Border>("NetworkOverlay");
         _networkHostPanel = this.FindControl<Panel>("NetworkHost");
         _exitOverlay = this.FindControl<Border>("ExitOverlay");
@@ -270,6 +280,8 @@ public sealed partial class ShellView : UserControl
         WireButton("ProblemsTab", OnStudyProblemsClick);
         WireButton("StudyThemeCedarButton", OnStudyCedarThemeClick);
         WireButton("StudyThemeObsidianButton", OnStudyObsidianThemeClick);
+        WireButton("GlossaryThemeCedarButton", OnGlossaryCedarThemeClick);
+        WireButton("GlossaryThemeObsidianButton", OnGlossaryObsidianThemeClick);
 
         // Смену оформления применяет приложение: оболочка только сообщает о выборе игрока.
         shell.ThemeChanged += OnThemeChanged;
@@ -525,6 +537,16 @@ public sealed partial class ShellView : UserControl
     /// <param name="sender">Кнопка-капля обсидиана.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnStudyObsidianThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
+
+    /// <summary>Игрок выбрал светлый скин в шапке словаря.</summary>
+    /// <param name="sender">Кнопка-капля кедра.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnGlossaryCedarThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
+
+    /// <summary>Игрок выбрал тёмный скин в шапке словаря.</summary>
+    /// <param name="sender">Кнопка-капля обсидиана.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnGlossaryObsidianThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
 
     /// <summary>Открывает раздел партии из нижней навигации.</summary>
     /// <param name="sender">Кнопка раздела.</param>
@@ -904,6 +926,8 @@ public sealed partial class ShellView : UserControl
 
         _studyThemeCedarButton?.Classes.Set("active", !dark);
         _studyThemeObsidianButton?.Classes.Set("active", dark);
+        _glossaryThemeCedarButton?.Classes.Set("active", !dark);
+        _glossaryThemeObsidianButton?.Classes.Set("active", dark);
 
         if (_studyThemeCedarButton is not null)
         {
@@ -913,6 +937,16 @@ public sealed partial class ShellView : UserControl
         if (_studyThemeObsidianButton is not null)
         {
             AutomationProperties.SetItemStatus(_studyThemeObsidianButton, dark ? "выбрано" : "не выбрано");
+        }
+
+        if (_glossaryThemeCedarButton is not null)
+        {
+            AutomationProperties.SetItemStatus(_glossaryThemeCedarButton, dark ? "не выбрано" : "выбрано");
+        }
+
+        if (_glossaryThemeObsidianButton is not null)
+        {
+            AutomationProperties.SetItemStatus(_glossaryThemeObsidianButton, dark ? "выбрано" : "не выбрано");
         }
     }
 
@@ -980,6 +1014,7 @@ public sealed partial class ShellView : UserControl
         HomeArea?.ApplyLayout(width);
         AiSetupArea?.ApplyLayout(width);
         MenuArea?.ApplyLayout(width);
+        _glossaryArea?.ApplyLayout(width);
         _networkArea?.ApplyLayout(width);
 
         var layout = BoardLayoutRules.DecideLayoutFor(width, height, OperatingSystem.IsAndroid());
@@ -997,6 +1032,8 @@ public sealed partial class ShellView : UserControl
         _studyLessonsTab?.Classes.Set("compact", compact);
         _studyReviewsTab?.Classes.Set("compact", compact);
         _studyProblemsTab?.Classes.Set("compact", compact);
+        _glossaryTopBar?.Classes.Set("compact", compact);
+        _glossaryTitle?.Classes.Set("compact", compact);
 
         // На телефоне вкладки обучения растянуты равными сегментами на всю ширину
         // (learn-tabs width:100%; flex:1), на столе — компактная группа по центру.
