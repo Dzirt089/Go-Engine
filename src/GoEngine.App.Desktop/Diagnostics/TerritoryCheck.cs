@@ -154,8 +154,8 @@ internal static class TerritoryCheck
             GameStatusLines.ShowOutcome(model.HasOutcome),
             "итог показывается сразу после двух пасов");
         failures += Check(
-            model.ResultHeadline.StartsWith("Вы ", StringComparison.Ordinal),
-            $"победитель назван словами игрока: «{model.ResultHeadline}»");
+            model.ResultHeadline.StartsWith("Победа ", StringComparison.Ordinal),
+            $"победитель назван стороной: «{model.ResultHeadline}»");
         failures += Check(
             model.ResultDetail == model.Outcome,
             "подпись баннера называет исход словами и не повторяет счёт");

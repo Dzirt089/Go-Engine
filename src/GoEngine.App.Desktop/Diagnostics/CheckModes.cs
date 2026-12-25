@@ -67,8 +67,8 @@ internal static class CheckModes
 
         foreach (var (color, tone, expected) in new[]
         {
-            (StoneColor.Black, GameTone.Win, "Вы победили"),
-            (StoneColor.White, GameTone.Loss, "Вы проиграли")
+            (StoneColor.Black, GameTone.Win, "Победа чёрных"),
+            (StoneColor.White, GameTone.Loss, "Победа чёрных")
         })
         {
             // Подтверждения нет (D-070): после двух пасов итог назван сразу, и режим проверяет
