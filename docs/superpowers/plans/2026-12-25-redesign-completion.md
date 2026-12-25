@@ -277,7 +277,7 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   (открыть разбор — существующим путём; если разбор текущей партии недоступен, кнопка остаётся
   и поднимает событие).
 
-- [ ] **Step 1: Написать падающие тесты.** `BoardViewTests`: `DetailsDialog` имеет класс
+- [x] **Step 1: Написать падающие тесты.** `BoardViewTests`: `DetailsDialog` имеет класс
   `app-modal-card` и `MaxWidth=460`, `DetailsStatusLine` содержит «Партия идёт · Ход», есть
   пары полей, блок «Предварительный счёт», примечание, переключатель «Показать территорию»;
   `SettingsDialog` `MaxWidth=440`, заголовок «Настройки»; `AbortDialog` содержит «Текущая партия
@@ -285,12 +285,12 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   «Партия завершена», `ResultHeadline` по исходу, строка счёта, подпись, кнопки «Новая партия»,
   «Разбор партии», «Закрыть»; нет старых «Продолжить партию»/«Выйти из сетевой игры» в обычном
   результате. Проверить сохранение партии при открытии/закрытии.
-- [ ] **Step 2: Запустить RED:** фильтр `BoardView|GameResultBanner`.
-- [ ] **Step 3: Реализовать свойства модели и разметку модалок** по макетам `details`, `settings`,
+- [x] **Step 2: Запустить RED:** фильтр `BoardView|GameResultBanner`.
+- [x] **Step 3: Реализовать свойства модели и разметку модалок** по макетам `details`, `settings`,
   `result`, `confirm`; обновить `BoardViewTests`/`GameResultBannerTests` под новые тексты.
-- [ ] **Step 4: Запустить GREEN:** `BoardViewTests`, `GameResultBannerTests`, headless
+- [x] **Step 4: Запустить GREEN:** `BoardViewTests`, `GameResultBannerTests`, headless
   `ModalFocusHeadlessTests`, `BoardFrameHeadlessTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): модальные окна партии по макетам"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): модальные окна партии по макетам"`.
 
 ---
 
