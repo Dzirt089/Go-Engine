@@ -47,21 +47,46 @@ public sealed class StudyLayoutTests
         Assert.Equal("PanelHeader", review.FindControl<Button>("GlossaryButton")!.FindLogicalAncestorOfType<Grid>()!.Name);
     }
 
-    /// <summary>Кнопки урока, у которых должна быть подпись.</summary>
-    private static readonly string[] LessonIconButtons = ["HintButton", "BackButton", "ResetButton"];
+    [Fact]
+    public void Кнопки_Урока_Подписаны_И_Оформлены_По_Макету()
+    {
+        // Макет learn-lessons: четыре подписанные кнопки одной строки; «Подсказка» — призрачная,
+        // «Назад» и «Заново» — вторичные, «Далее» — главная.
+        var view = new LessonView(new LessonViewModel());
+        var expected = new (string Name, string Label, string Class)[]
+        {
+            ("HintButton", "Подсказка", "app-ghost"),
+            ("BackButton", "Назад", "app-action"),
+            ("ResetButton", "Заново", "app-action"),
+            ("NextButton", "Далее", "app-primary")
+        };
+
+        foreach (var (name, label, cssClass) in expected)
+        {
+            var button = view.FindControl<Button>(name)!;
+            Assert.Equal(label, button.Content);
+            Assert.Contains(cssClass, button.Classes);
+            Assert.Contains("study-action", button.Classes);
+        }
+    }
 
     [Fact]
-    public void Значки_Урока_Подписаны()
+    public void Кнопки_Урока_Подписаны_И_Цель_Не_Меньше_48()
     {
-        // N6 отчёта QA 2026-10-17: лампа, стрелка и кольцо без подписи ничего не говорят
-        // новичку. Подпись стоит внутри кнопки — она не отнимает отдельного места у текста урока.
         var view = new LessonView(new LessonViewModel());
+        Arrange(view);
 
-        Assert.All(
-            LessonIconButtons,
-            name => Assert.Contains(
-                view.FindControl<Button>(name)!.GetLogicalDescendants().OfType<TextBlock>(),
-                text => !string.IsNullOrWhiteSpace(text.Text)));
+        var actions = view.FindControl<Grid>("PanelActions")!;
+
+        foreach (var name in new[] { "HintButton", "BackButton", "ResetButton", "NextButton" })
+        {
+            var button = view.FindControl<Button>(name)!;
+
+            Assert.True(!string.IsNullOrWhiteSpace(button.Content?.ToString()), $"{name}: нет подписи");
+            Assert.True(button.Bounds.Height >= 48, $"{name}: высота {button.Bounds.Height:F0} меньше 48");
+            Assert.True(button.Bounds.Width > 0, $"{name}: кнопка не измерена");
+            Assert.True(button.Bounds.Right <= actions.Bounds.Width + 1, $"{name}: кнопка вылезла за строку");
+        }
     }
 
     [Fact]
@@ -80,6 +105,8 @@ public sealed class StudyLayoutTests
         Arrange(view);
 
         WithoutOverflow(view.FindControl<Grid>("PanelActions")!, 4);
+        Assert.Contains("app-ghost", view.FindControl<Button>("RetryButton")!.Classes);
+        Assert.Contains("app-primary", view.FindControl<Button>("NextButton")!.Classes);
     }
 
     [Fact]
@@ -111,21 +138,18 @@ public sealed class StudyLayoutTests
     }
 
     [Fact]
-    public void Главное_Действие_Шире_Значков()
+    public void Главное_Действие_Урока_Основное_И_В_Общей_Строке()
     {
-        // «Далее» — главное действие урока: оно занимает остаток строки, а значки стоят по 44.
+        // Макет learn-lessons: четыре равные кнопки в одной строке, «Далее» — акцентная (app-primary).
         var view = new LessonView(new LessonViewModel());
         Arrange(view);
 
         var next = view.FindControl<Button>("NextButton")!;
         var hint = view.FindControl<Button>("HintButton")!;
 
-        var panel = view.FindControl<Border>("Panel")!;
-        var actions = view.FindControl<Grid>("PanelActions")!;
-
-        Assert.True(
-            next.Bounds.Width > hint.Bounds.Width,
-            $"«Далее» {next.Bounds.Width:F0}, значок {hint.Bounds.Width:F0}; вид {view.Bounds.Width:F0}x{view.Bounds.Height:F0}, панель {panel.Bounds.Width:F0}x{panel.Bounds.Height:F0}, строка {actions.Bounds.Width:F0}x{actions.Bounds.Height:F0}");
+        Assert.Contains("app-primary", next.Classes);
+        Assert.True(next.Bounds.Width > 0, "«Далее» не измерена");
+        Assert.True(Math.Abs(next.Bounds.Width - hint.Bounds.Width) <= 1, "кнопки строки должны быть равной ширины");
     }
 
     /// <summary>Проверяет, что управление уложилось в одну строку и ничего не вылезло.</summary>

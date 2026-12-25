@@ -32,7 +32,7 @@ public sealed class LessonViewModel : INotifyPropertyChanged
     /// </remarks>
     private static readonly string[] PropertyNames =
     [
-        nameof(Labels), nameof(ListCaption), nameof(SelectedIndex), nameof(LessonTitle), nameof(LessonSummary),
+        nameof(Labels), nameof(ListCaption), nameof(SelectedIndex), nameof(LessonTitle), nameof(LessonSummary), nameof(LessonEyebrow),
         nameof(StepTitle), nameof(StepText), nameof(StepCounter), nameof(Message), nameof(HasMessage), nameof(Shapes), nameof(SelectedShape), nameof(SelectedShapeIndex), nameof(HasSeveralShapes),
             nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsMessageGood), nameof(Board), nameof(ToMoveColor), nameof(HintPoint), nameof(Highlight), nameof(CanHint),
@@ -161,6 +161,9 @@ public sealed class LessonViewModel : INotifyPropertyChanged
 
     /// <summary>Название текущего урока.</summary>
     public string LessonTitle => _session.Lesson.Title;
+
+    /// <summary>Надзаголовок урока по макету: «Урок 4 · Формы хода».</summary>
+    public string LessonEyebrow => $"Урок {_selectedIndex + 1} · {LessonTitle}";
 
     /// <summary>Короткое описание урока.</summary>
     public string LessonSummary => _session.Lesson.Summary;

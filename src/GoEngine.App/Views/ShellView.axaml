@@ -6,6 +6,113 @@
              x:DataType="vm:ShellViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
 
+  <UserControl.Styles>
+
+    <!-- Общая шапка обучения по макетам learn-*: верхняя полоса с возвратом на главную,
+         заголовком «Обучение» и переключателем скина; ниже — сегменты подразделов.
+         Отступы как у остальных экранов: 34/16, высота 72/58 (класс compact ставит ApplyLayout). -->
+    <Style Selector="Border.study-topbar">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceStrongBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="34,0" />
+      <Setter Property="MinHeight" Value="72" />
+    </Style>
+
+    <Style Selector="Border.study-header.compact Border.study-topbar">
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="MinHeight" Value="58" />
+    </Style>
+
+    <Style Selector="TextBlock.study-shell-title">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.study-header.compact TextBlock.study-shell-title">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <Style Selector="Border.study-skin-switch">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.study-header.compact Border.study-skin-switch">
+      <Setter Property="Padding" Value="3" />
+    </Style>
+
+    <Style Selector="Button.study-swatch">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="MinWidth" Value="48" />
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.study-swatch /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+    </Style>
+
+    <Style Selector="Button.study-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
+    </Style>
+
+    <Style Selector="Button.study-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
+    </Style>
+
+    <Style Selector="Border.study-drop">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="Border.study-header.compact Border.study-drop">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+    </Style>
+
+    <Style Selector="Border.study-drop-highlight">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="4,4,0,0" />
+    </Style>
+
+    <Style Selector="Border.study-header.compact Border.study-drop-highlight">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Height" Value="7" />
+      <Setter Property="Margin" Value="3,3,0,0" />
+    </Style>
+
+    <Style Selector="Button.study-swatch.active Border.study-drop">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="Border.study-subbar">
+      <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="14,6" />
+    </Style>
+
+  </UserControl.Styles>
+
   <!-- Оболочка приложения: главный экран, партия и обучение; общее меню — не игровой режим.
        Режимы не смешиваются, оболочка только показывает один из них; содержимое создаётся кодом
        вида (ShellView.axaml.cs), чтобы виды получали свои модели из одного места и не
@@ -72,37 +179,85 @@
          уроки, разбор партий и задачи (задачи добавлены уточнением интерфейса 2026-11-09). -->
     <Grid Grid.Row="1" RowDefinitions="Auto,*">
 
-      <Border x:Name="StudySwitch"
+      <!-- Общая шапка обучения по макетам learn-*: «← Обучение» со скином и сегменты
+           Уроки / Партии / Задачи. Заменяет прежние строку режимов и StudySwitch на экране
+           обучения: возврат на главную — стрелкой, подразделы — сегментами. -->
+      <Border x:Name="StudyHeader"
               Grid.Row="0"
               IsVisible="False"
-              Background="{DynamicResource AppSurfaceBrush}"
-              BorderBrush="{DynamicResource AppDividerBrush}"
-              BorderThickness="0,0,0,1"
-              Padding="8,6">
-        <!-- Три подраздела обучения: уроки, разбор партий и задачи. Задачи переехали
-             сюда из отдельного режима (уточнение интерфейса 2026-11-09). Столбцы делят
-             ширину поровну: на телефоне 360 точек три подписи помещаются целиком. -->
-        <Grid ColumnDefinitions="*,*,*">
-          <ToggleButton x:Name="StudyLessonsButton"
-                        Grid.Column="0"
+              Classes="study-header">
+        <Grid RowDefinitions="Auto,Auto">
+
+          <Border Grid.Row="0" Classes="study-topbar">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+              <Button x:Name="StudyBackButton"
+                      Grid.Column="0"
+                      Classes="app-icon-btn"
+                      AutomationProperties.Name="Назад"
+                      ToolTip.Tip="На главную">
+                <!-- Стрелка нарисована вектором: значкового шрифта в проекте нет. -->
+                <Path Width="18"
+                      Height="18"
+                      Stretch="Uniform"
+                      Data="M15,4 L16.5,5.5 L10,12 L16.5,18.5 L15,20 L7,12 Z" />
+              </Button>
+
+              <TextBlock x:Name="StudyShellTitle"
+                         Grid.Column="1"
+                         Classes="study-shell-title"
+                         Margin="12,0,0,0"
+                         Text="Обучение" />
+
+              <Border Grid.Column="3"
+                      Classes="app-segmented study-skin-switch"
+                      AutomationProperties.Name="Оформление">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Button x:Name="StudyThemeCedarButton"
+                          Classes="study-swatch"
+                          AutomationProperties.Name="Тёплый кедр"
+                          ToolTip.Tip="Тёплый кедр">
+                    <Border Classes="study-drop"
+                            Background="{DynamicResource AppSkinCedarBrush}">
+                      <Border Classes="study-drop-highlight"
+                              Background="{DynamicResource AppSkinCedarHighlightBrush}" />
+                    </Border>
+                  </Button>
+                  <Button x:Name="StudyThemeObsidianButton"
+                          Classes="study-swatch"
+                          AutomationProperties.Name="Обсидиан и нефрит"
+                          ToolTip.Tip="Обсидиан и нефрит">
+                    <Border Classes="study-drop"
+                            Background="{DynamicResource AppSkinObsidianBrush}">
+                      <Border Classes="study-drop-highlight"
+                              Background="{DynamicResource AppSkinObsidianHighlightBrush}" />
+                    </Border>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="1" Classes="study-subbar">
+            <Border x:Name="StudyTabs"
+                    Classes="app-segmented"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.Name="Разделы обучения">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button x:Name="LessonsTab"
+                        Classes="app-seg-btn"
                         Content="Уроки"
-                        MinHeight="48"
-                        MinWidth="0"
-                        Margin="0,0,8,0"
-                        HorizontalAlignment="Stretch" />
-          <ToggleButton x:Name="StudyReviewsButton"
-                        Grid.Column="1"
+                        AutomationProperties.Name="Уроки" />
+                <Button x:Name="ReviewsTab"
+                        Classes="app-seg-btn"
                         Content="Партии"
-                        MinHeight="48"
-                        MinWidth="0"
-                        Margin="0,0,8,0"
-                        HorizontalAlignment="Stretch" />
-          <ToggleButton x:Name="StudyProblemsButton"
-                        Grid.Column="2"
+                        AutomationProperties.Name="Партии" />
+                <Button x:Name="ProblemsTab"
+                        Classes="app-seg-btn"
                         Content="Задачи"
-                        MinHeight="48"
-                        MinWidth="0"
-                        HorizontalAlignment="Stretch" />
+                        AutomationProperties.Name="Задачи" />
+              </StackPanel>
+            </Border>
+          </Border>
         </Grid>
       </Border>
 

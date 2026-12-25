@@ -50,7 +50,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
         nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
-        nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves)
+        nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
+        nameof(ReviewHeading)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
@@ -233,6 +234,9 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Название текущей партии.</summary>
     public string GameTitle => _session.Game.Title;
+
+    /// <summary>Заголовок разбора по макету: «Партия №3».</summary>
+    public string ReviewHeading => $"Партия №{_selectedIndex + 1}";
 
     /// <summary>Чему учит партия.</summary>
     public string GameSummary => _session.Game.Summary;

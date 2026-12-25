@@ -94,11 +94,13 @@ public sealed partial class ReviewView : UserControl
 
         if (_layout is not null && _boardControl is not null && _panel is not null)
         {
+            // На телефоне прячутся длинные описания партии; заголовок «Партия №N» и счётчик
+            // хода остаются в карточке по макету.
             _layoutRules = new BoardPanelLayout(
                 _layout,
                 _boardControl,
                 _panel,
-                [.. new Control?[] { _heading, _gameTitle, _gameSummary, _players, _result }.OfType<Control>()]);
+                [.. new Control?[] { _gameSummary, _players, _result }.OfType<Control>()]);
         }
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;

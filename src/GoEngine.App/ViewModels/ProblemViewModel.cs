@@ -43,7 +43,9 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
             nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsSolved), nameof(CanBack), nameof(CanHint), nameof(HintPoint), nameof(CanGoPrevious),
         nameof(CanGoNext), nameof(StatusText), nameof(SelectedIndex), nameof(LastCaptured),
-        nameof(LastCapturedColor)
+        nameof(LastCapturedColor), nameof(ProblemEyebrow), nameof(AttemptCount), nameof(AttemptCountText),
+        nameof(HasAttempt), nameof(HasVerdictChip), nameof(IsVerdictCorrect), nameof(IsCorrect),
+        nameof(VerdictChipText)
     ];
 
     private readonly IReadOnlyList<Problem> _problems;
@@ -53,6 +55,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     private int _index;
     private string _verdict = string.Empty;
     private string _explanation = string.Empty;
+    private int _attempts;
+    private VerdictChipState _verdictChip = VerdictChipState.None;
 
 
     /// <summary>Логгер задач: по нему видно, какие задачи решались перед сбоем.</summary>
@@ -256,6 +260,45 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     public string StatusText =>
         string.Create(CultureInfo.InvariantCulture, $"Задача {_index + 1} из {_problems.Count}");
 
+    /// <summary>Надзаголовок задачи по макету: «Задача 7 · Жизнь и смерть».</summary>
+    public string ProblemEyebrow =>
+        $"Задача {_index + 1} · {Current.Goal.Name}";
+
+    /// <summary>Сколько ходов игрок уже попробовал в текущей задаче.</summary>
+    /// <remarks>
+    /// Считаются только настоящие ходы по доске: подсказка и промах по занятой точке попыткой
+    /// не считаются. Сбрасывается при отмене хода, перезапуске и смене задачи — счётчик
+    /// относится к текущей попытке решить позицию.
+    /// </remarks>
+    public int AttemptCount => _attempts;
+
+    /// <summary>Число попыток строкой для панели задачи.</summary>
+    public string AttemptCountText => _attempts.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Была ли в текущей задаче хотя бы одна попытка хода.</summary>
+    public bool HasAttempt => _attempts > 0;
+
+    /// <summary>Есть настоящий вердикт хода: «Верно!» или «Пока не то».</summary>
+    /// <remarks>
+    /// Отдельный признак, а не <see cref="HasVerdict"/>: подсказка тоже пишет строку вердикта,
+    /// но чип вердикта показывать нельзя — он означает исход настоящей попытки.
+    /// </remarks>
+    public bool HasVerdictChip => _verdictChip != VerdictChipState.None;
+
+    /// <summary>Вердикт чипа — верный ход.</summary>
+    public bool IsVerdictCorrect => _verdictChip == VerdictChipState.Correct;
+
+    /// <summary>Вердикт чипа — верный ход (для совместимости привязок).</summary>
+    public bool IsCorrect => _verdictChip == VerdictChipState.Correct;
+
+    /// <summary>Текст вердикта-чипа по макету: «Верно!» или «Пока не то».</summary>
+    public string VerdictChipText => _verdictChip switch
+    {
+        VerdictChipState.Correct => "Верно!",
+        VerdictChipState.Wrong => "Пока не то",
+        _ => string.Empty
+    };
+
     /// <summary>Подписи задач для списка выбора: номер и название задачи.</summary>
     public IReadOnlyList<string> Labels => _labels;
 
@@ -302,6 +345,7 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         _hint = null;
 
         var verdict = _session.Play(point);
+        _attempts++;
 
         if (verdict == ProblemVerdict.Solved)
         {
@@ -324,11 +368,13 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         if (verdict == ProblemVerdict.Wrong || verdict == ProblemVerdict.Failed)
         {
             // Позиция не изменилась — метку последнего хода не трогаем, доска выглядит как прежде.
+            _verdictChip = VerdictChipState.Wrong;
             _verdict = verdict == ProblemVerdict.Wrong ? WrongText : verdict.Descriptions ?? verdict.Name;
             AppLogMessages.ProblemMoveRejected(_log, Current.Id, BoardCoordinates.Label(point, Current.Size));
         }
         else
         {
+            _verdictChip = VerdictChipState.Correct;
             UpdateAnimation(before, _session.Board, point);
             // К «верно» добавляется разбор хода: координата и что она дала группе. Игрок должен
             // понимать, что произошло, а не только что ход принят (жалоба пользователя 2026-10-11).
@@ -375,6 +421,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         }
 
         _verdict = string.Empty;
+        _verdictChip = VerdictChipState.None;
+        _attempts = Math.Max(0, _attempts - 1);
         _explanation = string.Empty;
         _ = Highlight.Clear();
         _hint = null;
@@ -387,6 +435,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     {
         _session.Reset();
         _verdict = string.Empty;
+        _verdictChip = VerdictChipState.None;
+        _attempts = 0;
         _explanation = string.Empty;
         _ = Highlight.Clear();
         _hint = null;
@@ -426,12 +476,27 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         // Новая задача — новая сессия: состояние решения не переносится между задачами.
         _session = new ProblemSession(_problems[index]);
         _verdict = string.Empty;
+        _verdictChip = VerdictChipState.None;
+        _attempts = 0;
         _explanation = string.Empty;
         _ = Highlight.Clear();
         _hint = null;
         ClearAnimation();
 
         NotifyAll();
+    }
+
+    /// <summary>Состояние вердикта-чипа: нет попытки, верный ход или отказ.</summary>
+    private enum VerdictChipState
+    {
+        /// <summary>Вердикта ещё нет: чип скрыт.</summary>
+        None,
+
+        /// <summary>Последняя попытка принята: чип «Верно!».</summary>
+        Correct,
+
+        /// <summary>Последняя попытка отклонена: чип «Пока не то».</summary>
+        Wrong
     }
 
     /// <summary>Собирает данные анимации: что появилось и что снято.</summary>

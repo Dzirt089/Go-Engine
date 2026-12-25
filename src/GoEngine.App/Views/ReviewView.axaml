@@ -5,15 +5,17 @@
              x:Class="GoEngine.App.Views.ReviewView"
              x:DataType="vm:ReviewViewModel">
 
-  <!-- Разбор партии: та же доска, что в партии и уроках (BoardControl), но своя панель и модель.
-       Раскладку выбирает код вида (ReviewView.axaml.cs) по BoardLayoutRules: на узком экране
-       доска сверху и панель снизу, на широком — доска слева, панель справа.
+  <!-- Разбор партии по макету learn-games: доска слева, карточка-панель справа (на телефоне —
+       доска сверху, панель снизу). В карточке — надзаголовок «Разбор партии», заголовок
+       «Партия №N», ход и цена хода, полоса оценки, разбор и кнопки макета: Ещё раз
+       (призрачная), Экспорт SGF, Назад и главная Далее. -->
+  <UserControl.Styles>
+    <Style Selector="Button.study-action">
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
 
-       Панель собрана так же, как в уроке: сверху выбор партии и словарь, посередине разбор,
-       снизу одна строка управления (замечание пользователя 2026-10-10 о нехватке места).
-       Ходы партии играет модель (<see cref="ReviewViewModel"/>), а не вид.
-
-       Все надписи — на русском: обучение ведётся по-русски (замечание пользователя 2026-10-07). -->
   <Grid x:Name="Layout" ColumnDefinitions="*,320">
 
     <controls:BoardControl x:Name="Board"
@@ -27,15 +29,13 @@
 
     <Border x:Name="Panel"
             Grid.Column="1"
-            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-            BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+            Classes="app-card"
             BorderThickness="1,0,0,0"
-            Padding="12,10">
+            Padding="12">
       <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Шапка панели: выбор партии и словарь терминов. Не прокручивается: список партий
-             должен стоять на месте, пока игрок читает разбор. -->
-        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,6">
+        <!-- Шапка панели: выбор партии, стрелки и словарь терминов. -->
+        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,8">
 
           <Button x:Name="PreviousGameButton"
                   Classes="app-icon"
@@ -73,12 +73,10 @@
           </Button>
         </Grid>
 
-        <!-- Разбор текущей позиции: то, ради чего партия открыта. -->
+        <!-- Разбор текущей позиции. -->
         <ScrollViewer x:Name="NoteScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="4" Margin="0,0,0,8">
+          <StackPanel Spacing="8" Margin="0,0,0,8">
 
-            <!-- Формы хода: общий элемент с задачами и уроками (D-116). Разбора формы в панели
-                 партий нет: объяснение живёт в подсказке чипа, а место в панели дорого. -->
             <controls:ShapeChipsControl x:Name="ShapeChips"
                                  Header="Формы хода"
                                  ShowWhy="False"
@@ -87,11 +85,18 @@
                                  IsVisible="{Binding HasShapesSummary}"
                                  AutomationProperties.Name="Формы хода" />
 
+            <TextBlock x:Name="ReviewEyebrowText"
+                       Classes="app-eyebrow"
+                       Text="Разбор партии" />
 
-            <TextBlock x:Name="Heading" Text="Разбор партии" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock x:Name="Heading"
+                       Classes="app-heading"
+                       Text="{Binding ReviewHeading}" />
 
-            <!-- Похвала или отказ: внутри прокрутки, чтобы длинную строку можно было дочитать
-                 (замечание пользователя 2026-10-17: «сообщение не прокручивается»). -->
+            <TextBlock x:Name="MoveCounterText"
+                       Classes="app-label"
+                       Text="{Binding MoveCounter}" />
+
             <TextBlock x:Name="MessageText"
                        Text="{Binding Message}"
                        IsVisible="{Binding HasMessage}"
@@ -99,24 +104,14 @@
                        TextWrapping="Wrap"
                        FontWeight="SemiBold" />
 
-            <!-- Ошибка экспорта разбора (G1#7): раньше оставалась только в логе, и игрок
-                 был уверен, что файл сохранён. Объявляется диктору как важное сообщение. -->
             <TextBlock x:Name="ExportMessageText"
                        Foreground="{DynamicResource AppDangerBrush}"
                        AutomationProperties.LiveSetting="Assertive"
                        TextWrapping="Wrap"
                        IsVisible="False" />
 
-            <TextBlock x:Name="MoveCounterText"
-                       Text="{Binding MoveCounter}"
-                       FontWeight="SemiBold" />
-
-            <!-- Цена хода и фоновая оценка (C1): честный текст цены, лучший ход, список дорогих
-                 ходов, полоса хода оценки и две кнопки — «Ещё раз» пересчитывает цену, «Экспорт
-                 SGF» сохраняет разбор главной линии. Блок остаётся в разметке всегда, а строка
-                 цены, лучший ход и список скрыты до появления своих данных: пустая «оценка
-                 недоступна» до первого расчёта читалась бы как поломка. -->
-            <StackPanel x:Name="CostPanel" Spacing="4" Margin="0,4,0,0">
+            <!-- Цена хода и фоновая оценка: строка и лучший ход скрыты до первого расчёта. -->
+            <StackPanel x:Name="CostPanel" Spacing="4">
 
               <TextBlock x:Name="CostTextBlock"
                          Text="{Binding CostText}"
@@ -149,42 +144,42 @@
                            Value="{Binding EvaluationProgress}"
                            IsVisible="{Binding IsEvaluating}" />
 
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="RetryButton"
-                        Content="Ещё раз"
-                        Classes="app-action"
-                        IsEnabled="{Binding CanRetry}" />
-                <Button x:Name="ExportSgfButton"
-                        Content="Экспорт SGF"
-                        Classes="app-action" />
-              </StackPanel>
+            </StackPanel>
 
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="HintButton"
+                      Content="Подсказка"
+                      Classes="app-ghost study-action"
+                      AutomationProperties.Name="Подсказка"
+                      ToolTip.Tip="Показать ход"
+                      IsEnabled="{Binding CanHint}" />
+              <Button x:Name="ResetButton"
+                      Content="Заново"
+                      Classes="app-ghost study-action"
+                      AutomationProperties.Name="Заново"
+                      ToolTip.Tip="Начать разбор заново" />
             </StackPanel>
 
             <TextBlock x:Name="NoteTitleText"
                        Text="{Binding NoteTitle}"
                        IsVisible="{Binding HasNote}"
-                       FontSize="15"
+                       FontSize="{DynamicResource AppFontSubtitle}"
                        FontWeight="SemiBold"
                        TextWrapping="Wrap" />
 
             <TextBlock x:Name="NoteTextText"
                        Text="{Binding NoteText}"
                        IsVisible="{Binding HasNote}"
-                       TextWrapping="Wrap" />
+                       Classes="app-body" />
 
-            <!-- Ход без своей заметки не молчит: игрок говорит вслух, что сделал и зачем
-                 (жалоба пользователя 2026-10-11: панель была пуста, видно только счётчик). -->
             <TextBlock x:Name="MoveInfoText"
                        Text="{Binding MoveInfo}"
                        IsVisible="{Binding HasMoveInfo}"
-                       TextWrapping="Wrap" />
+                       Classes="app-body" />
 
             <TextBlock x:Name="GameTitleText"
                        Text="{Binding GameTitle}"
-                       Margin="0,8,0,0"
-                       FontSize="15"
-                       FontWeight="SemiBold"
+                       Classes="app-subtitle"
                        TextWrapping="Wrap" />
 
             <TextBlock x:Name="GameSummaryText"
@@ -202,53 +197,43 @@
                        Classes="app-label"
                        TextWrapping="Wrap" />
 
-            <TextBlock Text="{Binding ListCaption}"
-                       Classes="app-label"
-                       Margin="0,6,0,0" />
+            <TextBlock x:Name="ListCaptionText"
+                       Text="{Binding ListCaption}"
+                       Classes="app-label" />
 
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Управление: одна строка — как в уроке. -->
-        <Grid x:Name="PanelActions" Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*" Margin="0,6,0,0">
+        <!-- Управление: одна строка кнопок с подписями, как в макете. -->
+        <Grid x:Name="PanelActions" Grid.Row="2" ColumnDefinitions="*,4,*,4,*,4,*" Margin="0,8,0,0">
 
-          <Button x:Name="HintButton"
-                  Classes="app-icon"
-                  Margin="0,0,8,0"
-                  AutomationProperties.Name="Подсказка"
-                  ToolTip.Tip="Показать ход"
-                  IsEnabled="{Binding CanHint}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M12,3.4 A5.6,5.6 0 0 1 15.2,13.6 L8.8,13.6 A5.6,5.6 0 0 1 12,3.4 Z M9.4,15.4 h5.2 v1.8 h-5.2 z M10.2,18.2 h3.6 v1.8 h-3.6 z" />
-          </Button>
+          <Button x:Name="RetryButton"
+                  Grid.Column="0"
+                  Content="Ещё раз"
+                  Classes="app-ghost study-action"
+                  AutomationProperties.Name="Ещё раз"
+                  ToolTip.Tip="Пересчитать цену хода"
+                  IsEnabled="{Binding CanRetry}" />
+
+          <Button x:Name="ExportSgfButton"
+                  Grid.Column="2"
+                  Content="Экспорт SGF"
+                  Classes="app-action study-action"
+                  AutomationProperties.Name="Экспорт SGF" />
 
           <Button x:Name="BackButton"
-                  Grid.Column="1"
-                  Classes="app-icon"
-                  Margin="0,0,8,0"
+                  Grid.Column="4"
+                  Content="Назад"
+                  Classes="app-action study-action"
                   AutomationProperties.Name="Назад"
                   ToolTip.Tip="Предыдущий ход"
-                  IsEnabled="{Binding CanGoBack}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M14.6,5.2 L7.8,12 L14.6,18.8 L16.7,16.7 L12,12 L16.7,7.3 Z" />
-          </Button>
-
-          <Button x:Name="ResetButton"
-                  Grid.Column="2"
-                  Classes="app-icon"
-                  Margin="0,0,8,0"
-                  AutomationProperties.Name="Заново"
-                  ToolTip.Tip="Начать разбор заново">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,6 A6,6 0 1 0 12,18 A6,6 0 1 0 12,6 Z M12,0.8 L16.4,4.8 L12,8.8 Z" />
-          </Button>
+                  IsEnabled="{Binding CanGoBack}" />
 
           <Button x:Name="NextButton"
-                  Grid.Column="3"
+                  Grid.Column="6"
                   Content="Далее"
-                  Classes="app-primary"
-                  MinHeight="48"
-                  HorizontalAlignment="Stretch"
+                  Classes="app-primary study-action"
+                  AutomationProperties.Name="Далее"
                   IsEnabled="{Binding CanGoNext}" />
 
         </Grid>

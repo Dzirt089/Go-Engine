@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -41,10 +43,13 @@ public sealed partial class ShellView : UserControl
     private readonly ToggleButton? _gameButton;
     private readonly ToggleButton? _lessonButton;
     private readonly ToggleButton? _networkModeButton;
-    private readonly Border? _studySwitch;
-    private readonly ToggleButton? _studyLessonsButton;
-    private readonly ToggleButton? _studyReviewsButton;
-    private readonly ToggleButton? _studyProblemsButton;
+    private readonly Border? _studyHeader;
+    private readonly Border? _studyTabs;
+    private readonly Button? _studyLessonsTab;
+    private readonly Button? _studyReviewsTab;
+    private readonly Button? _studyProblemsTab;
+    private readonly Button? _studyThemeCedarButton;
+    private readonly Button? _studyThemeObsidianButton;
     private readonly Border? _desktopBar;
     private readonly Border? _mobileNav;
     private readonly Border? _aboutOverlay;
@@ -97,10 +102,13 @@ public sealed partial class ShellView : UserControl
         _gameButton = this.FindControl<ToggleButton>("GameModeButton");
         _lessonButton = this.FindControl<ToggleButton>("LessonModeButton");
         _networkModeButton = this.FindControl<ToggleButton>("NetworkModeButton");
-        _studySwitch = this.FindControl<Border>("StudySwitch");
-        _studyLessonsButton = this.FindControl<ToggleButton>("StudyLessonsButton");
-        _studyReviewsButton = this.FindControl<ToggleButton>("StudyReviewsButton");
-        _studyProblemsButton = this.FindControl<ToggleButton>("StudyProblemsButton");
+        _studyHeader = this.FindControl<Border>("StudyHeader");
+        _studyTabs = this.FindControl<Border>("StudyTabs");
+        _studyLessonsTab = this.FindControl<Button>("LessonsTab");
+        _studyReviewsTab = this.FindControl<Button>("ReviewsTab");
+        _studyProblemsTab = this.FindControl<Button>("ProblemsTab");
+        _studyThemeCedarButton = this.FindControl<Button>("StudyThemeCedarButton");
+        _studyThemeObsidianButton = this.FindControl<Button>("StudyThemeObsidianButton");
         _desktopBar = this.FindControl<Border>("DesktopBar");
         _mobileNav = this.FindControl<Border>("MobileNav");
         _aboutOverlay = this.FindControl<Border>("AboutOverlay");
@@ -255,9 +263,12 @@ public sealed partial class ShellView : UserControl
             ReviewArea.GlossaryRequested += OnGlossaryRequested;
         }
 
-        WireButton("StudyLessonsButton", OnStudyLessonsClick);
-        WireButton("StudyReviewsButton", OnStudyReviewsClick);
-        WireButton("StudyProblemsButton", OnStudyProblemsClick);
+        WireButton("StudyBackButton", OnStudyBackClick);
+        WireButton("LessonsTab", OnStudyLessonsClick);
+        WireButton("ReviewsTab", OnStudyReviewsClick);
+        WireButton("ProblemsTab", OnStudyProblemsClick);
+        WireButton("StudyThemeCedarButton", OnStudyCedarThemeClick);
+        WireButton("StudyThemeObsidianButton", OnStudyObsidianThemeClick);
 
         // Смену оформления применяет приложение: оболочка только сообщает о выборе игрока.
         shell.ThemeChanged += OnThemeChanged;
@@ -272,6 +283,8 @@ public sealed partial class ShellView : UserControl
         shell.PropertyChanged += OnShellPropertyChanged;
         shell.Game.PropertyChanged += OnGamePropertyChanged;
         SizeChanged += OnViewSizeChanged;
+
+        UpdateStudyThemeState();
 
         // Раскладка применяется здесь: до первого измерения Bounds пуст, и решать по нулю нельзя
         // (см. комментарий в ApplyLayout).
@@ -451,9 +464,9 @@ public sealed partial class ShellView : UserControl
             _mobileNav.IsEnabled = enabled;
         }
 
-        if (_studySwitch is not null)
+        if (_studyHeader is not null)
         {
-            _studySwitch.IsEnabled = enabled;
+            _studyHeader.IsEnabled = enabled;
         }
     }
 
@@ -475,6 +488,11 @@ public sealed partial class ShellView : UserControl
         Shell.ShowLessons();
     }
 
+    /// <summary>Возвращает игрока на главный экран из шапки обучения.</summary>
+    /// <param name="sender">Кнопка «Назад».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnStudyBackClick(object? sender, RoutedEventArgs e) => ReturnToHome();
+
     /// <summary>Открывает в обучении уроки.</summary>
     /// <param name="sender">Кнопка «Уроки».</param>
     /// <param name="e">Событие нажатия.</param>
@@ -489,6 +507,16 @@ public sealed partial class ShellView : UserControl
     /// <param name="sender">Кнопка «Задачи».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnStudyProblemsClick(object? sender, RoutedEventArgs e) => Shell.ShowStudy(StudyPart.Problems);
+
+    /// <summary>Игрок выбрал светлый скин в шапке обучения.</summary>
+    /// <param name="sender">Кнопка-капля кедра.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnStudyCedarThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
+
+    /// <summary>Игрок выбрал тёмный скин в шапке обучения.</summary>
+    /// <param name="sender">Кнопка-капля обсидиана.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnStudyObsidianThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
 
     /// <summary>Открывает раздел партии из нижней навигации.</summary>
     /// <param name="sender">Кнопка раздела.</param>
@@ -819,6 +847,7 @@ public sealed partial class ShellView : UserControl
         HomeArea?.SetTheme(choice);
         AiSetupArea?.SetTheme(choice);
         MenuArea?.SetTheme(choice);
+        UpdateStudyThemeState();
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
         // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).
@@ -852,8 +881,25 @@ public sealed partial class ShellView : UserControl
             HomeArea?.SetTheme(Shell.Theme);
             AiSetupArea?.SetTheme(Shell.Theme);
             MenuArea?.SetTheme(Shell.Theme);
+            UpdateStudyThemeState();
         }
     }
+
+    /// <summary>Отмечает активный скин на переключателе в шапке обучения.</summary>
+    private void UpdateStudyThemeState()
+    {
+        var actual = Application.Current?.ActualThemeVariant;
+        var dark = Shell.Theme == ThemeChoice.Dark
+            || (Shell.Theme == ThemeChoice.System && actual == ThemeVariant.Dark);
+
+        _studyThemeCedarButton?.Classes.Set("active", !dark);
+        _studyThemeObsidianButton?.Classes.Set("active", dark);
+    }
+
+    /// <summary>Слово выбранного подраздела обучения для экранного диктора.</summary>
+    /// <param name="selected">Выбран ли подраздел.</param>
+    /// <returns>«выбрано» или «не выбрано».</returns>
+    private static string StudyStatus(bool selected) => selected ? "выбрано" : "не выбрано";
 
     /// <summary>Записывает прогресс обучения в файл.</summary>
     /// <remarks>
@@ -924,6 +970,13 @@ public sealed partial class ShellView : UserControl
 
         _layout = layout;
 
+        var compact = layout == LayoutMode.Mobile;
+        _studyHeader?.Classes.Set("compact", compact);
+        _studyTabs?.Classes.Set("compact", compact);
+        _studyLessonsTab?.Classes.Set("compact", compact);
+        _studyReviewsTab?.Classes.Set("compact", compact);
+        _studyProblemsTab?.Classes.Set("compact", compact);
+
         UpdateChrome();
 
         if (_updateBanner is not null)
@@ -968,24 +1021,27 @@ public sealed partial class ShellView : UserControl
             ProblemArea.IsVisible = Shell.IsLessonSection && Shell.IsProblemsStudy;
         }
 
-        if (_studySwitch is not null)
+        if (_studyHeader is not null)
         {
-            _studySwitch.IsVisible = Shell.IsLessonSection;
+            _studyHeader.IsVisible = Shell.IsLessonSection;
         }
 
-        if (_studyLessonsButton is not null)
+        if (_studyLessonsTab is not null)
         {
-            _studyLessonsButton.IsChecked = Shell.IsLessonsStudy;
+            _studyLessonsTab.Classes.Set("selected", Shell.IsLessonsStudy);
+            AutomationProperties.SetItemStatus(_studyLessonsTab, StudyStatus(Shell.IsLessonsStudy));
         }
 
-        if (_studyReviewsButton is not null)
+        if (_studyReviewsTab is not null)
         {
-            _studyReviewsButton.IsChecked = Shell.IsReviewsStudy;
+            _studyReviewsTab.Classes.Set("selected", Shell.IsReviewsStudy);
+            AutomationProperties.SetItemStatus(_studyReviewsTab, StudyStatus(Shell.IsReviewsStudy));
         }
 
-        if (_studyProblemsButton is not null)
+        if (_studyProblemsTab is not null)
         {
-            _studyProblemsButton.IsChecked = Shell.IsProblemsStudy;
+            _studyProblemsTab.Classes.Set("selected", Shell.IsProblemsStudy);
+            AutomationProperties.SetItemStatus(_studyProblemsTab, StudyStatus(Shell.IsProblemsStudy));
         }
 
         SyncKeepScreen();
@@ -1010,7 +1066,11 @@ public sealed partial class ShellView : UserControl
     {
         if (_desktopBar is not null)
         {
-            _desktopBar.IsVisible = _layout == LayoutMode.Desktop && !Shell.IsHomeMode;
+            // На обучении верхнюю строку заменяет общая шапка StudyHeader с возвратом на
+            // главную и сегментами подразделов: вторая строка того же выбора не нужна.
+            _desktopBar.IsVisible = _layout == LayoutMode.Desktop
+                && !Shell.IsHomeMode
+                && !Shell.IsLessonSection;
         }
 
         if (_mobileNav is not null)

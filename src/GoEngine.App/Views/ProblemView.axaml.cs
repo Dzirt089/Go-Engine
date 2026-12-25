@@ -23,6 +23,7 @@ public sealed partial class ProblemView : UserControl
     private readonly Border? _panel;
     private readonly ComboBox? _problemBox;
     private readonly TextBlock? _heading;
+    private readonly Border? _verdictChip;
     private readonly ScrollViewer? _conditionsScroll;
 
     /// <summary>Состояние списка задач: программное обновление не считается выбором игрока.</summary>
@@ -54,6 +55,7 @@ public sealed partial class ProblemView : UserControl
         _panel = this.FindControl<Border>("Panel");
         _problemBox = this.FindControl<ComboBox>("ProblemBox");
         _heading = this.FindControl<TextBlock>("Heading");
+        _verdictChip = this.FindControl<Border>("VerdictChip");
 
         if (_boardControl is not null)
         {
@@ -83,10 +85,12 @@ public sealed partial class ProblemView : UserControl
         Wire("ResetButton", OnResetClick);
         Wire("PreviousButton", OnPreviousClick);
         Wire("NextButton", OnNextClick);
+        Wire("NextProblemButton", OnNextClick);
 
         SizeChanged += OnViewSizeChanged;
         ApplyLayout(Bounds.Width, Bounds.Height);
         SyncProblemBox();
+        RefreshVerdictChip();
         RefreshBoardAutomation();
     }
 
@@ -117,6 +121,25 @@ public sealed partial class ProblemView : UserControl
                 ViewModel.LastCaptured,
                 ViewModel.LastCapturedColor);
         }
+
+        if (e.PropertyName is nameof(ProblemViewModel.HasVerdictChip)
+            or nameof(ProblemViewModel.IsVerdictCorrect)
+            or nameof(ProblemViewModel.VerdictChipText))
+        {
+            RefreshVerdictChip();
+        }
+    }
+
+    /// <summary>Красит чип вердикта: «Верно!» зелёный, «Пока не то» опасный.</summary>
+    private void RefreshVerdictChip()
+    {
+        if (_verdictChip is null)
+        {
+            return;
+        }
+
+        _verdictChip.Classes.Set("ok", ViewModel.HasVerdictChip && ViewModel.IsVerdictCorrect);
+        _verdictChip.Classes.Set("bad", ViewModel.HasVerdictChip && !ViewModel.IsVerdictCorrect);
     }
 
     /// <summary>Играет ход игрока по щелчку в доску.</summary>

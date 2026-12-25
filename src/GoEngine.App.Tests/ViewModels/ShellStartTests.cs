@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -109,14 +110,18 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void В_Настольном_Окне_В_Обучении_Полоса_Режимов_Видна()
+    public void В_Настольном_Окне_В_Обучении_Шапка_Обучения_Видна_А_Полоса_Режимов_Нет()
     {
+        // На обучении верхнюю строку режимов заменяет общая шапка «← Обучение» с сегментами
+        // подразделов и переключателем скина.
         var (view, _) = Start();
         InWindow(view);
 
         Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
-        Assert.True(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.True(view.FindControl<Border>("StudyHeader")!.IsVisible);
+        Assert.True(view.FindControl<Button>("StudyBackButton")!.IsVisible);
     }
 
     [Fact]
@@ -240,7 +245,7 @@ public sealed class ShellStartTests
 
         Assert.True(shell.IsLessonSection);
         Assert.True(view.LessonArea!.IsVisible);
-        Assert.True(view.FindControl<Border>("StudySwitch")!.IsVisible);
+        Assert.True(view.FindControl<Border>("StudyHeader")!.IsVisible);
     }
 
     [Fact]
@@ -427,7 +432,11 @@ public sealed class ShellStartTests
         Assert.True(view.LessonArea!.IsVisible);
         Assert.False(view.ReviewArea!.IsVisible);
         Assert.False(view.ProblemArea!.IsVisible);
-        Assert.True(view.FindControl<Border>("StudySwitch")!.IsVisible);
+        Assert.True(view.FindControl<Border>("StudyHeader")!.IsVisible);
+        Assert.Contains("selected", view.FindControl<Button>("LessonsTab")!.Classes);
+        Assert.Equal("выбрано", AutomationProperties.GetItemStatus(view.FindControl<Button>("LessonsTab")!));
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ReviewsTab")!.Classes);
+        Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(view.FindControl<Button>("ReviewsTab")!));
     }
 
     [Fact]
@@ -439,11 +448,13 @@ public sealed class ShellStartTests
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
 
-        Click(view.FindControl<ToggleButton>("StudyReviewsButton")!);
+        Click(view.FindControl<Button>("ReviewsTab")!);
 
         Assert.True(shell.IsReviewsStudy);
         Assert.False(view.LessonArea!.IsVisible);
         Assert.True(view.ReviewArea!.IsVisible);
+        Assert.Contains("selected", view.FindControl<Button>("ReviewsTab")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("LessonsTab")!.Classes);
     }
 
     [Fact]
@@ -454,12 +465,13 @@ public sealed class ShellStartTests
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
 
-        Click(view.FindControl<ToggleButton>("StudyProblemsButton")!);
+        Click(view.FindControl<Button>("ProblemsTab")!);
 
         Assert.True(shell.IsProblemsStudy);
         Assert.True(view.ProblemArea!.IsVisible);
         Assert.False(view.LessonArea!.IsVisible);
         Assert.False(view.ReviewArea!.IsVisible);
+        Assert.Contains("selected", view.FindControl<Button>("ProblemsTab")!.Classes);
     }
 
     [Fact]
@@ -468,9 +480,9 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.FindControl<ToggleButton>("StudyReviewsButton")!);
+        Click(view.FindControl<Button>("ReviewsTab")!);
 
-        Click(view.FindControl<ToggleButton>("StudyLessonsButton")!);
+        Click(view.FindControl<Button>("LessonsTab")!);
 
         Assert.True(shell.IsLessonsStudy);
         Assert.True(view.LessonArea!.IsVisible);
@@ -483,9 +495,23 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
 
-        Assert.False(view.FindControl<Border>("StudySwitch")!.IsVisible);
+        Assert.False(view.FindControl<Border>("StudyHeader")!.IsVisible);
         Assert.False(view.ReviewArea!.IsVisible);
         Assert.False(view.ProblemArea!.IsVisible);
+    }
+
+    [Fact]
+    public void Кнопка_Назад_В_Шапке_Обучения_Возвращает_На_Главную()
+    {
+        var (view, shell) = Start();
+        OnPhone(view);
+        Click(view.FindControl<Button>("NavLessonButton")!);
+
+        Click(view.FindControl<Button>("StudyBackButton")!);
+
+        Assert.True(shell.IsHomeSection);
+        Assert.True(view.HomeArea!.IsVisible);
+        Assert.False(view.FindControl<Border>("StudyHeader")!.IsVisible);
     }
 
     [Fact]
@@ -570,7 +596,7 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.FindControl<ToggleButton>("StudyReviewsButton")!);
+        Click(view.FindControl<Button>("ReviewsTab")!);
 
         Click(view.ReviewArea!.FindControl<Button>("GlossaryButton")!);
 
@@ -583,7 +609,7 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.FindControl<ToggleButton>("StudyReviewsButton")!);
+        Click(view.FindControl<Button>("ReviewsTab")!);
 
         Click(view.ReviewArea!.FindControl<Button>("GlossaryButton")!);
 

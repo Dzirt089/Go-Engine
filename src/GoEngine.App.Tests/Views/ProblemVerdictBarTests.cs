@@ -1,33 +1,34 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using GoEngine.App.Controls;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Закреплённая строка вердикта в задачах: видна всегда и не двигает управление.</summary>
+/// <summary>Вердикт задачи: полный текст без многоточия и чип только после настоящей попытки.</summary>
 /// <remarks>
-/// Регрессия QA 2026-10-17 (задача 26): длинный разбор вытеснял «Задача решена» за пределы
-/// прокрутки, и подтверждение решения приходилось искать. Вердикт вынесен из прокрутки в полосу
-/// над кнопками постоянной высоты, полный текст остался в прокрутке. Проверки идут по разметке:
-/// окно в этой среде не открывается (<c>AGENTS.md</c>, п. 14).
+/// Замечание ревью Task 9: строка вердикта обрезалась многоточием и показывала заглушку до
+/// первого хода. Теперь чип «Верно!» / «Пока не то» привязан к состоянию реальной попытки
+/// (<see cref="ProblemViewModel.HasVerdictChip"/>), скрыт до хода и после смены задачи,
+/// а полный текст вердикта показывается с переносом без <c>MaxLines</c> и обрезки.
 /// </remarks>
 public sealed class ProblemVerdictBarTests
 {
-    /// <summary>Высота закреплённой полосы вердикта: место под две строки занято всегда.</summary>
-    private const double VerdictBarHeight = 44;
-
     [Fact]
     public void Вердикт_Стоит_Над_Кнопками_Вне_Прокрутки()
     {
-        var view = new ProblemView(new ProblemViewModel());
+        var model = new ProblemViewModel();
+        var view = new ProblemView(model);
+        Solve(model);
         Arrange(view);
 
         var bar = view.FindControl<Border>("VerdictBar")!;
         var actions = view.FindControl<Grid>("PanelActions")!;
 
+        Assert.True(bar.IsVisible, "полоса вердикта скрыта после решения");
         Assert.Null(bar.FindLogicalAncestorOfType<ScrollViewer>());
         Assert.True(
             bar.Bounds.Bottom <= actions.Bounds.Top + 0.5,
@@ -35,29 +36,31 @@ public sealed class ProblemVerdictBarTests
     }
 
     [Fact]
-    public void Место_Под_Вердикт_Занято_До_Первого_Хода()
+    public void Вердикт_Скрыт_До_Первого_Хода()
     {
-        // Пустой вердикт не должен прятать полосу: иначе при первом ходе кнопки и доска
-        // сдвинулись бы вниз на её высоту.
         var view = new ProblemView(new ProblemViewModel());
         Arrange(view);
 
         var bar = view.FindControl<Border>("VerdictBar")!;
         var pinned = view.FindControl<TextBlock>("VerdictPinned")!;
 
-        Assert.True(bar.IsVisible);
-        Assert.Equal(VerdictBarHeight, bar.Bounds.Height, 1);
+        Assert.False(bar.IsVisible, "полоса вердикта видна до первого хода");
         Assert.True(string.IsNullOrEmpty(pinned.Text), $"вердикт до хода: «{pinned.Text}»");
     }
 
     [Fact]
-    public void Вердикт_Ограничен_Двумя_Строками_С_Многоточием()
+    public void Вердикт_Выводится_Полностью_Без_Многоточия()
     {
-        var view = new ProblemView(new ProblemViewModel());
+        var model = new ProblemViewModel();
+        var view = new ProblemView(model);
+        Solve(model);
+
         var pinned = view.FindControl<TextBlock>("VerdictPinned")!;
 
-        Assert.Equal(2, pinned.MaxLines);
-        Assert.Equal("CharacterEllipsis", pinned.TextTrimming.ToString());
+        Assert.Equal(0, pinned.MaxLines);
+        Assert.NotEqual(TextTrimming.CharacterEllipsis, pinned.TextTrimming);
+        Assert.Equal(TextWrapping.Wrap, pinned.TextWrapping);
+        Assert.Equal(model.Verdict, pinned.Text ?? string.Empty);
     }
 
     [Fact]
@@ -67,7 +70,6 @@ public sealed class ProblemVerdictBarTests
         var view = new ProblemView(model);
         Arrange(view);
 
-        var bar = view.FindControl<Border>("VerdictBar")!;
         var actions = view.FindControl<Grid>("PanelActions")!;
         var board = view.FindControl<BoardControl>("Board")!;
         var actionsTop = actions.Bounds.Top;
@@ -90,8 +92,6 @@ public sealed class ProblemVerdictBarTests
     [Fact]
     public void Полный_Вердикт_Остаётся_В_Прокрутке()
     {
-        // В закреплённой полосе строка обрезана, поэтому полный текст обязан оставаться
-        // в прокручиваемой части панели — иначе длинный вердикт не дочитать.
         var model = new ProblemViewModel();
         var view = new ProblemView(model);
 
@@ -101,6 +101,8 @@ public sealed class ProblemVerdictBarTests
         var scroll = view.FindControl<ScrollViewer>("Conditions")!;
 
         Assert.Equal(model.Verdict, full.Text ?? string.Empty);
+        Assert.Equal(TextWrapping.Wrap, full.TextWrapping);
+        Assert.NotEqual(TextTrimming.CharacterEllipsis, full.TextTrimming);
         Assert.Same(scroll, full.FindLogicalAncestorOfType<ScrollViewer>());
     }
 
@@ -118,11 +120,6 @@ public sealed class ProblemVerdictBarTests
 
     /// <summary>Укладывает вид в размер телефона: раскладку вид выбирает по своему размеру.</summary>
     /// <param name="view">Вид задач.</param>
-    /// <remarks>
-    /// Два прохода, как в тестах раскладки: на первом вид выбирает строки сетки, на втором
-    /// появляются размеры элементов. Без окна и темы шаблон <see cref="UserControl"/>
-    /// не создаётся, поэтому содержимое укладывается напрямую.
-    /// </remarks>
     private static void Arrange(ProblemView view)
     {
         for (var pass = 0; pass < 2; pass++)

@@ -5,14 +5,34 @@
              x:Class="GoEngine.App.Views.ProblemView"
              x:DataType="vm:ProblemViewModel">
 
-  <!-- Задачи: та же доска, что и в партии (BoardControl), но своя панель и своя модель.
-       Раскладку выбирает код вида (ProblemView.axaml.cs) по BoardLayoutRules: на узком экране
-       доска сверху и панель снизу, на широком — доска слева, панель справа.
+  <UserControl.Styles>
+    <!-- Чип вердикта задачи: «Верно!» — зелёный, «Пока не то» — опасный. Цвета только из темы. -->
+    <Style Selector="Border.verdict-chip.ok">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppOkBrush}" />
+    </Style>
+    <Style Selector="Border.verdict-chip.ok TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AppOkBrush}" />
+    </Style>
+    <Style Selector="Border.verdict-chip.bad">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}" />
+    </Style>
+    <Style Selector="Border.verdict-chip.bad TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AppDangerBrush}" />
+    </Style>
+    <Style Selector="Border.verdict-chip TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.study-action">
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
 
-       Панель собрана в три полосы, как в уроках и разборе партий (замечание пользователя
-       2026-10-10): сверху выбор задачи и переходы по списку, посередине условие и цель, снизу
-       одна строка управления. Раньше выбор задачи стоял в прокрутке и «уезжал» при чтении,
-       а кнопки занимали два ряда — на телефоне управление съедало полезное место. -->
+  <!-- Задача по макету learn-problems: доска слева, карточка-панель справа (на телефоне —
+       доска сверху, панель снизу). В карточке — надзаголовок «Задача N · Цель», заголовок,
+       чип вердикта (только после настоящей попытки), цель, строки хода/размера/попыток и
+       кнопки: Подсказка (призрачная), Отменить ход, Заново и главная Ещё задача. -->
   <Grid x:Name="Layout" ColumnDefinitions="*,320">
 
     <controls:BoardControl x:Name="Board"
@@ -27,15 +47,13 @@
 
     <Border x:Name="Panel"
             Grid.Column="1"
-            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-            BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+            Classes="app-card"
             BorderThickness="1,0,0,0"
-            Padding="12,10">
+            Padding="12">
       <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Шапка панели: стрелки перехода и выбор задачи. Список не прячется в свёртку
-             и не прокручивается вместе с текстом: игрок видит, из чего выбирать. -->
-        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+        <!-- Шапка панели: стрелки перехода и выбор задачи. -->
+        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
 
           <Button x:Name="PreviousButton"
                   Classes="app-icon"
@@ -65,31 +83,55 @@
 
         <!-- Условие задачи и цель: то, что можно прочитать не спеша. -->
         <ScrollViewer x:Name="Conditions" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="4" Margin="0,0,0,8">
-          <!-- Формы решения: общий элемент с уроками и разбором партий (D-116). Чипы, заголовок
-               и объяснение выбранной формы живут в ShapeChipsControl, поэтому правка полосы
-               не расходится по трём видам. -->
-          <controls:ShapeChipsControl x:Name="ShapeChips"
-                               Header="Формы решения"
-                               Shapes="{Binding Shapes}"
-                               SelectedIndex="{Binding SelectedShapeIndex}"
-                               IsVisible="{Binding HasShapesSummary}"
-                               AutomationProperties.Name="Формы решения" />
+          <StackPanel Spacing="8" Margin="0,0,0,8">
 
+            <controls:ShapeChipsControl x:Name="ShapeChips"
+                                 Header="Формы решения"
+                                 Shapes="{Binding Shapes}"
+                                 SelectedIndex="{Binding SelectedShapeIndex}"
+                                 IsVisible="{Binding HasShapesSummary}"
+                                 AutomationProperties.Name="Формы решения" />
 
-          
+            <TextBlock x:Name="ProblemEyebrowText"
+                       Classes="app-eyebrow"
+                       Text="{Binding ProblemEyebrow}"
+                       TextWrapping="Wrap" />
 
-            <TextBlock x:Name="Heading" Text="Задачи" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock x:Name="Heading"
+                       Classes="app-heading"
+                       Text="{Binding Title}" />
+
+            <!-- Чип вердикта появляется только после настоящего хода: до попытки и после
+                 смены задачи он скрыт (HasVerdictChip). Подсказка чип не показывает. -->
+            <Border x:Name="VerdictChip"
+                    Classes="app-chip verdict-chip"
+                    HorizontalAlignment="Left"
+                    IsVisible="{Binding HasVerdictChip}"
+                    AutomationProperties.Name="{Binding VerdictChipText}">
+              <TextBlock x:Name="VerdictChipText"
+                         Text="{Binding VerdictChipText}"
+                         TextWrapping="Wrap" />
+            </Border>
+
+            <TextBlock x:Name="Goal"
+                       Classes="app-body"
+                       Text="{Binding GoalText, StringFormat='Цель: {0}'}" />
+
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding ToMoveText, StringFormat='Ход: {0}'}" Classes="app-label" />
+              <TextBlock Text="{Binding SizeText, StringFormat='Размер: {0}'}" Classes="app-label" />
+              <TextBlock x:Name="AttemptsText"
+                         Text="{Binding AttemptCountText, StringFormat='Попыток: {0}'}"
+                         Classes="app-label" />
+            </StackPanel>
 
             <Border x:Name="ExplanationCard"
                     Classes="app-banner result-win"
                     IsVisible="{Binding HasExplanation}"
                     Padding="10"
-                    Margin="0,8,0,0">
+                    Margin="0,4,0,0">
               <StackPanel Spacing="4">
                 <TextBlock Classes="app-banner-title" Text="Разбор задачи" />
-                <!-- Формы перечисляются одной строкой: номера совпадают с чипами и значками
-                     на доске (замечание пользователя 2026-10-11). -->
                 <TextBlock x:Name="ShapesSummaryText"
                            Classes="app-banner-detail"
                            Text="{Binding ShapesSummary}"
@@ -100,9 +142,7 @@
               </StackPanel>
             </Border>
 
-            <!-- Полный вердикт хода: внутри прокрутки, чтобы длинную строку можно было дочитать
-                 (замечание пользователя 2026-10-17: «сообщение не прокручивается»). Краткая копия
-                 всегда видна в закреплённой строке над кнопками (VerdictPinned внизу панели). -->
+            <!-- Полный вердикт хода без обрезки и многоточия: его можно дочитать целиком. -->
             <TextBlock x:Name="Verdict"
                        Text="{Binding Verdict}"
                        IsVisible="{Binding HasVerdict}"
@@ -112,89 +152,60 @@
 
             <TextBlock x:Name="StatusText"
                        Text="{Binding StatusText}"
-                       AutomationProperties.LiveSetting="Polite" />
-
-            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <!-- Цель — формулировка задачи так, как она записана в источнике. Отдельной строки
-                 «Условие» в панели нет: она говорила о том же самом (замечание 2026-10-04). -->
-            <TextBlock x:Name="Goal"
-                       Text="{Binding GoalText, StringFormat='Цель: {0}'}"
-                       TextWrapping="Wrap" />
-
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="{Binding ToMoveText, StringFormat='Ход: {0}'}" />
-              <TextBlock Text="{Binding SizeText}" />
-            </StackPanel>
-
-            <!-- Разбор решения: почему оно работает и что это даёт дальше. Появляется, когда
-                 задача решена — замечание пользователя 2026-10-11: «я всё сделал с подсказками,
-                 но так и не понял суть задачи. А задача должна в конце дать этот ответ». -->
-
+                       AutomationProperties.LiveSetting="Polite"
+                       Classes="app-label" />
 
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Вердикт и управление: эта часть не прокручивается и не уезжает за край экрана.
-             Значки растянуты по ширине панели: три равные цели вместо ряда кнопок вразнобой. -->
-        <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,6,0,0">
+        <!-- Вердикт и управление: эта часть не прокручивается. Строка вердикта показывает
+             полный текст с переносом, без MaxLines и многоточия. -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,8,0,0">
 
-          <!-- Вердикт закреплён над кнопками и виден всегда: строка в прокрутке уезжала вниз
-               при длинном разборе, и «Задача решена» приходилось искать прокруткой (находка QA
-               2026-10-17, задача 26). Высота постоянная: появление и исчезновение вердикта
-               не сдвигает ни кнопки, ни доску — место под две строки занято всегда. Полный
-               текст остаётся в прокрутке (Verdict), здесь — начало строки с многоточием. -->
           <Border x:Name="VerdictBar"
                   Grid.Row="0"
-                  Height="44"
-                  Padding="2,0"
-                  ClipToBounds="True">
+                  IsVisible="{Binding HasVerdict}"
+                  Padding="2,4"
+                  Margin="0,0,0,6">
             <TextBlock x:Name="VerdictPinned"
                        Text="{Binding Verdict}"
-                       MaxLines="2"
                        TextWrapping="Wrap"
-                       TextTrimming="CharacterEllipsis"
                        AutomationProperties.LiveSetting="Polite"
-                       FontSize="{DynamicResource AppFontBody}"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center" />
+                       FontSize="{DynamicResource AppFontCaption}"
+                       FontWeight="SemiBold" />
           </Border>
 
-          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="*,8,*,8,*">
+          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="*,4,*,4,*,4,*">
 
             <Button x:Name="HintButton"
-                    Classes="app-icon"
-                    Width="NaN"
-                    HorizontalAlignment="Stretch"
+                    Grid.Column="0"
+                    Content="Подсказка"
+                    Classes="app-ghost study-action"
                     AutomationProperties.Name="Подсказка"
                     ToolTip.Tip="Показать ход"
-                    IsEnabled="{Binding CanHint}">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    Data="M12,3.4 A5.6,5.6 0 0 1 15.2,13.6 L8.8,13.6 A5.6,5.6 0 0 1 12,3.4 Z M9.4,15.4 h5.2 v1.8 h-5.2 z M10.2,18.2 h3.6 v1.8 h-3.6 z" />
-            </Button>
+                    IsEnabled="{Binding CanHint}" />
 
             <Button x:Name="BackButton"
                     Grid.Column="2"
-                    Classes="app-icon"
-                    Width="NaN"
-                    HorizontalAlignment="Stretch"
+                    Content="Отменить ход"
+                    Classes="app-action study-action"
                     AutomationProperties.Name="Отменить ход"
                     ToolTip.Tip="Отменить мой ход"
-                    IsEnabled="{Binding CanBack}">
-              <!-- Перечёркнутый круг: отмена хода. От «Заново» отличается намеренно. -->
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,6 A6,6 0 1 0 12,18 A6,6 0 1 0 12,6 Z M6.2,8.4 L8.4,6.2 L17.8,15.6 L15.6,17.8 Z" />
-            </Button>
+                    IsEnabled="{Binding CanBack}" />
 
             <Button x:Name="ResetButton"
                     Grid.Column="4"
-                    Classes="app-icon"
-                    Width="NaN"
-                    HorizontalAlignment="Stretch"
+                    Content="Заново"
+                    Classes="app-action study-action"
                     AutomationProperties.Name="Заново"
-                    ToolTip.Tip="Начать задачу заново">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,6 A6,6 0 1 0 12,18 A6,6 0 1 0 12,6 Z M12,0.8 L16.4,4.8 L12,8.8 Z" />
-            </Button>
+                    ToolTip.Tip="Начать задачу заново" />
+
+            <Button x:Name="NextProblemButton"
+                    Grid.Column="6"
+                    Content="Ещё задача"
+                    Classes="app-primary study-action"
+                    AutomationProperties.Name="Ещё задача"
+                    IsEnabled="{Binding CanGoNext}" />
           </Grid>
         </Grid>
       </Grid>

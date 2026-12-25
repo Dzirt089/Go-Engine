@@ -34,6 +34,7 @@ public sealed partial class LessonView : UserControl
     private readonly TextBlock? _lessonSummary;
     private readonly TextBlock? _message;
     private readonly ScrollViewer? _noteScroll;
+    private readonly StackPanel? _stepDots;
 
     /// <summary>Состояние списка уроков: программное обновление не считается выбором игрока.</summary>
     private readonly ComboState _lessonCombo = new();
@@ -68,6 +69,7 @@ public sealed partial class LessonView : UserControl
         _lessonSummary = this.FindControl<TextBlock>("LessonSummaryText");
         _message = this.FindControl<TextBlock>("MessageText");
         _noteScroll = this.FindControl<ScrollViewer>("NoteScroll");
+        _stepDots = this.FindControl<StackPanel>("StepDots");
 
         if (_boardControl is not null)
         {
@@ -93,17 +95,20 @@ public sealed partial class LessonView : UserControl
 
         if (_layout is not null && _boardControl is not null && _panel is not null)
         {
+            // На телефоне прячется только длинное описание урока; надзаголовок и название шага
+            // остаются в карточке по макету.
             _layoutRules = new BoardPanelLayout(
                 _layout,
                 _boardControl,
                 _panel,
-                [.. new Control?[] { _heading, _lessonTitle, _lessonSummary }.OfType<Control>()]);
+                [.. new Control?[] { _lessonSummary }.OfType<Control>()]);
         }
 
         SizeChanged += OnViewSizeChanged;
         ApplyLayout(Bounds.Width, Bounds.Height);
         SyncLessonBox();
         RefreshMessage();
+        RefreshStepDots();
         RefreshBoardAutomation();
     }
 
@@ -129,6 +134,14 @@ public sealed partial class LessonView : UserControl
         if (e.PropertyName is nameof(LessonViewModel.SelectedIndex))
         {
             SyncLessonBox();
+            RefreshStepDots();
+        }
+
+        if (e.PropertyName is nameof(LessonViewModel.StepNumber)
+            or nameof(LessonViewModel.StepCount)
+            or nameof(LessonViewModel.IsCompleted))
+        {
+            RefreshStepDots();
         }
 
         if (e.PropertyName is nameof(LessonViewModel.Board))
@@ -248,6 +261,28 @@ public sealed partial class LessonView : UserControl
         // ни одной буквы, хотя место под сообщение было занято (находка ревизии 2026-10-15).
         _message.Classes.Set("message-good", ViewModel.IsMessageGood);
         _message.Classes.Set("message-bad", !ViewModel.IsMessageGood);
+    }
+
+    /// <summary>Перестраивает точки прогресса шагов урока по макету.</summary>
+    private void RefreshStepDots()
+    {
+        if (_stepDots is null)
+        {
+            return;
+        }
+
+        _stepDots.Children.Clear();
+
+        var count = Math.Max(1, ViewModel.StepCount);
+        var current = ViewModel.IsCompleted ? count : Math.Clamp(ViewModel.StepNumber, 1, count);
+
+        for (var index = 1; index <= count; index++)
+        {
+            var dot = new Border();
+            dot.Classes.Add("step-dot");
+            dot.Classes.Set("on", index <= current);
+            _stepDots.Children.Add(dot);
+        }
     }
 
     /// <summary>Обновляет состояние доски для диктора при смене позиции курсора.</summary>

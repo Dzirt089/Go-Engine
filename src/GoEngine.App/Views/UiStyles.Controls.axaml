@@ -438,6 +438,23 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <!-- Кнопки действий панелей обучения (урок, разбор, задача): подписи макета в одну строку,
+       цель 48 DIP (D-158), на узкой панели кегль уменьшается до 11, чтобы «Отменить ход»
+       и «Подсказка» помещались в четыре колонки телефона без обрезки. -->
+  <Style Selector="Button.study-action">
+    <Setter Property="MinHeight" Value="{DynamicResource AppTouchTarget}" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.narrow Button.study-action">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+  </Style>
+
   <!-- ==================================================================================== -->
   <!-- ВИДИМЫЙ ФОКУС С КЛАВИАТУРЫ                                                           -->
   <!-- ==================================================================================== -->
