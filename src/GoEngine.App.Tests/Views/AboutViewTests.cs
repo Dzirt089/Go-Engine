@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using GoEngine.AI;
 using GoEngine.App.Services;
@@ -200,6 +202,29 @@ public sealed class AboutViewTests
     }
 
     [Fact]
+    public void Чип_Сбоя_Остаётся_Пилюлей_По_Макету()
+    {
+        // Ruling 6: чип — пилюля с радиусом 999; локальный стиль не должен превращать его
+        // в полноширинный баннер с радиусом 14.
+        var markup = File.ReadAllText(
+            Path.Combine(
+                Path.GetDirectoryName(typeof(AboutViewTests).Assembly.Location)!,
+                "Views",
+                "AboutView.axaml"));
+        var match = Regex.Match(
+            markup,
+            "<Style\\s+Selector=\"Border\\.about-crash-chip\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(match.Success, "в разметке нет стиля Border.about-crash-chip");
+        var body = match.Groups["body"].Value;
+        Assert.Contains("{DynamicResource AppRadiusPill}", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("AppRadiusMedium", body, StringComparison.Ordinal);
+        Assert.Contains("HorizontalAlignment\" Value=\"Left\"", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Кнопка_Закрыть_Призрачная_И_Иконочная()
     {
         var view = new AboutView();
@@ -344,8 +369,11 @@ public sealed class AboutViewTests
 
         view.ApplyLayout(390, 844);
         Assert.Contains("bottom-sheet", card.Classes);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, card.HorizontalAlignment);
+        Assert.Equal(Avalonia.Layout.VerticalAlignment.Bottom, card.VerticalAlignment);
         view.ApplyLayout(1280, 800);
         Assert.DoesNotContain("bottom-sheet", card.Classes);
+        Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, card.VerticalAlignment);
     }
 
     [Fact]
@@ -359,6 +387,10 @@ public sealed class AboutViewTests
 
         Assert.NotNull(overlay);
         Assert.Contains("app-overlay", overlay!.Classes);
+
+        // Модалка макета about — inset:0: оверлей покрывает и шапку, и нижнюю навигацию.
+        Assert.Equal(0, Grid.GetRow(overlay));
+        Assert.Equal(3, Grid.GetRowSpan(overlay));
         Assert.NotNull(about);
         Assert.Contains("app-modal-card", about!.FindControl<Border>("AboutCard")!.Classes);
 

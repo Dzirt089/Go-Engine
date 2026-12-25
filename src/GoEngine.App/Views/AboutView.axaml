@@ -74,12 +74,13 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Сбой прошлого запуска — чип-предупреждение, не отдельный красный блок. -->
+    <!-- Сбой прошлого запуска — компактный чип-пилюля предупреждения, не баннер: радиус 999
+         из AppRadiusPill, ширина по содержимому, а не на всю карточку. -->
     <Style Selector="Border.about-crash-chip">
-      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Padding" Value="12,6" />
       <Setter Property="Background" Value="{DynamicResource AppDangerSoftBrush}" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
     <Style Selector="TextBlock.about-crash-text">

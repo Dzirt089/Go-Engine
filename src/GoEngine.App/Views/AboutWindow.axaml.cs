@@ -7,8 +7,9 @@ namespace GoEngine.App.Views;
 
 /// <summary>Окно «О программе»: общий вид сведений о программе в настольном окне.</summary>
 /// <remarks>
-/// Вся логика — в <see cref="AboutView"/>; здесь только оконная обвязка. На телефоне окон нет,
-/// и тот же вид показывает оболочка вложенным экраном раздела «Меню» (<see cref="ShellView"/>).
+/// Вся логика — в <see cref="AboutView"/>; здесь только оконная обвязка и клавиатурное закрытие.
+/// На телефоне окон нет, и тот же вид показывает оболочка модальным оверлеем раздела «Меню»
+/// (<see cref="ShellView"/>).
 /// </remarks>
 public sealed partial class AboutWindow : Window
 {
@@ -28,6 +29,15 @@ public sealed partial class AboutWindow : Window
 
         about.Attach(updates);
         about.CloseRequested += OnCloseRequested;
+
+        // Клавиатурное закрытие диалога: раньше футерная кнопка «Закрыть» была IsDefault/IsCancel.
+        // Теперь кнопка живёт в карточке AboutView, поэтому свойства ставит окно-хозяин: Esc и Enter
+        // должны закрывать окно так же, как в остальных диалогах приложения.
+        if (about.FindControl<Button>("CloseButton") is { } closeButton)
+        {
+            closeButton.IsDefault = true;
+            closeButton.IsCancel = true;
+        }
     }
 
     /// <summary>Закрывает окно по кнопке «Закрыть» карточки.</summary>

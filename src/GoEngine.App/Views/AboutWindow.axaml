@@ -3,16 +3,22 @@
         xmlns:views="clr-namespace:GoEngine.App.Views"
         x:Class="GoEngine.App.Views.AboutWindow"
         Title="О программе"
-        Width="460"
-        Height="560"
+        Width="508"
+        Height="640"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Окно — тонкая обёртка 460 вокруг общего вида «О программе»: тот же AboutView показывает
+  <!-- Окно — обёртка вокруг общего вида «О программе»: карточка 460 (MaxWidth=460) стоит по
+       центру затемнённой подложки с полями 24, как модалка макета about; у окна 508 = 460 + 2×24,
+       чтобы скругление 26 и тень карточки не обрезались кромкой. Тот же AboutView показывает
        телефон вложенным экраном раздела «Меню», потому что окон на телефоне нет. Высота задана,
        а не подбирается по содержимому: строки состояния разной длины, и окно дёргалось бы при
-       обновлении хода загрузки. Закрытие — кнопкой карточки (AboutView.CloseRequested). -->
-  <views:AboutView x:Name="AboutArea" />
+       обновлении хода загрузки. Закрытие — кнопкой карточки (AboutView.CloseRequested) и
+       клавишами Esc/Enter (IsCancel/IsDefault ставит код окна). -->
+  <Grid>
+    <Border Classes="app-overlay" />
+    <views:AboutView x:Name="AboutArea" Margin="24" />
+  </Grid>
 
 </Window>

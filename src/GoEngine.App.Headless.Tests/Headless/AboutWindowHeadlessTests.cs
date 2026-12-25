@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using GoEngine.AI;
 using GoEngine.App.Composition;
@@ -75,18 +78,56 @@ public sealed class AboutWindowHeadlessTests
             try
             {
                 window.Show();
-                Assert.Equal(460, window.Width);
+                Assert.Equal(508, window.Width);
 
                 var about = window.FindControl<AboutView>("AboutArea");
                 Assert.NotNull(about);
-                var card = about!.FindControl<Border>("AboutCard");
+                Assert.Equal(new Thickness(24), about!.Margin);
+                var card = about.FindControl<Border>("AboutCard");
                 Assert.NotNull(card);
                 Assert.Contains("app-modal-card", card!.Classes);
                 Assert.Equal(460, card.MaxWidth);
 
                 var close = about.FindControl<Button>("CloseButton");
                 Assert.NotNull(close);
-                close!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(close!.IsCancel);
+                Assert.True(close.IsDefault);
+                close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                HeadlessScreen.Pump();
+                Assert.True(closed);
+            }
+            finally
+            {
+                if (!closed)
+                {
+                    window.Close();
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void Окно_О_Программе_Закрывается_По_Esc()
+    {
+        // Регрессия ревью Task 11: раньше футерная «Закрыть» была IsCancel, и Esc закрывал окно.
+        // Теперь кнопка внутри карточки, но окно-хозяин обязано вернуть клавиатурное закрытие.
+        var updates = new UpdateViewModel(null);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = new AboutWindow(updates);
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+
+            try
+            {
+                window.Show();
+
+                // Отпускание не нужно: IsCancel закрывает окно уже на нажатии, а у закрытого
+                // headless-окна больше нет платформенной реализации для KeyRelease.
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
                 HeadlessScreen.Pump();
                 Assert.True(closed);
             }

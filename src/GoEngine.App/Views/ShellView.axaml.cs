@@ -355,7 +355,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>Показан ли словарь терминов.</summary>
     public bool IsGlossaryShown => _glossaryOverlay?.IsVisible == true;
 
-    /// <summary>Показывает «О программе» вложенным экраном раздела «Меню».</summary>
+    /// <summary>Показывает «О программе» модальным оверлеем раздела «Меню».</summary>
     /// <remarks>
     /// Сведения перечитываются при каждом показе: экран создан один раз при запуске, а модели
     /// к тому моменту могли быть ещё не загружены.
