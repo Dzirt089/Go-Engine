@@ -96,7 +96,7 @@ jobs:
             os: ubuntu-latest
             archive: tar.gz
           - rid: osx-x64
-            os: macos-latest
+            os: macos-15-intel
             archive: tar.gz
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
