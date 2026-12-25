@@ -182,18 +182,18 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
 - Produces: событие `HomeView.ThemeRequested` (`EventHandler<ThemeChoice>`); `ShellView`
   подписывает и вызывает `Shell.SelectTheme(choice)` (Light для кедра, Dark для обсидиана).
 
-- [ ] **Step 1: Написать падающие тесты.** `HomeViewTests`: есть `HomeEyebrow` с текстом
+- [x] **Step 1: Написать падающие тесты.** `HomeViewTests`: есть `HomeEyebrow` с текстом
   «Go Engine · игра го», `BrandTitle`/`BrandSubtitle`, `HomeVersionText` начинается с «Go Engine »;
   `TitleText` имеет класс `app-title` (а не локальный размер 28); у карточек есть круглая
   стрелка; клики по `SkinCedarButton`/`SkinObsidianButton` вызывают `ThemeRequested` с
   `ThemeChoice.Light`/`ThemeChoice.Dark`; 2×2/столбец сохранены. `HomeViewStyleTests`: карточки
   используют `AppRadiusLarge`, `AppShadowCard`, `AppAccentBrush`, нет hex.
-- [ ] **Step 2: Запустить RED:** фильтр `HomeView`.
-- [ ] **Step 3: Реализовать разметку, стили и проводку** (см. Interfaces); старые `home-title`
+- [x] **Step 2: Запустить RED:** фильтр `HomeView`.
+- [x] **Step 3: Реализовать разметку, стили и проводку** (см. Interfaces); старые `home-title`
   заменить на общие токены/классы, тексты — по макету.
-- [ ] **Step 4: Запустить GREEN:** `HomeViewTests`, `HomeViewStyleTests`, `ShellStartTests`,
+- [x] **Step 4: Запустить GREEN:** `HomeViewTests`, `HomeViewStyleTests`, `ShellStartTests`,
   `ShellViewModelTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): главный экран по макету home"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): главный экран по макету home"`.
 
 ---
 
