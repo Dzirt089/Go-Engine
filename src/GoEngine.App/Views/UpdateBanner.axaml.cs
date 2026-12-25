@@ -167,6 +167,11 @@ public sealed partial class UpdateBanner : UserControl
         Show("UpdateNowButton", viewModel.IsUpdateNowVisible);
         Show("LaterButton", viewModel.IsDismissVisible);
 
+        // Крестик закрывает карточку или отменяет скачивание. Во время установки модель
+        // не даёт ни отменить её, ни отложить приглашение — кнопка не должна быть видна
+        // бездействующей.
+        Show("CloseIconButton", viewModel.IsCancelVisible || viewModel.IsDismissVisible);
+
         if (this.FindControl<Button>("LaterButton") is { } later)
         {
             later.Content = viewModel.DismissLabel;

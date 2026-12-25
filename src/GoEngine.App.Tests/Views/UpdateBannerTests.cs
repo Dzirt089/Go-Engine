@@ -203,6 +203,35 @@ public sealed class UpdateBannerTests
     }
 
     [Fact]
+    public async Task Во_Время_Установки_Крестик_И_Позже_Скрыты()
+    {
+        // Установку модель отменить не даёт и приглашение не откладывает: кнопок, которые
+        // ничего не делают, на карточке быть не должно.
+        using var directory = new TempDirectory();
+        var installer = new GatedInstaller();
+        var model = new UpdateViewModel(
+            Service(new StubHandler(Manifest("0.2.15"), Payload), installer, directory.FullPath));
+        await model.CheckAsync();
+        var banner = new UpdateBanner(model);
+
+        var download = model.DownloadAndInstallAsync();
+        Assert.True(installer.Started.Wait(TimeSpan.FromSeconds(10)), "установка не началась");
+
+        try
+        {
+            Assert.Equal(UpdateStage.Installing, model.Stage);
+            Assert.False(ActionButton(banner, "CloseIconButton").IsVisible);
+            Assert.False(ActionButton(banner, "LaterButton").IsVisible);
+        }
+        finally
+        {
+            installer.Release.Set();
+        }
+
+        await download;
+    }
+
+    [Fact]
     public void Мобильная_Раскладка_Делает_Карточку_Шторкой()
     {
         var banner = new UpdateBanner();
@@ -363,6 +392,31 @@ public sealed class UpdateBannerTests
 
         /// <inheritdoc />
         public Result<string> Install(string filePath) => Result<string>.Ok("Обновление установлено.");
+
+        /// <inheritdoc />
+        public Result<string> OpenDownloadPage(Uri url) => Result<string>.Ok("Страница загрузки открыта.");
+    }
+
+    /// <summary>Подставной установщик с задержкой: проверяет вид карточки на этапе установки.</summary>
+    private sealed class GatedInstaller : IUpdateInstaller
+    {
+        /// <summary>Сигнал, что установка началась.</summary>
+        public ManualResetEventSlim Started { get; } = new(false);
+
+        /// <summary>Сигнал, что установку можно завершить.</summary>
+        public ManualResetEventSlim Release { get; } = new(false);
+
+        /// <inheritdoc />
+        public string PlatformKey => "win-x64";
+
+        /// <inheritdoc />
+        public Result<string> Install(string filePath)
+        {
+            Started.Set();
+            Release.Wait();
+
+            return Result<string>.Ok("Обновление установлено.");
+        }
 
         /// <inheritdoc />
         public Result<string> OpenDownloadPage(Uri url) => Result<string>.Ok("Страница загрузки открыта.");

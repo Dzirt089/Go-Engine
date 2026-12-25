@@ -10,8 +10,8 @@ namespace GoEngine.App.Diagnostics;
 /// <remarks>
 /// Своя единица на свою проверку — как подсчёт территории в <see cref="TerritoryCheck"/>.
 /// Режим идёт через ту же модель представления, что и оболочка, поэтому проверяет то, что
-/// видит игрок: тихую проверку при запуске, приглашение «доступна версия — у вас версия»,
-/// честный ход загрузки по байтам, подпись «Установка…», отмену и отказ. Настоящая сеть и
+/// видит игрок: тихую проверку при запуске, приглашение «Доступна версия X» с подсказкой
+/// «У вас Y», честный ход загрузки по байтам, подпись «Установка…», отмену и отказ. Настоящая сеть и
 /// настоящая установка не нужны: манифест и файл отдаёт подставной обработчик, а установщик
 /// только запоминает путь. Задачи ожидаются синхронно: проверочный режим — не окно и не может
 /// быть асинхронным (<c>async void</c> запрещён, AGENTS.md п. 11).
@@ -80,8 +80,7 @@ internal static class UpdateCheck
 
             failures += CheckModes.Expect(model.Stage == UpdateStage.Available, "проверка показала приглашение");
             failures += CheckModes.Expect(
-                model.Headline.Contains("Доступна версия 0.2.15", StringComparison.Ordinal)
-                    && model.Headline.Contains("у вас 0.1.0", StringComparison.Ordinal),
+                model.Headline == "Доступна версия 0.2.15" && model.CurrentVersionLine == "У вас 0.1.0",
                 "в приглашении названы обе версии");
             failures += CheckModes.Expect(model.IsUpdateNowVisible && model.DismissLabel == "Позже", "у приглашения два варианта");
 
@@ -107,6 +106,9 @@ internal static class UpdateCheck
             cancelling.CheckAsync().GetAwaiter().GetResult();
             cancelling.DownloadAndInstallAsync(new CancellationToken(canceled: true)).GetAwaiter().GetResult();
             failures += CheckModes.Expect(cancelling.Stage == UpdateStage.Available, "отмена возвращает приглашение");
+            failures += CheckModes.Expect(
+                cancelling.Headline == "Доступна версия 0.2.15" && cancelling.CurrentVersionLine == "У вас 0.1.0",
+                "после отмены приглашение снова называет обе версии");
             failures += CheckModes.Expect(
                 cancelling.StatusLine.Contains("отменено", StringComparison.Ordinal),
                 "отмена называется словом, а не сбоем");

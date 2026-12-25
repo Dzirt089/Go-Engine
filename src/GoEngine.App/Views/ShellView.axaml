@@ -215,6 +215,7 @@
       <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontTitle}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="-0.66" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 

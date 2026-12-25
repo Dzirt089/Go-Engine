@@ -55,12 +55,14 @@ public sealed partial class LoadingView : UserControl
     /// <param name="width">Ширина вида.</param>
     /// <param name="height">Высота вида.</param>
     /// <remarks>
-    /// Макет loading: на столе знак 64 и заголовок 30, на телефоне — 56 и 26. Порог тот же,
-    /// что у остальных экранов с компактной раскладкой.
+    /// Макет loading: на столе знак 64 и заголовок 30, на телефоне — 56 и 26.
+    /// Компактный вариант — только узкий портретный экран: настольное окно загрузки
+    /// 420×300 тоже уже 600 точек, но оно альбомное и обязано показывать макетный
+    /// desktop-вид, как на превью 1440×900.
     /// </remarks>
     public void ApplyLayout(double width, double height)
     {
-        var compact = width > 0 && height > 0 && width < CompactWidth;
+        var compact = width > 0 && height > width && width < CompactWidth;
 
         if (_mark is not null)
         {

@@ -126,6 +126,20 @@ public sealed class LoadingViewTests
     }
 
     [Fact]
+    public void Настольное_Окно_Загрузки_420х300_Показывает_Настольные_Размеры()
+    {
+        // Окно загрузки на столе — 420×300, оно уже 600 точек, но альбомное: это не телефон,
+        // и макетный desktop-вид (знак 64, заголовок 30) обязан быть достижим.
+        var view = new LoadingView();
+        var mark = view.FindControl<Border>("StoneMark")!;
+        var title = view.FindControl<TextBlock>("TitleText")!;
+
+        Arrange(view, 420, 300);
+
+        Assert.Equal((64d, 30d), (mark.Width, title.FontSize));
+    }
+
+    [Fact]
     public void Экран_Загрузки_Укладывается_На_Экране_Телефона()
     {
         // Экран показывается на телефоне первым: он обязан уложиться в его размер и показать

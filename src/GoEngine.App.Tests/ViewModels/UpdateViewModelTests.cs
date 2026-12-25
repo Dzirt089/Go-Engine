@@ -129,9 +129,11 @@ public sealed class UpdateViewModelTests
 
         var result = await model.DownloadAndInstallAsync(new CancellationToken(canceled: true));
 
-        // Отмена — не сбой: приглашение остаётся, и попробовать можно снова.
+        // Отмена — не сбой: приглашение остаётся целиком, и попробовать можно снова.
         Assert.False(result.IsSuccess);
         Assert.Equal(UpdateStage.Available, model.Stage);
+        Assert.Equal("Доступна версия 0.2.15", model.Headline);
+        Assert.Equal("У вас 0.1.0", model.CurrentVersionLine);
         Assert.Contains("отменено", model.StatusLine, StringComparison.Ordinal);
         Assert.Null(installer.Installed);
     }
