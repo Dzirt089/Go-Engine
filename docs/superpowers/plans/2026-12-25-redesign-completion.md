@@ -145,18 +145,18 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
 - Сохранить `SettingsView.ApplyScoringRuleOnChange`, `Selected`, `Accepted`, `Cancelled`,
   `Collect`, `Accept`, `Cancel`, `SelectedScoringRule`.
 
-- [ ] **Step 1: Написать падающие тесты.** В `SettingsViewTests`: нет `TabControl`; есть секции
+- [x] **Step 1: Написать падающие тесты.** В `SettingsViewTests`: нет `TabControl`; есть секции
   «Оформление», «Партия», «Материал доски» (`app-section`); три кнопки темы с подписями и
   `ThemeChanged` даёт `Light`/`Dark`/`System`; подпись `ThemeCaption`; сегменты подсчёта дают
   `Japanese`/`Chinese` и событие `ScoringRuleChanged`; сегменты материала с подписями
   «Как в оформлении»/«Кедр»/«Обсидиан» и `Collect()` сохраняет выбор; `SoundBox` — `ToggleButton`,
   `Collect` учитывает; кнопки «Отмена»/«Сохранить» работают. Обновить старые тесты вкладок.
-- [ ] **Step 2: Запустить RED:** `dotnet test src/GoEngine.App.Tests/GoEngine.App.Tests.csproj --nologo --filter "FullyQualifiedName~SettingsView"`.
-- [ ] **Step 3: Реализовать разметку/код и проводку темы** (см. Interfaces), обновить заголовок
+- [x] **Step 2: Запустить RED:** `dotnet test src/GoEngine.App.Tests/GoEngine.App.Tests.csproj --nologo --filter "FullyQualifiedName~SettingsView"`.
+- [x] **Step 3: Реализовать разметку/код и проводку темы** (см. Interfaces), обновить заголовок
   и ширину оверлея настроек в `BoardView` (`«Настройки»`, 440), `SettingsWindow` — 440.
-- [ ] **Step 4: Запустить GREEN:** `SettingsViewTests`, `BoardViewTests`, `SettingsTests`,
+- [x] **Step 4: Запустить GREEN:** `SettingsViewTests`, `BoardViewTests`, `SettingsTests`,
   `dotnet build src/GoEngine.sln --nologo` — 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): настройки — секции и сегменты по макету"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): настройки — секции и сегменты по макету"`.
 
 ---
 
