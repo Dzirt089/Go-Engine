@@ -229,17 +229,17 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   из существующих данных партии; события/команды для `BackToHomeButton` → `Shell.ShowHome()`
   (через событие `BoardView`).
 
-- [ ] **Step 1: Написать падающие тесты.** `BoardViewTests`: есть `TurnPillText` «Ход N · Цвет»,
+- [x] **Step 1: Написать падающие тесты.** `BoardViewTests`: есть `TurnPillText` «Ход N · Цвет»,
   карточки хода/счёта/действий с классами `app-card`, ровно 3 кнопки `Пас`/`Отмена`/`Территория`
   (без «Вернуть»), `GameMetaText` содержит «коми» и систему, чип часов, `BackToHomeButton`;
   телефонная `MobileStatusCard` с двумя строками; `DesktopLayoutTests` — панель 300–320, доска
   не шире 660; проверить, что старый ряд из 4 кнопок и старая строка счёта удалены.
-- [ ] **Step 2: Запустить RED:** фильтр `BoardView|DesktopLayout`.
-- [ ] **Step 3: Реализовать свойства модели, разметку и раскладку** по макету `game` (Desktop и
+- [x] **Step 2: Запустить RED:** фильтр `BoardView|DesktopLayout`.
+- [x] **Step 3: Реализовать свойства модели, разметку и раскладку** по макету `game` (Desktop и
   телефон); обновить `BoardLayoutRules`, удалить/заменить старые блоки.
-- [ ] **Step 4: Запустить GREEN:** `BoardViewTests`, `DesktopLayoutTests`, headless `BoardInputHeadlessTests`,
+- [x] **Step 4: Запустить GREEN:** `BoardViewTests`, `DesktopLayoutTests`, headless `BoardInputHeadlessTests`,
   `BoardFrameHeadlessTests`, `MainViewModelTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): экран партии — компактная панель и шапка по макету"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): экран партии — компактная панель и шапка по макету"`.
 
 ---
 
