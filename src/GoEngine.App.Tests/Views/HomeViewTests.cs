@@ -1,10 +1,11 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Styling;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.Views;
@@ -63,7 +64,7 @@ public sealed class HomeViewTests
         var home = new HomeView();
         var eyebrow = home.FindControl<TextBlock>("HomeEyebrow")!;
 
-        Assert.Equal("Go Engine · игра го", eyebrow.Text);
+        Assert.Equal("GO ENGINE · ИГРА ГО", eyebrow.Text);
         Assert.Contains("app-eyebrow", eyebrow.Classes);
     }
 
@@ -74,7 +75,7 @@ public sealed class HomeViewTests
 
         Assert.NotNull(home.FindControl<Border>("HomeTopBar"));
         Assert.Equal("Go Engine", home.FindControl<TextBlock>("BrandTitle")!.Text);
-        Assert.Equal("игра го", home.FindControl<TextBlock>("BrandSubtitle")!.Text);
+        Assert.Equal("ИГРА ГО", home.FindControl<TextBlock>("BrandSubtitle")!.Text);
     }
 
     [Fact]
@@ -162,6 +163,28 @@ public sealed class HomeViewTests
         var home = new HomeView();
 
         home.SetTheme(ThemeChoice.Dark);
+
+        Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
+        Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
+    }
+
+    [Fact]
+    public void Системная_Светлая_Тема_Отмечает_Кедр()
+    {
+        var home = new HomeView();
+
+        home.SetTheme(ThemeChoice.System, ThemeVariant.Light);
+
+        Assert.Contains("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
+        Assert.DoesNotContain("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
+    }
+
+    [Fact]
+    public void Системная_Тёмная_Тема_Отмечает_Обсидиан()
+    {
+        var home = new HomeView();
+
+        home.SetTheme(ThemeChoice.System, ThemeVariant.Dark);
 
         Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
         Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);

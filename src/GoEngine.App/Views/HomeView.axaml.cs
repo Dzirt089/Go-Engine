@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Updates;
 
@@ -124,17 +125,27 @@ public sealed partial class HomeView : UserControl
     public bool IsCompactLayout => _compact;
 
     /// <summary>Отмечает выбранный скин на переключателе в верхней полосе.</summary>
-    /// <param name="theme">Текущее оформление; системное не отмечает ни один скин.</param>
+    /// <param name="theme">Текущее оформление игрока: светлое, тёмное или системное.</param>
+    /// <param name="actualTheme">
+    /// Фактическая тема при системном режиме; <c>null</c> — взять текущую тему приложения
+    /// (<see cref="Application.ActualThemeVariant"/>) или светлую, если приложения ещё нет.
+    /// </param>
     /// <remarks>
     /// Выбор хранит оболочка: она вызывает этот метод при запуске и после смены темы в любом
     /// месте приложения, чтобы кольцо на переключателе не расходилось с настоящим скином.
+    /// При системной теме отмечается эффективный скин: светлая система — кедр, тёмная —
+    /// обсидиан. Поэтому переключатель никогда не остаётся без активной капли.
     /// </remarks>
-    public void SetTheme(ThemeChoice theme)
+    public void SetTheme(ThemeChoice theme, ThemeVariant? actualTheme = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
 
-        _skinCedarButton?.Classes.Set("active", theme == ThemeChoice.Light);
-        _skinObsidianButton?.Classes.Set("active", theme == ThemeChoice.Dark);
+        var actual = actualTheme ?? Application.Current?.ActualThemeVariant;
+        var dark = theme == ThemeChoice.Dark
+            || (theme == ThemeChoice.System && actual == ThemeVariant.Dark);
+
+        _skinCedarButton?.Classes.Set("active", !dark);
+        _skinObsidianButton?.Classes.Set("active", dark);
     }
 
     /// <summary>Применяет раскладку по ширине экрана.</summary>

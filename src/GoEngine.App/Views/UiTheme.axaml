@@ -341,6 +341,9 @@
        между Light и Dark. В разметке экранов цветов нет — только эти токены. -->
   <SolidColorBrush x:Key="AppStoneBrush" Color="#1C1C1C" />
   <SolidColorBrush x:Key="AppStoneHighlightBrush" Color="#6A6A6A" />
+  <!-- Полупрозрачная светлая подложка значка на акцентной карточке (rgba(255,255,255,.16)): -->
+  <!-- на кедре и золоте обсидиана даёт один и тот же мягкий блик. -->
+  <SolidColorBrush x:Key="AppOnAccentOverlayBrush" Color="#29FFFFFF" />
   <SolidColorBrush x:Key="AppSkinCedarBrush" Color="#D9A55E" />
   <SolidColorBrush x:Key="AppSkinCedarHighlightBrush" Color="#FFE7C2" />
   <SolidColorBrush x:Key="AppSkinObsidianBrush" Color="#22323E" />

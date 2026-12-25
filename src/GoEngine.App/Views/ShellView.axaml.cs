@@ -249,6 +249,10 @@ public sealed partial class ShellView : UserControl
         // Смену оформления применяет приложение: оболочка только сообщает о выборе игрока.
         shell.ThemeChanged += OnThemeChanged;
 
+        // Системная тема меняется и сама, без выбора игрока: отметка скина обязана следовать
+        // за фактической темой приложения (кедр для светлой системы, обсидиан для тёмной).
+        ActualThemeVariantChanged += OnActualThemeVariantChanged;
+
         // Прогресс обучения записывает вид: модели уроков и разбора только сообщают об изменениях.
         shell.ProgressChanged += OnStudyProgressChanged;
 
@@ -773,6 +777,24 @@ public sealed partial class ShellView : UserControl
         var reason = saved.Error ?? "Не удалось сохранить оформление.";
         ViewLogMessages.ThemeSaveFailed(_log, reason);
         MenuArea?.ShowThemeError(reason);
+    }
+
+    /// <summary>Отмечает фактический скин, если тема следует за системой.</summary>
+    /// <param name="sender">Вид оболочки.</param>
+    /// <param name="e">Признак смены темы.</param>
+    /// <remarks>
+    /// При явном выборе Light/Dark отметку уже поставил <see cref="OnThemeChanged"/>;
+    /// системная тема меняется по расписанию ОС, и об этом сообщает только это событие.
+    /// </remarks>
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        if (Shell.IsSystemTheme)
+        {
+            HomeArea?.SetTheme(Shell.Theme);
+        }
     }
 
     /// <summary>Записывает прогресс обучения в файл.</summary>

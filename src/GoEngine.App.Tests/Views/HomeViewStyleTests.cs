@@ -123,11 +123,12 @@ public sealed class HomeViewStyleTests
     }
 
     [Fact]
-    public void Наведение_Карточки_Подчёркивает_Заголовок()
+    public void Наведение_Карточки_Подчёркивает_Заголовок_Акцентом()
     {
         var hoverTitle = StyleBlock("Button.home-card:pointerover TextBlock.home-card-title");
 
-        Assert.Equal("Underline", Value(hoverTitle, "TextDecorations"));
+        Assert.Contains("Location=\"Underline\"", hoverTitle, StringComparison.Ordinal);
+        Assert.Contains("Stroke=\"{DynamicResource AppAccentBrush}\"", hoverTitle, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -138,6 +139,47 @@ public sealed class HomeViewStyleTests
         Assert.Equal("{DynamicResource AppRadiusPill}", Value(arrow, "CornerRadius"));
         Assert.Contains("Classes=\"home-card-arrow\"", Markup, StringComparison.Ordinal);
         Assert.Contains("Classes=\"home-card-chevron\"", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Подложка_Стрелки_Прозрачна()
+    {
+        var arrow = StyleBlock("Border.home-card-arrow");
+
+        Assert.Equal("Transparent", Value(arrow, "Background"));
+        Assert.DoesNotContain("Selector=\"Button.home-card.primary Border.home-card-arrow\"", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Шеврон_Стрелки_Берёт_Цвет_Текста_Карточки()
+    {
+        var chevron = StyleBlock("Border.home-card-arrow Path");
+        var primary = StyleBlock("Button.home-card.primary Border.home-card-arrow Path");
+
+        Assert.Equal("{DynamicResource AppTextBrush}", Value(chevron, "Fill"));
+        Assert.Equal("0.7", Value(chevron, "Opacity"));
+        Assert.Equal("{DynamicResource AppOnAccentBrush}", Value(primary, "Fill"));
+    }
+
+    [Fact]
+    public void Иконка_Обычной_Карточки_Берёт_Знак_Акцентом()
+    {
+        var icon = StyleBlock("Border.home-card-icon Path");
+
+        Assert.Equal("{DynamicResource AppAccentBrush}", Value(icon, "Fill"));
+    }
+
+    [Fact]
+    public void Иконка_Акцентной_Карточки_На_Полупрозрачной_Подложке_Со_Знаком_На_Акценте()
+    {
+        var icon = StyleBlock("Button.home-card.primary Border.home-card-icon");
+        var path = StyleBlock("Button.home-card.primary Border.home-card-icon Path");
+        var stroke = StyleBlock("Button.home-card.primary Border.home-card-icon Path.home-card-icon-stroke");
+
+        Assert.Equal("{DynamicResource AppOnAccentOverlayBrush}", Value(icon, "Background"));
+        Assert.Equal("{DynamicResource AppAccentTextBrush}", Value(path, "Fill"));
+        Assert.Equal("{DynamicResource AppAccentTextBrush}", Value(stroke, "Stroke"));
+        Assert.Contains("AppOnAccentOverlayBrush", Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -155,7 +197,7 @@ public sealed class HomeViewStyleTests
         var title = Element("TitleText");
 
         Assert.Contains("Classes=\"app-eyebrow\"", eyebrow, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Go Engine · игра го\"", eyebrow, StringComparison.Ordinal);
+        Assert.Contains("Text=\"GO ENGINE · ИГРА ГО\"", eyebrow, StringComparison.Ordinal);
         Assert.Contains("Classes=\"app-title\"", title, StringComparison.Ordinal);
         Assert.DoesNotContain("home-title", Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("FontSize=", title, StringComparison.Ordinal);

@@ -319,6 +319,18 @@ public sealed partial class BoardView : UserControl
     /// <summary>Создаёт вид с готовыми настройками и моделью партии.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="viewModel">Готовая модель партии.</param>
+    /// <remarks>
+    /// Оболочки нет: вид создаётся без проводки темы из оверлея настроек. Оболочка режимов
+    /// пользуется трёхпараметрическим конструктором.
+    /// </remarks>
+    public BoardView(AppSettings settings, MainViewModel viewModel)
+        : this(settings, viewModel, null)
+    {
+    }
+
+    /// <summary>Создаёт вид с готовыми настройками, моделью партии и оболочкой для темы в оверлее настроек.</summary>
+    /// <param name="settings">Настройки партии.</param>
+    /// <param name="viewModel">Готовая модель партии.</param>
     /// <param name="shell">
     /// Модель оболочки для темы в оверлее настроек; <c>null</c> — вид создан без оболочки.
     /// </param>
@@ -327,7 +339,7 @@ public sealed partial class BoardView : UserControl
     /// и задачами не сбрасывает партию (<c>DECISIONS.md</c>, D-061). Конструктора без зависимостей
     /// нет: вид не обращается к композиционному корню сам (<c>backend.md</c>, п. 6).
     /// </remarks>
-    public BoardView(AppSettings settings, MainViewModel viewModel, ShellViewModel? shell = null)
+    public BoardView(AppSettings settings, MainViewModel viewModel, ShellViewModel? shell)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(viewModel);
