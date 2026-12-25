@@ -513,15 +513,15 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   `Border.app-modal-card` `MaxWidth=400`, кнопки в стиле макета `confirm` (primary — остаться/
   продолжить, danger — выйти); на Mobile bottom-sheet.
 
-- [ ] **Step 1: Написать падающие тесты.** `LoadingViewTests`: есть знак-камень, «Go Engine»,
+- [x] **Step 1: Написать падающие тесты.** `LoadingViewTests`: есть знак-камень, «Go Engine»,
   «игра го», статус «Загрузка моделей…», полоса. `UpdateBannerTests`: `app-modal-card`,
   eyebrow «Обновление», кнопка × закрывает, кнопки «Позже»/«Обновить сейчас», нет «Отмены».
   `ShellNavigationHeadlessTests`: подтверждения выхода используют `app-modal-card`.
-- [ ] **Step 2: Запустить RED:** фильтр `LoadingView|UpdateBanner`.
-- [ ] **Step 3: Реализовать разметку/тексты** по макетам `loading`, `update`, `confirm`.
-- [ ] **Step 4: Запустить GREEN:** `LoadingViewTests`, `UpdateBannerTests`, headless-наборы,
+- [x] **Step 2: Запустить RED:** фильтр `LoadingView|UpdateBanner`.
+- [x] **Step 3: Реализовать разметку/тексты** по макетам `loading`, `update`, `confirm`.
+- [x] **Step 4: Запустить GREEN:** `LoadingViewTests`, `UpdateBannerTests`, headless-наборы,
   build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): загрузка, обновление и подтверждения по макетам"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): загрузка, обновление и подтверждения по макетам"`.
 
 ---
 
