@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using ShapePath = Avalonia.Controls.Shapes.Path;
@@ -9,154 +10,124 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты общего меню приложения: выбор экрана, «О программе» и выход.</summary>
+/// <summary>Тесты общего меню приложения по макету menu: карточка, оформление, справка, словарь и выход.</summary>
 /// <remarks>
 /// <para>
-/// Общее меню — раздел «Меню» нижней навигации телефона. В нём то, что принадлежит приложению,
-/// а не партии: главный экран, партия с ИИ, обучение, оформление, сведения о сборке и выход.
-/// Задачи — подраздел обучения, поэтому отдельной строки режима в меню нет (уточнение интерфейса
-/// 2026-11-09). Меню партии и «Настройка партии» живут в разделе «Партия» (D-075).
+/// Меню — карточка по центру с заголовком «Меню», сегментом «Оформление» из трёх вариантов,
+/// строками-пунктами «О программе», «Словарь терминов» и «Выход» и подвалом с версией и
+/// подписью об офлайн-игре. Старые секции «Экран» и «Партия с другом» удалены вместе со своими
+/// строками: выбор экрана живёт на главном экране и в навигации, а меню — про приложение.
 /// </para>
 /// <para>
-/// «Главная», «О программе» и подтверждение выхода перекрывают оболочку целиком, поэтому вид
+/// «О программе», словарь и подтверждение выхода перекрывают оболочку целиком, поэтому вид
 /// только сообщает о нажатии событием, а показывает их <see cref="ShellView"/>.
 /// </para>
 /// </remarks>
 public sealed class AppMenuViewTests
 {
     [Fact]
-    public void Меню_Показывает_Экраны_Приложения()
+    public void Меню_Показывает_Карточку_С_Заголовком()
     {
         var (view, _) = Create();
 
-        Assert.NotNull(view.FindControl<Button>("HomeRow"));
-        Assert.NotNull(view.FindControl<Button>("GameModeRow"));
-        Assert.NotNull(view.FindControl<Button>("LessonModeRow"));
+        var card = view.FindControl<Border>("MenuCard")!;
+        var title = view.FindControl<TextBlock>("TitleText")!;
+
+        Assert.Contains("app-card", card.Classes);
+        Assert.Equal(560, card.MaxWidth);
+        Assert.Equal(HorizontalAlignment.Center, card.HorizontalAlignment);
+        Assert.Equal("Меню", title.Text);
+        Assert.Contains("app-title", title.Classes);
     }
 
     [Fact]
-    public void Меню_Не_Показывает_Задач_Отдельным_Экраном()
-    {
-        // Задачи — третий подраздел обучения, а не отдельный режим.
-        var (view, _) = Create();
-
-        Assert.Null(view.FindControl<Button>("ProblemModeRow"));
-    }
-
-    [Fact]
-    public void Строка_Партия_Выбирает_Режим_Партии()
-    {
-        var (view, shell) = Create();
-        shell.ShowStudy(StudyPart.Problems);
-
-        Click(view.FindControl<Button>("GameModeRow")!);
-
-        Assert.True(shell.IsGameMode);
-    }
-
-    [Fact]
-    public void Строка_Обучение_Выбирает_Режим_Обучения()
-    {
-        var (view, shell) = Create();
-
-        Click(view.FindControl<Button>("LessonModeRow")!);
-
-        Assert.True(shell.IsLessonMode);
-    }
-
-    [Fact]
-    public void Выбор_Экрана_В_Меню_Уводит_Из_Раздела_Меню()
-    {
-        // Выбор экрана — обычный переход: раздел «Меню» уступает место выбранному экрану.
-        var (view, shell) = Create();
-        shell.ShowMenu();
-
-        Click(view.FindControl<Button>("LessonModeRow")!);
-
-        Assert.True(shell.IsLessonSection);
-    }
-
-    [Fact]
-    public void Строка_Главная_Поднимает_Событие()
-    {
-        // Главный экран показывает оболочка: вид только сообщает о нажатии.
-        var (view, _) = Create();
-        var requested = false;
-        view.HomeRequested += (_, _) => requested = true;
-
-        Click(view.FindControl<Button>("HomeRow")!);
-
-        Assert.True(requested);
-    }
-
-    [Fact]
-    public void Пометка_Стоит_У_Главного_Экрана()
+    public void На_Телефоне_Карточка_На_Всю_Ширину_И_Заголовок_Компактный()
     {
         var (view, _) = Create();
 
-        Assert.True(view.FindControl<ShapePath>("HomeModeCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("GameModeCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("LessonModeCheck")!.IsVisible);
+        view.ApplyLayout(390);
+
+        Assert.True(view.IsCompactLayout);
+        Assert.Equal(HorizontalAlignment.Stretch, view.FindControl<Border>("MenuCard")!.HorizontalAlignment);
+        Assert.Contains("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
+        Assert.Contains("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
     }
 
     [Fact]
-    public void Пометка_Снимается_С_Главной_При_Переходе_В_Партию()
+    public void На_Рабочем_Столе_Карточка_По_Центру_И_Заголовок_Не_Компактный()
     {
-        var (view, shell) = Create();
+        var (view, _) = Create();
 
-        shell.ShowGame();
+        view.ApplyLayout(1280);
 
-        Assert.False(view.FindControl<ShapePath>("HomeModeCheck")!.IsVisible);
-        Assert.True(view.FindControl<ShapePath>("GameModeCheck")!.IsVisible);
+        Assert.False(view.IsCompactLayout);
+        Assert.Equal(HorizontalAlignment.Center, view.FindControl<Border>("MenuCard")!.HorizontalAlignment);
+        Assert.DoesNotContain("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
+        Assert.DoesNotContain("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
     }
 
     [Fact]
-    public void Пометка_Переходит_На_Обучение()
+    public void Меню_Показывает_Три_Сегмента_Оформления()
     {
-        var (view, shell) = Create();
+        var (view, _) = Create();
 
-        shell.ShowLessons();
+        var segments = view.FindControl<Border>("ThemeSegments")!;
+        var auto = view.FindControl<Button>("ThemeAutoButton")!;
+        var cedar = view.FindControl<Button>("ThemeCedarButton")!;
+        var obsidian = view.FindControl<Button>("ThemeObsidianButton")!;
 
-        Assert.True(view.FindControl<ShapePath>("LessonModeCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("GameModeCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("HomeModeCheck")!.IsVisible);
+        Assert.Contains("app-segmented", segments.Classes);
+        Assert.Equal("Авто", auto.Content);
+        Assert.Equal("Тёплый кедр", cedar.Content);
+        Assert.Equal("Обсидиан и нефрит", obsidian.Content);
+        Assert.All(new[] { auto, cedar, obsidian }, button => Assert.Contains("app-seg-btn", button.Classes));
     }
 
     [Fact]
-    public void Строка_Обсидиан_Выбирает_Тёмное_Оформление()
+    public void Меню_Показывает_Подпись_Про_Авто()
     {
-        var (view, shell) = Create();
-        ThemeChoice? selected = null;
-        shell.ThemeChanged += (_, choice) => selected = choice;
+        var (view, _) = Create();
 
-        Click(view.FindControl<Button>("ThemeDarkRow")!);
-
-        Assert.Equal(ThemeChoice.Dark, selected);
+        Assert.Contains(
+            "Авто: светлая тема — кедр, тёмная — обсидиан.",
+            AllTexts(view));
     }
 
     [Fact]
-    public void Строка_Тёплый_Кедр_Выбирает_Светлое_Оформление()
-    {
-        var (view, shell) = Create();
-        ThemeChoice? selected = null;
-        shell.ThemeChanged += (_, choice) => selected = choice;
-
-        Click(view.FindControl<Button>("ThemeLightRow")!);
-
-        Assert.Equal(ThemeChoice.Light, selected);
-    }
-
-    [Fact]
-    public void Строка_Авто_Возвращает_Системное_Оформление()
+    public void Клик_Авто_Выбирает_Системное_Оформление()
     {
         var (view, shell) = Create();
         shell.SelectTheme(ThemeChoice.Dark);
         ThemeChoice? selected = null;
         shell.ThemeChanged += (_, choice) => selected = choice;
 
-        Click(view.FindControl<Button>("ThemeSystemRow")!);
+        Click(view.FindControl<Button>("ThemeAutoButton")!);
 
         Assert.Equal(ThemeChoice.System, selected);
+    }
+
+    [Fact]
+    public void Клик_Кедр_Выбирает_Светлое_Оформление()
+    {
+        var (view, shell) = Create();
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
+
+        Click(view.FindControl<Button>("ThemeCedarButton")!);
+
+        Assert.Equal(ThemeChoice.Light, selected);
+    }
+
+    [Fact]
+    public void Клик_Обсидиан_Выбирает_Тёмное_Оформление()
+    {
+        var (view, shell) = Create();
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
+
+        Click(view.FindControl<Button>("ThemeObsidianButton")!);
+
+        Assert.Equal(ThemeChoice.Dark, selected);
     }
 
     [Fact]
@@ -166,12 +137,9 @@ public sealed class AppMenuViewTests
 
         shell.SelectTheme(ThemeChoice.Dark);
 
-        Assert.True(view.FindControl<ShapePath>("ThemeDarkCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("ThemeLightCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("ThemeSystemCheck")!.IsVisible);
-        Assert.Contains("selected", view.FindControl<Button>("ThemeDarkRow")!.Classes);
-        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeLightRow")!.Classes);
-        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeSystemRow")!.Classes);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeObsidianButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeCedarButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeAutoButton")!.Classes);
     }
 
     [Fact]
@@ -181,28 +149,33 @@ public sealed class AppMenuViewTests
 
         shell.SelectTheme(ThemeChoice.Light);
 
-        Assert.True(view.FindControl<ShapePath>("ThemeLightCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("ThemeDarkCheck")!.IsVisible);
-        Assert.False(view.FindControl<ShapePath>("ThemeSystemCheck")!.IsVisible);
-        Assert.Contains("selected", view.FindControl<Button>("ThemeLightRow")!.Classes);
-        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeDarkRow")!.Classes);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeCedarButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeObsidianButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeAutoButton")!.Classes);
     }
 
     [Fact]
-    public void Меню_Показывает_Три_Варианта_Оформления()
+    public void Меню_Показывает_Строки_Пунктов()
     {
         var (view, _) = Create();
-        var labels = Labels(view);
 
-        Assert.NotNull(view.FindControl<Button>("ThemeSystemRow"));
-        Assert.NotNull(view.FindControl<Button>("ThemeLightRow"));
-        Assert.NotNull(view.FindControl<Button>("ThemeDarkRow"));
-        Assert.Contains("Авто · как в системе", labels);
-        Assert.Contains("Светлая тема — тёплый кедр, тёмная — обсидиан", labels);
-        Assert.Contains("Тёплый кедр", labels);
-        Assert.Contains("Тёплая светлая тема всей игры", labels);
-        Assert.Contains("Обсидиан и нефрит", labels);
-        Assert.Contains("Тёмная тема с латунным акцентом", labels);
+        var about = view.FindControl<Button>("AboutRow")!;
+        var glossary = view.FindControl<Button>("GlossaryRow")!;
+        var exit = view.FindControl<Button>("ExitRow")!;
+
+        Assert.Equal("О программе", ButtonText(about));
+        Assert.Equal("Словарь терминов", ButtonText(glossary));
+        Assert.Equal("Выход", ButtonText(exit));
+        Assert.All(new[] { about, glossary, exit }, button => Assert.Contains("app-menu-row", button.Classes));
+    }
+
+    [Fact]
+    public void Строки_О_Программе_И_Словаря_Идут_С_Шевроном()
+    {
+        var (view, _) = Create();
+
+        Assert.Single(view.FindControl<Button>("AboutRow")!.GetLogicalDescendants().OfType<ShapePath>());
+        Assert.Single(view.FindControl<Button>("GlossaryRow")!.GetLogicalDescendants().OfType<ShapePath>());
     }
 
     [Fact]
@@ -213,6 +186,18 @@ public sealed class AppMenuViewTests
         view.AboutRequested += (_, _) => requested = true;
 
         Click(view.FindControl<Button>("AboutRow")!);
+
+        Assert.True(requested);
+    }
+
+    [Fact]
+    public void Строка_Словарь_Терминов_Поднимает_Событие()
+    {
+        var (view, _) = Create();
+        var requested = false;
+        view.GlossaryRequested += (_, _) => requested = true;
+
+        Click(view.FindControl<Button>("GlossaryRow")!);
 
         Assert.True(requested);
     }
@@ -230,12 +215,29 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
-    public void Выход_Стоит_Отдельной_Строкой_С_Красной_Подписью()
+    public void Выход_Стоит_Опасной_Подписью()
     {
         // Выход закрывает программу: его нельзя спутать с соседними строками.
         var (view, _) = Create();
 
         Assert.Contains("danger", view.FindControl<Button>("ExitRow")!.Classes);
+    }
+
+    [Fact]
+    public void Меню_Не_Показывает_Старых_Секций_И_Строк()
+    {
+        var (view, _) = Create();
+        var labels = AllTexts(view);
+
+        Assert.DoesNotContain("Экран", labels);
+        Assert.DoesNotContain("Партия с другом", labels);
+        Assert.Null(view.FindControl<Button>("HomeRow"));
+        Assert.Null(view.FindControl<Button>("GameModeRow"));
+        Assert.Null(view.FindControl<Button>("LessonModeRow"));
+        Assert.Null(view.FindControl<Button>("NetworkRow"));
+        Assert.Null(view.FindControl<Button>("ThemeSystemRow"));
+        Assert.Null(view.FindControl<Button>("ThemeLightRow"));
+        Assert.Null(view.FindControl<Button>("ThemeDarkRow"));
     }
 
     [Fact]
@@ -250,11 +252,15 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
-    public void Версия_Показана_Внизу_Меню()
+    public void Внизу_Меню_Показана_Версия_И_Офлайн()
     {
         var (view, _) = Create();
 
-        Assert.StartsWith("Go Engine ", view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Go Engine ",
+            view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty,
+            StringComparison.Ordinal);
+        Assert.Contains("офлайн", view.FindControl<TextBlock>("OfflineText")!.Text ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -267,18 +273,6 @@ public sealed class AppMenuViewTests
         var menu = view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty;
 
         Assert.Equal($"Go Engine {about["Версия: ".Length..]}", menu);
-    }
-
-    [Fact]
-    public void Строка_Игра_С_Другом_Поднимает_Событие()
-    {
-        var (view, _) = Create();
-        var requested = false;
-        view.NetworkRequested += (_, _) => requested = true;
-
-        Click(view.FindControl<Button>("NetworkRow")!);
-
-        Assert.True(requested);
     }
 
     /// <summary>Собирает вид общего меню с моделью оболочки на пустой партии.</summary>
@@ -297,15 +291,30 @@ public sealed class AppMenuViewTests
         return (new AppMenuView(shell), shell);
     }
 
-    /// <summary>Собирает подписи всех строк меню.</summary>
+    /// <summary>Собирает подписи всех строк-кнопок меню.</summary>
     /// <param name="view">Вид меню.</param>
     /// <returns>Подписи строк.</returns>
     private static string[] Labels(AppMenuView view) => view
         .GetLogicalDescendants()
         .OfType<Button>()
-        .SelectMany(button => button.GetLogicalDescendants().OfType<TextBlock>())
+        .Select(ButtonText)
+        .ToArray();
+
+    /// <summary>Собирает весь видимый текст меню.</summary>
+    /// <param name="view">Вид меню.</param>
+    /// <returns>Тексты подписей и пунктов.</returns>
+    private static string[] AllTexts(AppMenuView view) => view
+        .GetLogicalDescendants()
+        .OfType<TextBlock>()
         .Select(text => text.Text ?? string.Empty)
         .ToArray();
+
+    /// <summary>Читает подпись кнопки: содержимое-строку или текст её визуального дерева.</summary>
+    /// <param name="button">Кнопка меню.</param>
+    /// <returns>Подпись кнопки.</returns>
+    private static string ButtonText(Button button) =>
+        button.Content as string
+        ?? string.Join(" ", button.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text));
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>

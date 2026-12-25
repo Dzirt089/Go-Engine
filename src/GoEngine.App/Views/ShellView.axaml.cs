@@ -218,11 +218,10 @@ public sealed partial class ShellView : UserControl
 
         if (MenuArea is not null)
         {
-            // «Главная», «О программе», сетевая игра и выход — действия раздела «Меню»: показывает
-            // их оболочка, потому что все они перекрывают её целиком, а не только содержимое.
-            MenuArea.HomeRequested += OnHomeRequested;
+            // «О программе», словарь и выход — действия раздела «Меню»: показывает их оболочка,
+            // потому что все они перекрывают её целиком, а не только содержимое.
             MenuArea.AboutRequested += OnAboutRequested;
-            MenuArea.NetworkRequested += OnNetworkRequested;
+            MenuArea.GlossaryRequested += OnGlossaryRequested;
             MenuArea.ExitRequested += OnExitRequested;
         }
 
@@ -302,7 +301,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>Вид разбора партий: практика раздела «Обучение».</summary>
     public ReviewView? ReviewArea { get; }
 
-    /// <summary>Раздел общего меню: выбор экрана, оформление, «О программе» и выход.</summary>
+    /// <summary>Раздел общего меню: оформление, «О программе», словарь и выход.</summary>
     public AppMenuView? MenuArea { get; }
 
     /// <summary>Показан ли сейчас экран «О программе».</summary>
@@ -662,8 +661,8 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Возвращает игрока на главный экран, закрывая всё открытое поверх.</summary>
     /// <remarks>
-    /// Один путь для кнопки «Главная», для «Назад» из раздела и для выхода из сетевой партии:
-    /// иначе очистка слоёв и флага «экран не гаснет» разъехалась бы в трёх местах.
+    /// Один путь для настольного меню окна, для «Назад» из раздела и для выхода из сетевой
+    /// партии: иначе очистка слоёв и флага «экран не гаснет» разъехалась бы в трёх местах.
     /// </remarks>
     private void ReturnToHome()
     {
@@ -725,8 +724,8 @@ public sealed partial class ShellView : UserControl
     /// <param name="e">Событие нажатия.</param>
     private void OnAboutBackClick(object? sender, RoutedEventArgs e) => HideAbout();
 
-    /// <summary>Открывает словарь терминов из раздела «Обучение».</summary>
-    /// <param name="sender">Вид обучения.</param>
+    /// <summary>Открывает словарь терминов из раздела «Обучение» или общего меню.</summary>
+    /// <param name="sender">Вид обучения, разбора или общего меню.</param>
     /// <param name="e">Признак запроса.</param>
     private void OnGlossaryRequested(object? sender, EventArgs e) => ShowGlossary();
 
@@ -909,6 +908,7 @@ public sealed partial class ShellView : UserControl
         // она та же, а столбцы обязаны перестроиться.
         HomeArea?.ApplyLayout(width);
         AiSetupArea?.ApplyLayout(width);
+        MenuArea?.ApplyLayout(width);
 
         var layout = BoardLayoutRules.DecideLayoutFor(width, height, OperatingSystem.IsAndroid());
 
@@ -1191,11 +1191,6 @@ public sealed partial class ShellView : UserControl
             button.Click += handler;
         }
     }
-
-    /// <summary>Открывает сетевое лобби поверх содержимого оболочки.</summary>
-    /// <param name="sender">Строка меню.</param>
-    /// <param name="e">Событие запроса.</param>
-    private void OnNetworkRequested(object? sender, EventArgs e) => ShowNetworkLobby();
 
     /// <summary>Режим «Партия с другом» в верхней строке: открывает лобби.</summary>
     /// <param name="sender">Кнопка режима.</param>
@@ -1484,6 +1479,6 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    /// <summary>Возвращает на главный экран из настольного меню окна.</summary>
+    /// <summary>Возвращает на главный экран из настольного меню окна и системы «Назад».</summary>
     public void NavigateHome() => OnHomeRequested(null, EventArgs.Empty);
 }

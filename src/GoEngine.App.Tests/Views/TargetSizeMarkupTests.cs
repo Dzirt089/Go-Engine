@@ -251,9 +251,6 @@ public sealed class TargetSizeMarkupTests
 
         foreach (var binding in new[]
         {
-            "AutomationProperties.ItemStatus=\"{Binding HomeModeStatus}\"",
-            "AutomationProperties.ItemStatus=\"{Binding GameModeStatus}\"",
-            "AutomationProperties.ItemStatus=\"{Binding LessonModeStatus}\"",
             "AutomationProperties.ItemStatus=\"{Binding SystemThemeStatus}\"",
             "AutomationProperties.ItemStatus=\"{Binding LightThemeStatus}\"",
             "AutomationProperties.ItemStatus=\"{Binding DarkThemeStatus}\""

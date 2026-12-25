@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
@@ -8,7 +9,7 @@ using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Общее меню приложения: выбор экрана, «О программе» и выход из игры.</summary>
+/// <summary>Общее меню приложения по макету menu: оформление, «О программе», словарь и выход.</summary>
 /// <remarks>
 /// <para>
 /// Вид создаётся оболочкой с готовой моделью; конструктора без зависимостей и чтения файлов
@@ -16,18 +17,31 @@ namespace GoEngine.App.Views;
 /// </para>
 /// <para>
 /// Это раздел «Меню» нижней навигации телефона. Всё, что здесь есть, принадлежит приложению,
-/// а не партии: выбор экрана (главная, партия с ИИ, обучение), оформление, справка и выход.
-/// Меню партии и «Настройка партии» живут в разделе «Партия» — они действуют на партию
-/// (замечание пользователя 2026-10-06; <c>DECISIONS.md</c>, D-075).
+/// а не партии: оформление, справка, словарь, сведения о сборке и выход. Меню партии и
+/// «Настройка партии» живут в разделе «Партия» — они действуют на партию (замечание пользователя
+/// 2026-10-06; <c>DECISIONS.md</c>, D-075).
 /// </para>
 /// <para>
-/// Своих решений вид не принимает: переключение экрана — вызов модели оболочки или событие,
-/// а «Главная», «О программе» и выход — события. Эти экраны перекрывают оболочку целиком,
-/// поэтому показывает их она (<see cref="ShellView"/>), а вид только сообщает о нажатии.
+/// Своих решений вид не принимает: выбор темы — вызов модели оболочки, а «О программе», словарь
+/// и выход — события. Эти экраны перекрывают оболочку целиком, поэтому показывает их она
+/// (<see cref="ShellView"/>), а вид только сообщает о нажатии.
 /// </para>
 /// </remarks>
 public sealed partial class AppMenuView : UserControl
 {
+    /// <summary>Порог телефонной раскладки: тот же, что у главного экрана и настройки ИИ.</summary>
+    private const double CompactWidth = 600;
+
+    private readonly Border? _card;
+    private readonly TextBlock? _title;
+    private readonly Border? _segments;
+
+    /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
+    private bool _layoutApplied;
+
+    /// <summary>Карточка на всю ширину с телефонными отступами и компактным заголовком.</summary>
+    private bool _compact;
+
     /// <summary>Создаёт вид общего меню с моделью оболочки.</summary>
     /// <param name="shell">Модель оболочки: в ней режим и его переключение.</param>
     public AppMenuView(ShellViewModel shell)
@@ -40,37 +54,41 @@ public sealed partial class AppMenuView : UserControl
 
         DataContext = shell;
 
-        // Версия — та же, что на экране «О программе»: игрок видит одно и то же число в обоих местах.
+        _card = this.FindControl<Border>("MenuCard");
+        _title = this.FindControl<TextBlock>("TitleText");
+        _segments = this.FindControl<Border>("ThemeSegments");
+
+        // Версия — та же, что на экране «О программе» и на главном: игрок видит одно и то же число.
         if (this.FindControl<TextBlock>("VersionText") is { } versionText)
         {
             versionText.Text = $"Go Engine {AppVersion.Display}";
         }
 
-        WireButton("HomeRow", OnHomeClick);
-        WireButton("GameModeRow", OnGameModeClick);
-        WireButton("LessonModeRow", OnLessonModeClick);
-        WireButton("ThemeSystemRow", OnSystemThemeClick);
-        WireButton("ThemeLightRow", OnLightThemeClick);
-        WireButton("ThemeDarkRow", OnDarkThemeClick);
-        WireButton("NetworkRow", OnNetworkClick);
+        WireButton("ThemeAutoButton", OnSystemThemeClick);
+        WireButton("ThemeCedarButton", OnLightThemeClick);
+        WireButton("ThemeObsidianButton", OnDarkThemeClick);
         WireButton("AboutRow", OnAboutClick);
+        WireButton("GlossaryRow", OnGlossaryClick);
         WireButton("ExitRow", OnExitClick);
+
+        // До первого измерения размер неизвестен: оставляем настольную раскладку из разметки.
+        ApplyLayout(0);
     }
-
-    /// <summary>Запрошен главный экран: выбор режима.</summary>
-    public event EventHandler? HomeRequested;
-
-    /// <summary>Запрошен экран сетевой игры.</summary>
-    public event EventHandler? NetworkRequested;
 
     /// <summary>Запрошен экран «О программе».</summary>
     public event EventHandler? AboutRequested;
+
+    /// <summary>Запрошен словарь терминов.</summary>
+    public event EventHandler? GlossaryRequested;
 
     /// <summary>Запрошен выход из игры.</summary>
     public event EventHandler? ExitRequested;
 
     /// <summary>Модель оболочки: её раздел показывает вид.</summary>
     public ShellViewModel Shell { get; }
+
+    /// <summary>Включена телефонная раскладка: карточка на всю ширину, заголовок компактный.</summary>
+    public bool IsCompactLayout => _compact;
 
     /// <summary>Показывает причину отказа сохранения оформления или прячет её.</summary>
     /// <param name="message">Текст ошибки; <c>null</c> — отказа нет.</param>
@@ -85,45 +103,65 @@ public sealed partial class AppMenuView : UserControl
         error.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
-    /// <summary>Просит главный экран: его показывает оболочка, он заменяет содержимое раздела.</summary>
-    /// <param name="sender">Строка «Главная».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnHomeClick(object? sender, RoutedEventArgs e) => HomeRequested?.Invoke(this, EventArgs.Empty);
+    /// <summary>Раскладывает карточку меню по ширине вида: по центру на столе, на всю ширину на телефоне.</summary>
+    /// <param name="width">Ширина вида; 0 — размер ещё не известен.</param>
+    /// <remarks>
+    /// Решение принимает оболочка по настоящему размеру вида и передаёт сюда — как у главного
+    /// экрана и настройки партии. На узкой ширине карточка растягивается, поля становятся
+    /// телефонными (14/12/16 по макету), а заголовок и сегменты получают класс compact.
+    /// </remarks>
+    public void ApplyLayout(double width)
+    {
+        var compact = width > 0 && width < CompactWidth;
+        var layoutChanged = !_layoutApplied || compact != _compact;
 
-    /// <summary>Переходит в режим партии: раздел меняет оболочка, а не вид.</summary>
-    /// <param name="sender">Строка «Партия с ИИ».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGameModeClick(object? sender, RoutedEventArgs e) => Shell.ShowGame();
+        _layoutApplied = true;
+        _compact = compact;
 
-    /// <summary>Переходит в режим обучения.</summary>
-    /// <param name="sender">Строка «Обучение».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnLessonModeClick(object? sender, RoutedEventArgs e) => Shell.ShowLessons();
+        if (_card is not null)
+        {
+            _card.HorizontalAlignment = compact
+                ? Avalonia.Layout.HorizontalAlignment.Stretch
+                : Avalonia.Layout.HorizontalAlignment.Center;
+            _card.Margin = compact ? new Thickness(14, 12, 14, 16) : new Thickness(34, 22, 34, 28);
+            // Общий стиль app-card даёт первому StackPanel отступ 12,10: вместе с Padding
+            // карточки получаются отступы макета 24,22 на столе и 16,16/14 на телефоне.
+            _card.Padding = compact ? new Thickness(4, 6, 4, 4) : new Thickness(12, 12);
+        }
 
-    /// <summary>Включает оформление «Авто · как в системе».</summary>
-    /// <param name="sender">Пункт «Авто · как в системе».</param>
+        if (!layoutChanged)
+        {
+            return;
+        }
+
+        _title?.Classes.Set("compact", compact);
+        _segments?.Classes.Set("compact", compact);
+    }
+
+    /// <summary>Включает оформление «Авто»: скин следует системной теме.</summary>
+    /// <param name="sender">Сегмент «Авто».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnSystemThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.System);
 
     /// <summary>Включает светлое оформление «Тёплый кедр».</summary>
-    /// <param name="sender">Пункт «Тёплый кедр».</param>
+    /// <param name="sender">Сегмент «Тёплый кедр».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnLightThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
 
     /// <summary>Включает тёмное оформление «Обсидиан и нефрит».</summary>
-    /// <param name="sender">Пункт «Обсидиан и нефрит».</param>
+    /// <param name="sender">Сегмент «Обсидиан и нефрит».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnDarkThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
-
-    /// <summary>Просит экран сетевой игры: его открывает оболочка, он перекрывает содержимое.</summary>
-    /// <param name="sender">Строка «Игра с другом».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnNetworkClick(object? sender, RoutedEventArgs e) => NetworkRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Показывает «О программе»: экран открывает оболочка, он перекрывает её целиком.</summary>
     /// <param name="sender">Строка «О программе».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnAboutClick(object? sender, RoutedEventArgs e) => AboutRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Просит словарь терминов: экран открывает оболочка, он перекрывает её целиком.</summary>
+    /// <param name="sender">Строка «Словарь терминов».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnGlossaryClick(object? sender, RoutedEventArgs e) => GlossaryRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Просит выход из игры: спрашивает подтверждение оболочка.</summary>
     /// <param name="sender">Строка «Выход».</param>

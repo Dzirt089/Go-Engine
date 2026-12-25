@@ -127,7 +127,7 @@ public sealed class ShellStartTests
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.FindControl<Button>("NavMenuButton")!);
 
-        Click(view.MenuArea!.FindControl<Button>("HomeRow")!);
+        view.NavigateHome();
 
         Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
     }
@@ -625,15 +625,26 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Главная_В_Меню_Возвращает_На_Выбор_Режима()
+    public void Словарь_Терминов_Открывается_Из_Общего_Меню()
     {
-        // Из игры на главный экран возвращает строка «Главная» общего меню (замечание 2026-11-09).
+        var (view, _) = Start();
+        OnPhone(view);
+
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+
+        Assert.True(view.IsGlossaryShown);
+    }
+
+    [Fact]
+    public void Закрытие_Меню_Возвращает_На_Выбор_Режима()
+    {
+        // Меню — не режим: после его закрытия игрок остаётся там, где был (D-075).
         var (view, shell) = Start();
         OnPhone(view);
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.FindControl<Button>("NavMenuButton")!);
 
-        Click(view.MenuArea!.FindControl<Button>("HomeRow")!);
+        view.HandleBack();
 
         Assert.True(shell.IsHomeSection);
         Assert.False(shell.IsMenuSection);
@@ -986,7 +997,7 @@ public sealed class ShellStartTests
         OnPhone(view);
         _ = StartNetworkGame(shell);
         Click(view.FindControl<Button>("NavMenuButton")!);
-        Click(view.MenuArea!.FindControl<Button>("HomeRow")!);
+        view.NavigateHome();
         Assert.True(shell.IsHomeSection);
         Assert.True(shell.Game.IsNetworkGame);
 

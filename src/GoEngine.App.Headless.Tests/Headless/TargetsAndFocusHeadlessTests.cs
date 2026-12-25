@@ -273,7 +273,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Выбранная_Строка_Меню_Озвучена_Словом()
+    public void Выбранный_Сегмент_Меню_Озвучен_Словом()
     {
         var (_, shell) = CreateShell();
 
@@ -286,17 +286,17 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var home = view.FindControl<Button>("HomeRow")!;
-                var game = view.FindControl<Button>("GameModeRow")!;
+                var auto = view.FindControl<Button>("ThemeAutoButton")!;
+                var dark = view.FindControl<Button>("ThemeObsidianButton")!;
 
-                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(home));
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(game));
+                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(auto));
+                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(dark));
 
-                shell.ShowGame();
+                shell.SelectTheme(ThemeChoice.Dark);
                 HeadlessScreen.Pump();
 
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(home));
-                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(game));
+                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(auto));
+                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(dark));
             }
             finally
             {
