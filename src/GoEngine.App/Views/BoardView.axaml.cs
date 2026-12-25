@@ -228,6 +228,8 @@ public sealed partial class BoardView : UserControl
     /// <summary>Слой нигири-розыгрыша цвета в начале сетевой партии.</summary>
     private readonly Border? _colorDrawOverlay;
 
+    private readonly Border? _colorDrawDialog;
+
     private readonly TextBlock? _colorDrawTitle;
 
     private readonly TextBlock? _colorDrawState;
@@ -240,6 +242,8 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Слой сетевого состояния: обрыв с отсчётом и терминальный итог.</summary>
     private readonly Border? _networkStateOverlay;
+
+    private readonly Border? _networkStateDialog;
 
     private readonly TextBlock? _networkStateTitle;
 
@@ -414,12 +418,14 @@ public sealed partial class BoardView : UserControl
         _mobileNetworkNoticePill = this.FindControl<Border>("MobileNetworkNoticePill");
         _mobileNetworkNoticeText = this.FindControl<TextBlock>("MobileNetworkNoticeText");
         _colorDrawOverlay = this.FindControl<Border>("ColorDrawOverlay");
+        _colorDrawDialog = this.FindControl<Border>("ColorDrawDialog");
         _colorDrawTitle = this.FindControl<TextBlock>("ColorDrawTitle");
         _colorDrawState = this.FindControl<TextBlock>("ColorDrawState");
         _colorDrawSeconds = this.FindControl<TextBlock>("ColorDrawSeconds");
         _colorDrawGuessRow = this.FindControl<Grid>("ColorDrawGuessRow");
         _colorDrawChoiceRow = this.FindControl<Grid>("ColorDrawChoiceRow");
         _networkStateOverlay = this.FindControl<Border>("NetworkStateOverlay");
+        _networkStateDialog = this.FindControl<Border>("NetworkStateDialog");
         _networkStateTitle = this.FindControl<TextBlock>("NetworkStateTitle");
         _networkStateText = this.FindControl<TextBlock>("NetworkStateText");
         _networkStateWait = this.FindControl<Button>("NetworkStateWaitButton");
@@ -1423,6 +1429,8 @@ public sealed partial class BoardView : UserControl
         ApplyModalShape(_settingsDialog, mobile);
         ApplyModalShape(_abortDialog, mobile);
         ApplyModalShape(_finishDialog, mobile);
+        ApplyModalShape(_colorDrawDialog, mobile);
+        ApplyModalShape(_networkStateDialog, mobile);
         ApplyConfirmButtons(_abortButtons, mobile);
         ApplyConfirmButtons(_finishButtons, mobile);
 
@@ -1436,7 +1444,11 @@ public sealed partial class BoardView : UserControl
         }
 
         // Заголовки модальных карточек на телефоне — 20 px по макету.
-        foreach (var name in new[] { "DetailsTitle", "SettingsTitle", "AbortTitle", "FinishTitle" })
+        foreach (var name in new[]
+        {
+            "DetailsTitle", "SettingsTitle", "AbortTitle", "FinishTitle",
+            "ColorDrawTitle", "NetworkStateTitle"
+        })
         {
             this.FindControl<TextBlock>(name)?.Classes.Set("compact", mobile);
         }

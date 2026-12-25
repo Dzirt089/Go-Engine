@@ -1008,19 +1008,22 @@
     </Border>
 
     <!-- Нигири-розыгрыш цвета: хозяин прячет камни, гость угадывает чёт/нечет,
-         победитель выбирает цвет. Карточка по центру, крупные кнопки: на 360 dp
-         ничего не наезжает, доска под затемнением и до конца розыгрыша неактивна. -->
+         победитель выбирает цвет. Модальная карточка 400 по центру (на телефоне — шторка
+         снизу), крупные кнопки: на 360 dp ничего не наезжает, доска под затемнением
+         и до конца розыгрыша неактивна. -->
     <Border x:Name="ColorDrawOverlay"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="ColorDrawDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
         <StackPanel Spacing="12">
           <TextBlock x:Name="ColorDrawTitle"
-                     Classes="app-subtitle"
+                     Classes="modal-title"
                      Text="Розыгрыш цвета"
                      HorizontalAlignment="Center"
                      TextWrapping="Wrap"
@@ -1126,19 +1129,22 @@
       </Border>
     </Border>
 
-    <!-- Обрыв и терминальный итог: заметный слой с причиной и действием. Затемнение
-         закрывает доску: в этих состояниях ходить нельзя, и кнопки не должны выглядеть живыми. -->
+    <!-- Обрыв и терминальный итог: модальная карточка 400 с причиной и действием (на телефоне —
+         шторка снизу). Затемнение закрывает доску: в этих состояниях ходить нельзя, и кнопки
+         не должны выглядеть живыми. -->
     <Border x:Name="NetworkStateOverlay"
             IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="NetworkStateDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
         <StackPanel Spacing="10">
           <TextBlock x:Name="NetworkStateTitle"
-                     Classes="app-subtitle"
+                     Classes="modal-title"
                      TextWrapping="Wrap"
                      TextAlignment="Center"
                      HorizontalAlignment="Center" />

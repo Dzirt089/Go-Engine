@@ -122,16 +122,48 @@ public sealed class GameResultBannerTests
     }
 
     [Fact]
-    public void Баннер_Красится_Признаком_Победы_Игрока()
+    public void Модель_При_Сдаче_Чёрных_Счёт_И_Итог_Называют_Победителя_Сдачи()
     {
-        // В этой позиции выигрывают чёрные, а играет тест чёрными: тон — победа игрока,
-        // значит карточка получает класс result-win.
+        // На доске перевес у чёрных (6 : 5,5), но чёрные сдались: победитель — белые.
+        // Строка счёта и «Итог» в подробностях не должны называть другую сторону.
+        var model = Create();
+        _ = model.LoadGame(ResignGame(StoneColor.Black));
+
+        Assert.Equal("Победа белых", model.ResultHeadline);
+        Assert.Equal("Белые победили · сдача", model.ResultScoreLine);
+        Assert.DoesNotContain(":", model.ResultScoreLine, StringComparison.Ordinal);
+        Assert.Equal("Победа белых", model.DetailsScoreRows[2].Value);
+    }
+
+    [Fact]
+    public void Модель_При_Сдаче_Белых_Счёт_И_Итог_Называют_Победителя_Сдачи()
+    {
+        var model = Create();
+        _ = model.LoadGame(ResignGame(StoneColor.White));
+
+        Assert.Equal("Победа чёрных", model.ResultHeadline);
+        Assert.Equal("Чёрные победили · сдача", model.ResultScoreLine);
+        Assert.Equal("Победа чёрных", model.DetailsScoreRows[2].Value);
+    }
+
+    [Fact]
+    public void Карточка_Результата_Не_Несёт_Инертных_Классов_Баннера()
+    {
+        // Макет result — модальная карточка без старой подложки app-banner: класс result-card
+        // перекрывал тень AppShadowModal тенью AppShadowCard, а result-win/loss/draw после
+        // удаления app-banner стали инертными. Тон итога остаётся в модели (ResultTone).
         var model = FinishedModel();
         var banner = new GameResultBanner();
 
         banner.Attach(model);
 
-        Assert.Contains("result-win", Card(banner).Classes);
+        var classes = Card(banner).Classes;
+
+        Assert.Contains("app-modal-card", classes);
+        Assert.DoesNotContain("result-card", classes);
+        Assert.DoesNotContain("result-win", classes);
+        Assert.DoesNotContain("result-loss", classes);
+        Assert.DoesNotContain("result-draw", classes);
     }
 
     [Fact]
@@ -337,6 +369,22 @@ public sealed class GameResultBannerTests
     }
 
     [Fact]
+    public void Мобильная_Раскладка_Уменьшает_Заголовок_Результата()
+    {
+        // Макет result на телефоне: .result-card h2 — 25 px вместо 30 на столе.
+        var banner = new GameResultBanner();
+        var headline = banner.FindControl<TextBlock>("ResultHeadline")!;
+
+        banner.IsTouch = true;
+
+        Assert.Equal(25, headline.FontSize);
+
+        banner.IsTouch = false;
+
+        Assert.Equal(30, headline.FontSize);
+    }
+
+    [Fact]
     public void Возврат_К_Настольной_Раскладке_Возвращает_Карточку_В_Центр()
     {
         var banner = new GameResultBanner();
@@ -472,6 +520,22 @@ public sealed class GameResultBannerTests
 
         Assert.True(ResumeButton(banner).IsVisible);
         Assert.False(CloseButton(banner).IsVisible);
+    }
+
+    [Fact]
+    public void Баннер_Недоигранной_Партии_Показывает_Пояснение_Непринятого_Счёта()
+    {
+        // Заголовок «Партия недоиграна» без пояснения оставлял игрока в догадках: карточка
+        // показывает ResultDetail («счёт не принят») и прячет строку счёта по доске.
+        var model = UnfinishedModel();
+        var banner = new GameResultBanner(model);
+
+        var detail = banner.FindControl<TextBlock>("ResultDetail")!;
+
+        Assert.True(detail.IsVisible);
+        Assert.Equal(model.ResultDetail, detail.Text);
+        Assert.Contains("счёт не принят", detail.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.False(banner.FindControl<TextBlock>("ResultScoreLine")!.IsVisible);
     }
 
     [Fact]
@@ -643,6 +707,38 @@ public sealed class GameResultBannerTests
     /// <returns>Рамка карточки.</returns>
     private static Border Card(GameResultBanner banner) =>
         banner.FindControl<Border>("BannerCard")!;
+
+    /// <summary>Строит партию с перевесом чёрных по доске, завершённую сдачей.</summary>
+    /// <param name="resigning">Цвет сдавшегося игрока.</param>
+    /// <returns>Прочитанная партия для <see cref="MainViewModel.LoadGame"/>.</returns>
+    /// <remarks>
+    /// Позиция та же, что в <see cref="DeadCornerGame"/>, но без двух пасов и с ходом-сдачей:
+    /// на доске у чёрных перевес 6 : 5,5, поэтому сдача чёрных — случай, где победитель по сдаче
+    /// (белые) расходится со счётом доски.
+    /// </remarks>
+    private static SgfGame ResignGame(StoneColor resigning)
+    {
+        List<Move> moves =
+        [
+            Move.Play(new Point(2, 0), StoneColor.Black),
+            Move.Play(new Point(0, 0), StoneColor.White),
+            Move.Play(new Point(2, 1), StoneColor.Black),
+            Move.Play(new Point(1, 0), StoneColor.White),
+            Move.Play(new Point(0, 2), StoneColor.Black),
+            Move.Play(new Point(8, 8), StoneColor.White),
+            Move.Play(new Point(1, 2), StoneColor.Black),
+            Move.Play(new Point(8, 7), StoneColor.White)
+        ];
+
+        // Сдаётся тот, чья очередь: после восьми ходов ходят чёрные.
+        if (resigning == StoneColor.White)
+        {
+            moves.Add(Move.Play(new Point(4, 4), StoneColor.Black));
+        }
+
+        moves.Add(Move.Resign(resigning));
+        return new SgfGame(Size, Komi.For9x9, moves, null);
+    }
 
     /// <summary>Строит партию 9×9 с мёртвой белой группой в углу, завершённую двумя пасами.</summary>
     /// <param name="komi">Коми партии; <c>null</c> — обычное для 9×9 (5.5).</param>

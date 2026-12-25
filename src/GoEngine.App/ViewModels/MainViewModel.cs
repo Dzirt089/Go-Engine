@@ -719,13 +719,35 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Строка счёта окна результата: «Чёрные 36 : 35,5 Белые».</summary>
     /// <remarks>
+    /// <para>
     /// Счёт берётся из того же итога, что и панель (<see cref="CurrentScore"/>), по выбранной системе
     /// подсчёта. Дробная часть печатается через запятую, как коми в подписи: «35,5».
+    /// </para>
+    /// <para>
+    /// Сдача и лимит ходов решают партию независимо от счёта доски (<see cref="DecisiveWinner"/>):
+    /// в этих случаях строка называет победителя по способу завершения, а не числа, которые могли бы
+    /// указать на другую сторону. У недоигранной партии счёт не принят — строка пуста.
+    /// </para>
     /// </remarks>
     public string ResultScoreLine
     {
         get
         {
+            if (NeedsScoreConfirmation)
+            {
+                return string.Empty;
+            }
+
+            if (DecisiveWinner() is { } decisive)
+            {
+                var side = decisive == StoneColor.Black ? "Чёрные" : "Белые";
+                var reason = Views.GameStatusLines.FinishReason(Status);
+
+                return string.IsNullOrEmpty(reason)
+                    ? $"{side} победили"
+                    : $"{side} победили · {reason}";
+            }
+
             var score = CurrentScore;
             var chinese = ScoringRule == Core.ScoringRule.Chinese;
             var black = chinese ? score.BlackArea : score.BlackTerritoryPoints;
@@ -794,10 +816,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Строки предварительного счёта окна «Подробности партии».</summary>
     /// <remarks>
+    /// <para>
     /// Каждая строка — «состав — итог»: у чёрных пленные и территория, у белых ещё коми, последняя
     /// строка называет итог по выбранной системе подсчёта. Числа берутся из <see cref="CurrentScore"/>:
     /// второго подсчёта в проекте нет. В китайской системе пленные не входят в очки, поэтому
     /// называются камни и территория.
+    /// </para>
+    /// <para>
+    /// При сдаче или лимите ходов итог называет победителя по способу завершения: иначе рядом
+    /// с «Победили чёрные» стоял бы перевес белых по доске.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<KeyValuePair<string, string>> DetailsScoreRows
     {
@@ -815,9 +843,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 : $"Белые · {score.WhitePrisoners} {PrisonerCount(score.WhitePrisoners)} + {score.WhiteTerritory} {TerritoryCount(score.WhiteTerritory)} + {KomiText} коми";
             var winner = score.Winner;
             var margin = Margin;
-            var total = winner == StoneColor.Empty || margin <= 0
-                ? "Ничья"
-                : $"{(winner == StoneColor.Black ? "Чёрные" : "Белые")} +{NumberText(margin)}";
+            var total = DecisiveWinner() is { } decisive
+                ? $"Победа {(decisive == StoneColor.Black ? "чёрных" : "белых")}"
+                : winner == StoneColor.Empty || margin <= 0
+                    ? "Ничья"
+                    : $"{(winner == StoneColor.Black ? "Чёрные" : "Белые")} +{NumberText(margin)}";
 
             List<KeyValuePair<string, string>> rows =
             [

@@ -38,14 +38,6 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class GameResultBanner : UserControl
 {
-    /// <summary>Классы цвета баннера: ставятся по признаку <see cref="GameTone"/>.</summary>
-    private static readonly (GameTone Tone, string Class)[] ToneClasses =
-    [
-        (GameTone.Win, "result-win"),
-        (GameTone.Loss, "result-loss"),
-        (GameTone.Draw, "result-draw")
-    ];
-
     /// <summary>Класс крупной кнопки для телефона: в настольной раскладке его нет.</summary>
     private const string TouchClass = "touch";
 
@@ -167,6 +159,12 @@ public sealed partial class GameResultBanner : UserControl
                     ? new Avalonia.Thickness(16, 18, 16, 22)
                     : new Avalonia.Thickness(24, 26, 24, 22);
             }
+
+            // Макет result на телефоне: заголовок 25 px вместо 30 на столе.
+            if (this.FindControl<TextBlock>("ResultHeadline") is { } headline)
+            {
+                headline.FontSize = value ? 25 : 30;
+            }
         }
     }
 
@@ -186,12 +184,13 @@ public sealed partial class GameResultBanner : UserControl
         var show = GameStatusLines.ShowOutcome(_viewModel.HasOutcome);
         var headline = _viewModel.ResultHeadline;
         var scoreLine = _viewModel.ResultScoreLine;
+        var detail = _viewModel.ResultDetail;
         var caption = _viewModel.ResultCaption;
         var unfinished = _viewModel.NeedsScoreConfirmation;
 
         // Итог сменился (новая партия, другой результат) — закрытие снимается. Пока итога нет,
         // заголовок пуст, и это тоже «другой итог»: начатая партия отменяет решение игрока.
-        if (!string.Equals(OutcomeKey(headline, scoreLine, caption), _dismissedOutcome, StringComparison.Ordinal))
+        if (!string.Equals(OutcomeKey(headline, scoreLine, detail, caption), _dismissedOutcome, StringComparison.Ordinal))
         {
             _dismissedOutcome = null;
         }
@@ -206,6 +205,15 @@ public sealed partial class GameResultBanner : UserControl
         if (this.FindControl<TextBlock>("ResultScoreLine") is { } scoreText)
         {
             scoreText.Text = scoreLine;
+            scoreText.IsVisible = !unfinished;
+        }
+
+        // Недоигранная партия показывает пояснение «счёт не принят»: заголовка без причины
+        // игроку мало (N2 отчёта QA 2026-10-17).
+        if (this.FindControl<TextBlock>("ResultDetail") is { } detailText)
+        {
+            detailText.Text = detail;
+            detailText.IsVisible = unfinished;
         }
 
         if (this.FindControl<TextBlock>("ResultCaption") is { } captionText)
@@ -244,14 +252,6 @@ public sealed partial class GameResultBanner : UserControl
         if (this.FindControl<Button>("LeaveNetworkButton") is { } leaveNetwork)
         {
             leaveNetwork.IsVisible = _viewModel.IsNetworkGame;
-        }
-
-        if (this.FindControl<Border>("BannerCard") is { } card)
-        {
-            foreach (var (tone, name) in ToneClasses)
-            {
-                card.Classes.Set(name, tone == _viewModel.ResultTone);
-            }
         }
     }
 
@@ -297,7 +297,11 @@ public sealed partial class GameResultBanner : UserControl
         }
 
         _dismissedOutcome = _viewModel is { } viewModel
-            ? OutcomeKey(viewModel.ResultHeadline, viewModel.ResultScoreLine, viewModel.ResultCaption)
+            ? OutcomeKey(
+                viewModel.ResultHeadline,
+                viewModel.ResultScoreLine,
+                viewModel.ResultDetail,
+                viewModel.ResultCaption)
             : null;
 
         IsVisible = false;
@@ -314,13 +318,14 @@ public sealed partial class GameResultBanner : UserControl
         ReviewRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Ключ итога: заголовок, строка счёта и подпись — то, что игрок видит на карточке.</summary>
+    /// <summary>Ключ итога: заголовок, строка счёта, пояснение и подпись — то, что видит игрок.</summary>
     /// <param name="headline">Крупная строка итога.</param>
     /// <param name="scoreLine">Строка счёта.</param>
+    /// <param name="detail">Пояснение недоигранной партии.</param>
     /// <param name="caption">Подпись системы подсчёта и коми.</param>
     /// <returns>Текст итога, по которому видно, тот же он или сменился.</returns>
-    private static string OutcomeKey(string headline, string scoreLine, string caption) =>
-        $"{headline}\n{scoreLine}\n{caption}";
+    private static string OutcomeKey(string headline, string scoreLine, string detail, string caption) =>
+        $"{headline}\n{scoreLine}\n{detail}\n{caption}";
 
     /// <summary>Подписывает кнопку карточки на обработчик нажатия.</summary>
     /// <param name="name">Имя кнопки в разметке.</param>

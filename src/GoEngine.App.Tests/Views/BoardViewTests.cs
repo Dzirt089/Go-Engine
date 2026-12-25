@@ -1834,13 +1834,35 @@ public sealed class BoardViewTests
             content.Arrange(new Avalonia.Rect(0, 0, 380, 780));
         }
 
-        foreach (var name in new[] { "DetailsDialog", "SettingsDialog", "AbortDialog", "FinishDialog" })
+        foreach (var name in new[]
+        {
+            "DetailsDialog", "SettingsDialog", "AbortDialog", "FinishDialog",
+            "ColorDrawDialog", "NetworkStateDialog"
+        })
         {
             var dialog = view.FindControl<Border>(name)!;
 
             Assert.Contains("bottom-sheet", dialog.Classes);
             Assert.Equal(VerticalAlignment.Bottom, dialog.VerticalAlignment);
             Assert.Equal(HorizontalAlignment.Stretch, dialog.HorizontalAlignment);
+        }
+    }
+
+    [Fact]
+    public void Окна_Розыгрыша_Цвета_И_Состояния_Сети_Оформлены_Модальными_Карточками()
+    {
+        // Это тоже окна партии: вместо старого app-banner/app-overlay-card ширины 420 —
+        // общие модальные карточки 400, как у подтверждений, с тенью модального окна.
+        var (view, _) = Create();
+
+        foreach (var name in new[] { "ColorDrawDialog", "NetworkStateDialog" })
+        {
+            var dialog = view.FindControl<Border>(name)!;
+
+            Assert.Contains("app-modal-card", dialog.Classes);
+            Assert.Equal(400, dialog.MaxWidth);
+            Assert.DoesNotContain("app-banner", dialog.Classes);
+            Assert.DoesNotContain("app-overlay-card", dialog.Classes);
         }
     }
 

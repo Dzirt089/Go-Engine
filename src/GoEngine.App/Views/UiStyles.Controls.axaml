@@ -330,13 +330,8 @@
     <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
   </Style>
 
-  <!-- Карточка результата в панели: та же поверхность, что у баннера, плюс мягкая тень —
-       итог должен читаться как отдельный блок, а не как ещё одна строка текста. Тона
-       (result-win/loss/draw) задаёт код вида ниже; здесь только форма. -->
-  <Style Selector="Border.result-card">
-    <Setter Property="BoxShadow" Value="{DynamicResource AppShadowCard}" />
-  </Style>
-
+  <!-- Тон баннера (result-win/loss/draw) задаёт код вида ниже; здесь только форма.
+       Модальная карточка результата тень и фон берёт из Border.app-modal-card. -->
   <Style Selector="Border.app-banner.result-win">
     <Setter Property="Background" Value="{DynamicResource AppWinSoftBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppWinBorderBrush}" />

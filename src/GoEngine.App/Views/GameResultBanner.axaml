@@ -41,11 +41,19 @@
       <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <Style Selector="TextBlock.result-detail">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
   </UserControl.Styles>
 
   <Border x:Name="Overlay" Classes="app-overlay">
     <Border x:Name="BannerCard"
-            Classes="app-modal-card result-card"
+            Classes="app-modal-card"
             MaxWidth="440"
             Margin="12"
             Padding="24,26,24,22"
@@ -62,6 +70,11 @@
 
         <TextBlock x:Name="ResultScoreLine"
                    Classes="result-score" />
+
+        <!-- Пояснение недоигранной партии: счёт не принят, пока позицию нельзя считать. -->
+        <TextBlock x:Name="ResultDetail"
+                   Classes="result-detail"
+                   IsVisible="False" />
 
         <TextBlock x:Name="ResultCaption"
                    Classes="result-caption" />
