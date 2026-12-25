@@ -413,6 +413,11 @@ public sealed partial class ShellView : UserControl
         {
             _content.IsVisible = !IsAboutShown && !IsGlossaryShown;
         }
+
+        // Оболочка перестраивает обрамление при смене слоя: на телефоне нижняя навигация обязана
+        // уйти под модальную карточку «О программе», иначе остаётся видимой и кликабельной поверх
+        // затемнения, а шторка снизу перекрыта. Словарь — вложенный экран, навигация остаётся.
+        UpdateChrome();
     }
 
     /// <summary>Показывает подтверждение выхода из игры.</summary>
@@ -1164,7 +1169,9 @@ public sealed partial class ShellView : UserControl
 
         if (_mobileNav is not null)
         {
-            _mobileNav.IsVisible = _layout == LayoutMode.Mobile;
+            // Модальная карточка «О программе» перекрывает экран целиком, поэтому на телефоне
+            // нижняя навигация под ней не рисуется и не ловит нажатия; после закрытия возвращается.
+            _mobileNav.IsVisible = _layout == LayoutMode.Mobile && !IsAboutShown;
         }
     }
 

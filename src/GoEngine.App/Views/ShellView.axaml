@@ -373,19 +373,6 @@
       </Panel>
     </Grid>
 
-    <!-- «О программе» по макету about: модальная карточка 460 на затемнении поверх всего окна,
-         включая шапку и нижнюю навигацию (как .modal-layer прототипа с inset:0). На телефоне —
-         шторка строго у нижнего края экрана, класс bottom-sheet ставит ApplyLayout. Закрывается
-         кнопкой «Закрыть» карточки и системным «Назад». -->
-    <Border x:Name="AboutOverlay"
-            Grid.Row="0"
-            Grid.RowSpan="3"
-            IsVisible="False"
-            KeyboardNavigation.TabNavigation="Cycle"
-            Classes="app-overlay">
-      <views:AboutView x:Name="AboutArea" />
-    </Border>
-
     <!-- Словарь терминов: вложенный экран раздела «Обучение», как «О программе» у «Меню».
          Открывается кнопкой в панели урока; нижняя навигация остаётся видимой. -->
     <Border x:Name="GlossaryOverlay"
@@ -589,6 +576,21 @@
                 Margin="8,0,0,0"
                 VerticalAlignment="Center" />
       </Grid>
+    </Border>
+
+    <!-- «О программе» по макету about: модальная карточка 460 на затемнении поверх всего окна,
+         включая шапку и нижнюю навигацию (как .modal-layer прототипа с inset:0). Объявлена после
+         MobileNav и UpdateHost: в Grid порядок детей задаёт порядок отрисовки, поэтому оверлей лежит
+         выше навигации, а не под ней; на телефоне шторка bottom-sheet прижата к нижнему краю окна.
+         Нижнюю навигацию на время About прячет ещё и UpdateChrome. Закрывается кнопкой «Закрыть»
+         карточки и системным «Назад». -->
+    <Border x:Name="AboutOverlay"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
+            Classes="app-overlay">
+      <views:AboutView x:Name="AboutArea" />
     </Border>
 
     <!-- Подтверждение выхода: выход закрывает программу, поэтому спрашиваем — случайное нажатие

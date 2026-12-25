@@ -675,6 +675,43 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Экран_О_Программе_На_Телефоне_Перекрывает_Навигацию_И_Прячет_Её()
+    {
+        // Регрессия ревью Task 11: AboutOverlay был объявлен раньше MobileNav и лежал под ним,
+        // а навигация оставалась видимой и кликабельной поверх затемнения. Оверлей обязан быть
+        // выше навигации по порядку детей Grid, а сама навигация — скрыта на время About.
+        var (view, _) = Start();
+        OnPhone(view);
+        var overlay = view.FindControl<Border>("AboutOverlay")!;
+        var nav = view.FindControl<Border>("MobileNav")!;
+        var root = Assert.IsType<Grid>(overlay.Parent);
+
+        Assert.True(nav.IsVisible);
+        Click(view.MenuArea!.FindControl<Button>("AboutRow")!);
+
+        Assert.True(view.IsAboutShown);
+        Assert.False(nav.IsVisible);
+        Assert.True(
+            root.Children.IndexOf(overlay) > root.Children.IndexOf(nav),
+            "AboutOverlay должен быть объявлен после MobileNav и рисоваться поверх него");
+
+        view.HideAbout();
+        Assert.True(nav.IsVisible);
+    }
+
+    [Fact]
+    public void Словарь_Не_Прячет_Нижнюю_Навигацию_Телефона()
+    {
+        // Остальные оверлеи не сломаны: словарь — вложенный экран, нижняя навигация остаётся.
+        var (view, _) = Start();
+        OnPhone(view);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+
+        Assert.True(view.IsGlossaryShown);
+        Assert.True(view.FindControl<Border>("MobileNav")!.IsVisible);
+    }
+
+    [Fact]
     public void Словарь_Терминов_Открывается_Из_Общего_Меню()
     {
         var (view, _) = Start();
