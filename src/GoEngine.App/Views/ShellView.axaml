@@ -425,7 +425,7 @@
             <TextBlock x:Name="GlossaryTitle"
                        Grid.Column="1"
                        Classes="app-title glossary-title"
-                       Margin="12,0,0,0"
+                       Margin="14,0,0,0"
                        Text="Словарь терминов" />
 
             <!-- Переключатель скина в шапке словаря: как в макете glossary, две капли в пилюле. -->

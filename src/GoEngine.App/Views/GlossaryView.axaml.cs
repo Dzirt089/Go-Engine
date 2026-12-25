@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Views;
@@ -14,11 +15,14 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class GlossaryView : UserControl
 {
-    /// <summary>Ширина, ниже которой раскладка становится телефонной.</summary>
-    private const double CompactWidth = 600;
-
     /// <summary>Ширина колонки словаря на столе по макету.</summary>
     private const double MaximumInnerWidth = 720;
+
+    /// <summary>Поля тела на столе по макету.</summary>
+    private const double PageMargin = 34;
+
+    /// <summary>Поля тела на телефоне по макету.</summary>
+    private const double CompactPageMargin = 14;
 
     private readonly Border? _body;
     private readonly Grid? _inner;
@@ -58,16 +62,19 @@ public sealed partial class GlossaryView : UserControl
     /// <summary>Включена телефонная раскладка: колонка на всю ширину, поля и кегль меньше.</summary>
     public bool IsCompactLayout => _compact;
 
-    /// <summary>Раскладывает словарь по ширине вида: колонка 720 на столе, на всю ширину на телефоне.</summary>
+    /// <summary>Раскладывает словарь по ширине вида: колонка не шире 720, на всю ширину на телефоне.</summary>
     /// <param name="width">Ширина вида; 0 — размер ещё не известен.</param>
     /// <remarks>
     /// Решение принимает оболочка по ширине вида и передаёт сюда — так же устроены главный экран,
-    /// настройка партии, меню и лобби. На узкой ширине колонка теряет фиксированную ширину 720,
-    /// поля становятся телефонными (14/12/14/16), поиск и карточка получают класс compact.
+    /// настройка партии, меню и лобби. Порог телефонной раскладки — тот же
+    /// <see cref="BoardLayoutRules.NarrowWidth"/>, что у оболочки: иначе на ширине 600–759
+    /// получались бы мобильная шапка и настольная колонка с полями 34, не помещающаяся в окно.
+    /// На столе колонка ограничена и шириной вида за вычетом полей (как max-width: 100% макета).
     /// </remarks>
     public void ApplyLayout(double width)
     {
-        var compact = width > 0 && width < CompactWidth;
+        var widthKnown = width > 0;
+        var compact = widthKnown && width < BoardLayoutRules.NarrowWidth;
 
         _compact = compact;
 
@@ -75,10 +82,21 @@ public sealed partial class GlossaryView : UserControl
         _searchBox?.Classes.Set("compact", compact);
         _card?.Classes.Set("compact", compact);
 
-        if (_inner is not null)
+        if (_inner is null)
         {
-            _inner.Width = compact ? double.NaN : MaximumInnerWidth;
-            _inner.HorizontalAlignment = compact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            return;
         }
+
+        if (compact)
+        {
+            _inner.Width = double.NaN;
+            _inner.HorizontalAlignment = HorizontalAlignment.Stretch;
+            return;
+        }
+
+        _inner.HorizontalAlignment = HorizontalAlignment.Center;
+        _inner.Width = widthKnown
+            ? Math.Min(MaximumInnerWidth, Math.Max(width - (2 * PageMargin), 0))
+            : MaximumInnerWidth;
     }
 }

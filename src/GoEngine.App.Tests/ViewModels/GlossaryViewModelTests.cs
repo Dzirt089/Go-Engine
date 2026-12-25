@@ -44,20 +44,33 @@ public sealed class GlossaryViewModelTests
     }
 
     [Fact]
-    public void Термины_Уроков_Ссылаются_На_Уроки()
+    public void Термины_Уроков_Ссылаются_На_Уроки_Чипами()
     {
         var model = new GlossaryViewModel();
 
-        Assert.Contains(model.Terms, term => term.Lessons.StartsWith("Уроки:", StringComparison.Ordinal));
+        Assert.Contains(model.Terms, term => term.LessonChips.Count > 0);
+        Assert.All(
+            model.Terms.SelectMany(term => term.LessonChips),
+            chip => Assert.Matches(@"^Урок \d+$", chip));
     }
 
     [Fact]
-    public void Ссылка_Называет_Урок_Словами()
+    public void Ссылка_Называет_Урок_Номером()
     {
         var model = new GlossaryViewModel();
         var atari = model.Terms.First(term => term.Name == "Атари");
+        var eye = model.Terms.First(term => term.Name == "Глаз");
 
-        Assert.Contains("Атари", atari.Lessons, StringComparison.Ordinal);
+        Assert.Equal(["Урок 1", "Урок 3"], atari.LessonChips);
+        Assert.Equal("Урок 1 · Урок 3", atari.LessonChip);
+        Assert.Equal(["Урок 2"], eye.LessonChips);
+        Assert.Equal("Урок 2", eye.LessonChip);
+    }
+
+    [Fact]
+    public void У_Строки_Словаря_Нет_Старой_Строки_Уроков()
+    {
+        Assert.Null(typeof(GlossaryLine).GetProperty("Lessons"));
     }
 
     [Fact]

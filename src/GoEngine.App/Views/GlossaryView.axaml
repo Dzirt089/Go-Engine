@@ -70,7 +70,7 @@
 
   <Border x:Name="GlossaryBody" Classes="glossary-body">
     <Grid x:Name="GlossaryInner"
-          Width="720"
+          MaxWidth="720"
           HorizontalAlignment="Center"
           RowDefinitions="Auto,*"
           RowSpacing="12">

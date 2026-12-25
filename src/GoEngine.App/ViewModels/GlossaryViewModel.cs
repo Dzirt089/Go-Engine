@@ -8,13 +8,12 @@ namespace GoEngine.App.ViewModels;
 /// <param name="Name">Название термина по-русски.</param>
 /// <param name="Original">Оригинал: японское или китайское слово; пусто — оригинала нет.</param>
 /// <param name="Text">Объяснение по-русски.</param>
-/// <param name="Lessons">Где термин разбирается: «Уроки: …» или пусто.</param>
-public readonly record struct GlossaryLine(string Name, string Original, string Text, string Lessons)
+public readonly record struct GlossaryLine(string Name, string Original, string Text)
 {
     /// <summary>Чипы уроков по макету: «Урок 1», «Урок 3»; пусто — термин вне уроков.</summary>
     public IReadOnlyList<string> LessonChips { get; init; } = [];
 
-    /// <summary>Текст чипа урока в строке: «Урок 2» или «Урок 1 · Урок 3»; пусто — термин вне уроков.</summary>
+    /// <summary>Текст чипа урока в строке: «Урок 2» или «Урок 12»; пусто — термин вне уроков.</summary>
     public string LessonChip => LessonChips.Count == 0 ? string.Empty : string.Join(" · ", LessonChips);
 }
 
@@ -96,22 +95,13 @@ public sealed class GlossaryViewModel : INotifyPropertyChanged
     /// <returns>Строка для вида.</returns>
     private static GlossaryLine ToLine(GoTerm term)
     {
-        var titles = term.Lessons
-            .Select(id => LessonLibrary.ById(id)?.Title)
-            .Where(title => !string.IsNullOrWhiteSpace(title))
-            .ToArray();
-
-        var where = titles.Length > 0
-            ? "Уроки: " + string.Join(", ", titles)
-            : string.Empty;
-
         var chips = term.Lessons
             .Where(LessonNumbers.ContainsKey)
             .Select(id => $"Урок {LessonNumbers[id]}")
             .ToList()
             .AsReadOnly();
 
-        return new GlossaryLine(term.Name, term.Original, term.Text, where)
+        return new GlossaryLine(term.Name, term.Original, term.Text)
         {
             LessonChips = chips
         };

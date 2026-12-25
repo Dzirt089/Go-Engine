@@ -917,7 +917,7 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    /// <summary>Отмечает активный скин на переключателе в шапке обучения.</summary>
+    /// <summary>Отмечает активный скин на переключателях в шапках обучения и словаря.</summary>
     private void UpdateStudyThemeState()
     {
         var actual = Application.Current?.ActualThemeVariant;

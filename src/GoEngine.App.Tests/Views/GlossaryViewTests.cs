@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using GoEngine.AI;
@@ -135,19 +137,82 @@ public sealed class GlossaryViewTests
     }
 
     [Fact]
-    public void Шапка_Словаря_Показывает_Заголовок()
+    public void Шапка_Словаря_Показывает_Заголовок_И_Переключатель_Скина()
     {
-        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
-        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
-        var view = new ShellView(shell);
+        var (view, _) = CreateShell();
+        var bar = view.FindControl<Border>("GlossaryTopBar");
         var title = view.FindControl<TextBlock>("GlossaryTitle");
         var back = view.FindControl<Button>("GlossaryBackButton");
+        var cedar = view.FindControl<Button>("GlossaryThemeCedarButton");
+        var obsidian = view.FindControl<Button>("GlossaryThemeObsidianButton");
 
+        Assert.NotNull(bar);
         Assert.NotNull(title);
         Assert.NotNull(back);
+        Assert.NotNull(cedar);
+        Assert.NotNull(obsidian);
+        Assert.Contains("glossary-topbar", bar!.Classes);
         Assert.Equal("Словарь терминов", title!.Text);
         Assert.Contains("app-title", title.Classes);
+        Assert.Contains("glossary-title", title.Classes);
         Assert.Contains("app-icon", back!.Classes);
+        Assert.Contains("app-icon-btn", back.Classes);
+        Assert.Equal("Тёплый кедр", AutomationProperties.GetName(cedar!));
+        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian!));
+        Assert.All(new[] { cedar, obsidian }, button => Assert.Contains("glossary-swatch", button!.Classes));
+        Assert.All(
+            new[] { cedar, obsidian },
+            button => Assert.Contains(
+                button!.GetLogicalDescendants().OfType<Border>(),
+                drop => drop.Classes.Contains("glossary-drop")));
+    }
+
+    [Fact]
+    public void Капли_Скина_В_Шапке_Словаря_Меняют_Тему_И_Отмечают_Активную()
+    {
+        var (view, shell) = CreateShell();
+        var cedar = view.FindControl<Button>("GlossaryThemeCedarButton")!;
+        var obsidian = view.FindControl<Button>("GlossaryThemeObsidianButton")!;
+
+        Click(obsidian);
+
+        Assert.True(shell.IsDarkTheme);
+        Assert.Contains("active", obsidian.Classes);
+        Assert.DoesNotContain("active", cedar.Classes);
+        Assert.Equal("выбрано", AutomationProperties.GetItemStatus(obsidian));
+        Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(cedar));
+
+        Click(cedar);
+
+        Assert.True(shell.IsLightTheme);
+        Assert.Contains("active", cedar.Classes);
+        Assert.DoesNotContain("active", obsidian.Classes);
+        Assert.Equal("выбрано", AutomationProperties.GetItemStatus(cedar));
+        Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(obsidian));
+    }
+
+    [Fact]
+    public void На_Телефоне_Шапка_Словаря_Компактная_А_Колонка_На_Всю_Ширину()
+    {
+        var (view, _) = CreateShell();
+
+        Place(view, 380, 780);
+
+        Assert.Contains("compact", view.FindControl<Border>("GlossaryTopBar")!.Classes);
+        Assert.Contains("compact", view.FindControl<TextBlock>("GlossaryTitle")!.Classes);
+        Assert.True(view.FindControl<GlossaryView>("GlossaryArea")!.IsCompactLayout);
+    }
+
+    [Fact]
+    public void В_Настольном_Окне_Шапка_Словаря_Не_Компактная()
+    {
+        var (view, _) = CreateShell();
+
+        Place(view, 920, 720);
+
+        Assert.DoesNotContain("compact", view.FindControl<Border>("GlossaryTopBar")!.Classes);
+        Assert.DoesNotContain("compact", view.FindControl<TextBlock>("GlossaryTitle")!.Classes);
+        Assert.False(view.FindControl<GlossaryView>("GlossaryArea")!.IsCompactLayout);
     }
 
     [Fact]
@@ -187,6 +252,44 @@ public sealed class GlossaryViewTests
         Assert.Contains("compact", view.FindControl<Border>("GlossaryBody")!.Classes);
     }
 
+    [Theory]
+    [InlineData(600)]
+    [InlineData(759)]
+    public void На_Ширине_До_760_Раскладка_Телефонная(double width)
+    {
+        var view = new GlossaryView();
+
+        view.ApplyLayout(width);
+
+        Assert.True(view.IsCompactLayout);
+        var inner = view.FindControl<Grid>("GlossaryInner")!;
+        Assert.True(double.IsNaN(inner.Width));
+        Assert.Equal(HorizontalAlignment.Stretch, inner.HorizontalAlignment);
+        Assert.Equal(720, inner.MaxWidth);
+        Assert.Contains("compact", view.FindControl<Border>("GlossaryBody")!.Classes);
+        Assert.Contains("compact", view.FindControl<TextBox>("SearchBox")!.Classes);
+        Assert.Contains("compact", view.FindControl<Border>("TermsCard")!.Classes);
+    }
+
+    [Theory]
+    [InlineData(760, 692)]
+    [InlineData(787, 719)]
+    [InlineData(788, 720)]
+    public void На_Промежуточной_Ширине_Колонка_Помещается(double width, double expectedWidth)
+    {
+        var view = new GlossaryView();
+
+        view.ApplyLayout(width);
+
+        Assert.False(view.IsCompactLayout);
+        var inner = view.FindControl<Grid>("GlossaryInner")!;
+        Assert.Equal(expectedWidth, inner.Width);
+        Assert.True(inner.Width <= width - 68, $"колонка {inner.Width} не помещается в {width} с полями 34");
+        Assert.Equal(720, inner.MaxWidth);
+        Assert.Equal(HorizontalAlignment.Center, inner.HorizontalAlignment);
+        Assert.DoesNotContain("compact", view.FindControl<Border>("GlossaryBody")!.Classes);
+    }
+
     [Fact]
     public void На_Столе_Колонка_Словаря_Не_Шире_720()
     {
@@ -196,7 +299,38 @@ public sealed class GlossaryViewTests
 
         Assert.False(view.IsCompactLayout);
         var inner = view.FindControl<Grid>("GlossaryInner")!;
+        Assert.Equal(720, inner.MaxWidth);
         Assert.Equal(720, inner.Width);
         Assert.Equal(HorizontalAlignment.Center, inner.HorizontalAlignment);
     }
+
+    [Fact]
+    public void Пустой_Поиск_Показывает_Надпись_Ничего_Не_Найдено()
+    {
+        var view = new GlossaryView();
+        var box = view.FindControl<TextBox>("SearchBox")!;
+
+        box.Text = "нет такого термина";
+
+        Assert.True(view.ViewModel.IsEmptyResult);
+        Assert.True(view.FindControl<TextBlock>("EmptyResultText")!.IsVisible);
+    }
+
+    private static (ShellView View, ShellViewModel Shell) CreateShell()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var view = new ShellView(shell);
+        view.SaveTheme = _ => Result.Ok();
+
+        return (view, shell);
+    }
+
+    private static void Place(ShellView view, double width, double height)
+    {
+        view.Measure(new Size(width, height));
+        view.Arrange(new Rect(0, 0, width, height));
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 }
