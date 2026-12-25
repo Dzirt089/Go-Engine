@@ -1025,10 +1025,38 @@ public sealed class ShellStartTests
         view.ShowNetworkLobby();
         Assert.True(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
 
-        Click(view.FindControl<Button>("NetworkBackButton")!);
+        Click(view.NetworkArea!.FindControl<Button>("NetworkBackButton")!);
 
         Assert.False(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
         await view.NetworkCloseTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void На_Телефоне_Сетевое_Лобби_В_Колонку_И_С_Компактной_Шапкой()
+    {
+        var (view, _) = Start();
+        OnPhone(view);
+
+        view.ShowNetworkLobby();
+
+        Assert.True(view.NetworkArea!.IsCompactLayout);
+        Assert.Contains("compact", view.NetworkArea.FindControl<Border>("NetworkTopBar")!.Classes);
+    }
+
+    [Fact]
+    public void Кнопка_Обсидиана_В_Сетевом_Лобби_Меняет_Тему_Оболочки()
+    {
+        var (view, shell) = Start();
+        view.SaveTheme = _ => Result.Ok();
+        OnPhone(view);
+        view.ShowNetworkLobby();
+        var lobby = view.NetworkArea!;
+
+        Click(lobby.FindControl<Button>("SkinObsidianButton")!);
+
+        Assert.True(shell.IsDarkTheme);
+        Assert.Contains("active", lobby.FindControl<Button>("SkinObsidianButton")!.Classes);
+        Assert.DoesNotContain("active", lobby.FindControl<Button>("SkinCedarButton")!.Classes);
     }
 
     [Fact]

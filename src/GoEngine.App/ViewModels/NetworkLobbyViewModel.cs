@@ -24,11 +24,19 @@ public sealed class AvatarChoice
     /// <summary>Номер аватара.</summary>
     public int Id { get; }
 
-    /// <summary>Короткое имя, например «Лиса».</summary>
+    /// <summary>Короткое имя, например «Лисица».</summary>
     public string Name { get; }
 
     /// <summary>Крупный значок для карточки.</summary>
     public string Glyph { get; }
+
+    /// <summary>Первая буква имени — круглая метка гостя в панели заявки.</summary>
+    /// <remarks>Макет network показывает в круге заявки одну букву имени зверя.</remarks>
+    public string Initial => Name.Length > 0 ? Name[..1] : string.Empty;
+
+    /// <summary>Две первые буквы имени — круглая метка зверя в строке комнаты.</summary>
+    /// <remarks>Макет network показывает в круге строки комнаты две буквы: «Ба», «Со», «Вы», «За».</remarks>
+    public string Initials => Name.Length > 1 ? Name[..2] : Name;
 
     /// <inheritdoc />
     public override string ToString() => $"{Glyph} {Name}";
@@ -49,11 +57,22 @@ public sealed class RoomCard
     /// <summary>Аватар хозяина.</summary>
     public AvatarChoice Host { get; }
 
-    /// <summary>Подпись комнаты: аватар, номер и доска.</summary>
-    public string Title => $"{Host.Glyph} {Host.Name} · №{Room.RoomNumber} · {Room.BoardSize}×{Room.BoardSize}";
+    /// <summary>Две буквы аватара хозяина для круглой метки строки комнаты.</summary>
+    public string HostInitials => Host.Initials;
+
+    /// <summary>Подпись комнаты: зверь хозяина и размер доски, как в макете «Барс · 9×9».</summary>
+    public string Title => $"{Host.Name} · {Room.BoardSize}×{Room.BoardSize}";
+
+    /// <summary>Состояние комнаты: место для гостя свободно.</summary>
+    /// <remarks>
+    /// Объявление комнаты в сети не несёт числа игроков: хозяин ждёт одного соперника, поэтому
+    /// найденная комната всегда показывает «свободно · 1/2». Строка вынесена в модель, чтобы
+    /// разметка не собирала текст сама.
+    /// </remarks>
+    public string StatusText => "свободно · 1/2";
 
     /// <inheritdoc />
-    public override string ToString() => Title;
+    public override string ToString() => $"{Title} · {StatusText}";
 }
 
 /// <summary>Лобби сетевой игры: список комнат, создание комнаты и подключение.</summary>
@@ -88,6 +107,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     private string? _error;
     private string _hostRoomText = string.Empty;
     private string _guestRequestText = string.Empty;
+    private string _guestAvatarText = string.Empty;
     private StoneColor _hostColor = StoneColor.Black;
     private StoneColor _guestColor = StoneColor.White;
     private string? _colorDrawText;
@@ -145,6 +165,18 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <summary>Доступные аватары.</summary>
     public IReadOnlyList<AvatarChoice> Avatars => NetworkAvatars.All;
 
+    /// <summary>Подсказка карточки «Создать комнату» из макета.</summary>
+    public string CreateHintText => "Выбери зверя. Потом создай комнату или подключись к другу.";
+
+    /// <summary>Подсказка карточки «Комнаты рядом» из макета.</summary>
+    public string RoomsHintText => "Устройства в этой сети, где уже ждут соперника.";
+
+    /// <summary>Пустое состояние списка комнат из макета.</summary>
+    public string EmptyRoomsText => "Никого рядом? Создай комнату слева — её увидят в этой сети.";
+
+    /// <summary>Подпись созданной комнаты над кодом «KEDR-42».</summary>
+    public string HostRoomCaption => "Комната создана · код";
+
     /// <summary>Найденные комнаты.</summary>
     public IReadOnlyList<RoomCard> Rooms => _roomsView;
 
@@ -161,8 +193,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
 
             _selectedAvatarId = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedAvatarName));
         }
     }
+
+    /// <summary>Имя выбранного зверя для подписи «Твой зверь».</summary>
+    public string SelectedAvatarName => NetworkAvatars.All[SelectedAvatarId].Name;
 
     /// <summary>Размер доски для новой комнаты: 9, 13 или 19.</summary>
     public int SelectedBoardSize
@@ -177,8 +213,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
 
             _selectedBoardSize = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedBoardSizeText));
         }
     }
+
+    /// <summary>Подпись выбранного размера доски, например «9×9».</summary>
+    public string SelectedBoardSizeText => $"{SelectedBoardSize}×{SelectedBoardSize}";
 
     /// <summary>Хозяин создал комнату и ждёт гостя.</summary>
     public bool IsHosting => _hosting;
@@ -195,11 +235,14 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <summary>Текст ошибки или <c>null</c>.</summary>
     public string? ErrorText => _error;
 
-    /// <summary>Подпись созданной комнаты.</summary>
+    /// <summary>Код созданной комнаты вида «KEDR-42».</summary>
     public string HostRoomText => _hostRoomText;
 
-    /// <summary>Кто просится в комнату.</summary>
+    /// <summary>Кто просится в комнату, например «Енот просится в комнату».</summary>
     public string GuestRequestText => _guestRequestText;
+
+    /// <summary>Первая буква имени гостя для круглой метки в панели заявки.</summary>
+    public string GuestAvatarText => _guestAvatarText;
 
     /// <summary>Адрес хозяина для ручного подключения; <c>null</c>, пока комната не создана.</summary>
     public string? HostAddress => _host?.Room?.HostAddress;
@@ -290,7 +333,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             _host = host;
             _hosting = true;
             published = true;
-            _hostRoomText = $"Комната №{result.Value!.RoomNumber}";
+            _hostRoomText = RoomCodeLabel(result.Value!.RoomNumber);
             SetStatus("Комната создана. Ждём друга…");
             OnPropertyChanged(nameof(IsHosting));
             OnPropertyChanged(nameof(HostRoomText));
@@ -656,7 +699,11 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         OnPropertyChanged(nameof(HasRooms));
     }
 
-    private void OnGuestJoinRequested(object? sender, GuestJoinRequestEventArgs e) =>
+    /// <summary>Гость постучался в комнату: показывается панель «… просится в комнату».</summary>
+    /// <param name="sender">Хозяин комнаты.</param>
+    /// <param name="e">Номер зверя гостя и его адрес; адрес на экран не попадает.</param>
+    /// <remarks>Internal — чтобы панель заявки проверялась без живого гостя.</remarks>
+    internal void OnGuestJoinRequested(object? sender, GuestJoinRequestEventArgs e) =>
         Dispatch(() =>
         {
             _guestAvatarId = e.GuestAvatarId;
@@ -666,11 +713,14 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             _hostColor = StoneColor.Black;
             _guestColor = StoneColor.White;
             _colorDrawText = "Цвета разыграете в начале партии: нигири.";
-            _guestRequestText = GuestRequestLabel(AvatarOf(e.GuestAvatarId));
+            var guest = AvatarOf(e.GuestAvatarId);
+            _guestRequestText = GuestRequestLabel(guest);
+            _guestAvatarText = guest.Initial;
             _joinRequestVisible = true;
             SetStatus($"{_guestRequestText} Пустить?");
             OnPropertyChanged(nameof(IsJoinRequestVisible));
             OnPropertyChanged(nameof(GuestRequestText));
+            OnPropertyChanged(nameof(GuestAvatarText));
             OnPropertyChanged(nameof(ColorDrawText));
         });
 
@@ -690,8 +740,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             // иначе хозяин видел бы заявку, на которую уже некому ответить (R-007).
             _joinRequestVisible = false;
             _colorDrawText = null;
+            _guestRequestText = string.Empty;
+            _guestAvatarText = string.Empty;
             OnPropertyChanged(nameof(IsJoinRequestVisible));
             OnPropertyChanged(nameof(ColorDrawText));
+            OnPropertyChanged(nameof(GuestRequestText));
+            OnPropertyChanged(nameof(GuestAvatarText));
             SetStatus("Гость закрыл соединение. Ждём другого.");
         });
 
@@ -836,21 +890,26 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <param name="guestColor">Цвет гостя.</param>
     /// <returns>«Ты — чёрные · соперник — белые».</returns>
     /// <remarks>
-    /// Имена-звери у обоих игроков могут совпасть: роли названы явно, чтобы «два Лиса»
+    /// Имена-звери у обоих игроков могут совпасть: роли названы явно, чтобы «две Лисицы»
     /// не запутали ребёнка (R-010).
     /// </remarks>
     internal static string ColorDrawLabel(StoneColor hostColor, StoneColor guestColor) =>
         $"Ты — {ColorName(hostColor)} · соперник — {ColorName(guestColor)}";
 
-    /// <summary>Подпись заявки гостя с явной ролью.</summary>
+    /// <summary>Подпись заявки гостя по макету: зверь и просьба в комнату.</summary>
     /// <param name="guest">Выбранный гостем зверь.</param>
-    /// <returns>«Соперник 🦊 Лиса хочет играть!».</returns>
+    /// <returns>«Енот просится в комнату».</returns>
     internal static string GuestRequestLabel(AvatarChoice guest)
     {
         ArgumentNullException.ThrowIfNull(guest);
 
-        return $"Соперник {guest} хочет играть!";
+        return $"{guest.Name} просится в комнату";
     }
+
+    /// <summary>Код комнаты для ребёнка по макету: «KEDR-42».</summary>
+    /// <param name="roomNumber">Номер комнаты.</param>
+    /// <returns>Код вида «KEDR-{номер}».</returns>
+    internal static string RoomCodeLabel(int roomNumber) => $"KEDR-{roomNumber}";
 
     private static string ColorName(StoneColor color) =>
         color == StoneColor.Black ? "чёрные" : "белые";

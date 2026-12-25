@@ -60,23 +60,125 @@ public sealed class NetworkLobbyViewModelTests
     [Fact]
     public void Розыгрыш_Цвета_Называет_Роли_Без_Имён_Зверей()
     {
-        // R-010: звери у обоих могут совпасть (например, оба выбрали «Лису»), поэтому роли и цвета названы явно.
+        // R-010: звери у обоих могут совпасть (например, оба выбрали «Лисицу»), поэтому роли и цвета названы явно.
         var text = NetworkLobbyViewModel.ColorDrawLabel(StoneColor.Black, StoneColor.White);
 
         Assert.Contains("Ты — чёрные", text, StringComparison.Ordinal);
         Assert.Contains("соперник — белые", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Лиса", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Лисица", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Заявка_Гостя_Называет_Роль_Соперника()
+    public void Заявка_Гостя_Называет_Зверя_И_Просит_В_Комнату()
     {
-        var guest = NetworkAvatars.All[0];
+        var guest = NetworkAvatars.All[1];
 
         var text = NetworkLobbyViewModel.GuestRequestLabel(guest);
 
-        Assert.StartsWith("Соперник", text, StringComparison.Ordinal);
-        Assert.Contains(guest.Name, text, StringComparison.Ordinal);
+        Assert.Equal("Енот просится в комнату", text);
+    }
+
+    [Fact]
+    public void Аватары_Лобби_Содержат_Восемь_Зверей_Макета()
+    {
+        var names = NetworkAvatars.All.Select(avatar => avatar.Name).ToArray();
+
+        Assert.Equal(
+            ["Лисица", "Енот", "Волк", "Заяц", "Сова", "Барс", "Медведь", "Выдра"],
+            names);
+    }
+
+    [Fact]
+    public async Task Карточка_Комнаты_Показывает_Зверя_Размер_И_Свободное_Место()
+    {
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        var room = new RoomInfo(
+            "0123456789abcdef",
+            hostAvatarId: 5,
+            roomNumber: 7,
+            boardSize: 9,
+            tcpPort: 47810,
+            hostAddress: "192.168.1.2",
+            protocolVersion: 2,
+            lastSeen: time.GetUtcNow(),
+            hostFingerprint: new string('a', 64));
+        var card = new RoomCard(room, NetworkAvatars.All[5]);
+
+        Assert.Equal("Барс · 9×9", card.Title);
+        Assert.Equal("свободно · 1/2", card.StatusText);
+        Assert.Equal("Ба", card.HostInitials);
+    }
+
+    [Fact]
+    public async Task Подписи_Выбора_Зверя_И_Размера_Следуют_За_Моделью()
+    {
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+
+        lobby.SelectedAvatarId = 3;
+        lobby.SelectedBoardSize = 13;
+
+        Assert.Equal("Заяц", lobby.SelectedAvatarName);
+        Assert.Equal("13×13", lobby.SelectedBoardSizeText);
+    }
+
+    [Fact]
+    public async Task Подсказки_И_Пустое_Состояние_Лобби_Совпадают_С_Макетом()
+    {
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+
+        Assert.Equal("Выбери зверя. Потом создай комнату или подключись к другу.", lobby.CreateHintText);
+        Assert.Equal("Устройства в этой сети, где уже ждут соперника.", lobby.RoomsHintText);
+        Assert.Equal("Никого рядом? Создай комнату слева — её увидят в этой сети.", lobby.EmptyRoomsText);
+        Assert.Equal("Комната создана · код", lobby.HostRoomCaption);
+    }
+
+    [Fact]
+    public async Task Заявка_Гостя_Показывает_Имя_И_Букву_Гостя()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+
+        lobby.OnGuestJoinRequested(null, new GuestJoinRequestEventArgs(1, "127.0.0.1"));
+
+        Assert.True(lobby.IsJoinRequestVisible);
+        Assert.Equal("Енот просится в комнату", lobby.GuestRequestText);
+        Assert.Equal("Е", lobby.GuestAvatarText);
     }
 
     [Fact]
@@ -153,7 +255,7 @@ public sealed class NetworkLobbyViewModelTests
         await lobby.CreateRoomAsync();
 
         Assert.True(lobby.IsHosting, lobby.ErrorText);
-        Assert.Equal($"Комната №{roomNumber}", lobby.HostRoomText);
+        Assert.Equal($"KEDR-{roomNumber}", lobby.HostRoomText);
     }
 
     [Fact]

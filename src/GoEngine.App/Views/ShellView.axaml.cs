@@ -200,7 +200,6 @@ public sealed partial class ShellView : UserControl
         WireButton("NavMenuButton", OnNavMenuClick);
         WireButton("AboutBackButton", OnAboutBackClick);
         WireButton("GlossaryBackButton", OnGlossaryBackClick);
-        WireButton("NetworkBackButton", OnNetworkBackClick);
         WireButton("ExitCancelButton", OnExitCancelClick);
         WireButton("ExitConfirmButton", OnExitConfirmClick);
         WireButton("NetworkLeaveCancelButton", OnNetworkLeaveCancelClick);
@@ -321,6 +320,13 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Раздел общего меню: оформление, «О программе», словарь и выход.</summary>
     public AppMenuView? MenuArea { get; }
+
+    /// <summary>Открытое сетевое лобби или <c>null</c>, если слой закрыт.</summary>
+    /// <remarks>
+    /// Лобби создаётся при каждом открытии и снимается при закрытии; свойство нужно проверкам
+    /// шапки, раскладки и скина без поиска по визуальному дереву.
+    /// </remarks>
+    public NetworkLobbyView? NetworkArea => _networkArea;
 
     /// <summary>Показан ли сейчас экран «О программе».</summary>
     public bool IsAboutShown => _aboutOverlay?.IsVisible == true;
@@ -849,6 +855,7 @@ public sealed partial class ShellView : UserControl
         HomeArea?.SetTheme(choice);
         AiSetupArea?.SetTheme(choice);
         MenuArea?.SetTheme(choice);
+        _networkArea?.SetTheme(choice);
         UpdateStudyThemeState();
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
@@ -883,6 +890,7 @@ public sealed partial class ShellView : UserControl
             HomeArea?.SetTheme(Shell.Theme);
             AiSetupArea?.SetTheme(Shell.Theme);
             MenuArea?.SetTheme(Shell.Theme);
+            _networkArea?.SetTheme(Shell.Theme);
             UpdateStudyThemeState();
         }
     }
@@ -972,6 +980,7 @@ public sealed partial class ShellView : UserControl
         HomeArea?.ApplyLayout(width);
         AiSetupArea?.ApplyLayout(width);
         MenuArea?.ApplyLayout(width);
+        _networkArea?.ApplyLayout(width);
 
         var layout = BoardLayoutRules.DecideLayoutFor(width, height, OperatingSystem.IsAndroid());
 
@@ -1098,9 +1107,12 @@ public sealed partial class ShellView : UserControl
         {
             // На обучении верхнюю строку заменяет общая шапка StudyHeader с возвратом на
             // главную и сегментами подразделов: вторая строка того же выбора не нужна.
+            // В сетевом лобби свою шапку «← Партия с другом» рисует NetworkLobbyView, поэтому
+            // строка режимов там тоже лишняя.
             _desktopBar.IsVisible = _layout == LayoutMode.Desktop
                 && !Shell.IsHomeMode
-                && !Shell.IsLessonSection;
+                && !Shell.IsLessonSection
+                && _networkOverlay?.IsVisible != true;
         }
 
         if (_mobileNav is not null)
@@ -1330,7 +1342,11 @@ public sealed partial class ShellView : UserControl
         {
             // Зависимости явные: модель партии и генератор оболочки, без скрытого общего генератора.
             _networkArea = new NetworkLobbyView(new NetworkLobbyViewModel(Shell.Game, Shell.Random));
+            _networkArea.SetTheme(Shell.Theme);
+            _networkArea.ApplyLayout(Bounds.Width);
             _networkArea.Closed += OnNetworkClosed;
+            _networkArea.BackRequested += OnNetworkBackRequested;
+            _networkArea.ThemeRequested += OnNetworkThemeRequested;
             _networkHostPanel.Children.Add(_networkArea);
         }
 
@@ -1338,6 +1354,7 @@ public sealed partial class ShellView : UserControl
         _networkReturnHome = Shell.IsHomeSection;
         _networkReturnStudy = Shell.IsLessonMode ? Shell.SelectedStudy : null;
         _networkOverlay.IsVisible = true;
+        UpdateChrome();
         SyncModeButtons();
 
         if (_networkArea is { } networkArea)
@@ -1346,10 +1363,31 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    /// <summary>Закрывает лобби кнопкой «Назад».</summary>
-    /// <param name="sender">Кнопка «Назад».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnNetworkBackClick(object? sender, RoutedEventArgs e) => CloseNetworkLobbyByBack();
+    /// <summary>Лобби попросило закрыться кнопкой «←» в своей шапке.</summary>
+    /// <param name="sender">Вид лобби.</param>
+    /// <param name="e">Признак запроса.</param>
+    private void OnNetworkBackRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        CloseNetworkLobbyByBack();
+    }
+
+    /// <summary>Игрок выбрал скин в шапке лобби.</summary>
+    /// <param name="sender">Вид лобби.</param>
+    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
+    /// <remarks>
+    /// Тему применяет и запоминает модель оболочки (<see cref="ShellViewModel.SelectTheme"/>):
+    /// она поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
+    /// перекрашивает приложение, экраны и пишет файл оформления. Второго пути смены темы нет.
+    /// </remarks>
+    private void OnNetworkThemeRequested(object? sender, ThemeChoice choice)
+    {
+        _ = sender;
+
+        Shell.SelectTheme(choice);
+    }
 
     /// <summary>Лобби закрылось: партия началась или игрок вышел.</summary>
     /// <param name="sender">Лобби.</param>
@@ -1438,6 +1476,8 @@ public sealed partial class ShellView : UserControl
 
         _networkArea = null;
         area.Closed -= OnNetworkClosed;
+        area.BackRequested -= OnNetworkBackRequested;
+        area.ThemeRequested -= OnNetworkThemeRequested;
         _networkHostPanel?.Children.Remove(area);
         return area;
     }
@@ -1474,6 +1514,7 @@ public sealed partial class ShellView : UserControl
             _networkOverlay.IsVisible = false;
         }
 
+        UpdateChrome();
         SyncModeButtons();
     }
 
