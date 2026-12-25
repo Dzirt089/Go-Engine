@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using GoEngine.App.ViewModels;
 using GoEngine.Core;
@@ -28,17 +27,17 @@ public sealed partial class AboutWindow : Window
         }
 
         about.Attach(updates);
-
-        if (this.FindControl<Button>("CloseButton") is not { } closeButton)
-        {
-            throw new DomainException("В окне «О программе» нет кнопки закрытия: разметка повреждена.");
-        }
-
-        closeButton.Click += OnCloseClick;
+        about.CloseRequested += OnCloseRequested;
     }
 
-    /// <summary>Закрывает окно.</summary>
-    /// <param name="sender">Кнопка «Закрыть».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+    /// <summary>Закрывает окно по кнопке «Закрыть» карточки.</summary>
+    /// <param name="sender">Карточка «О программе».</param>
+    /// <param name="e">Признак запроса закрытия; не используется.</param>
+    private void OnCloseRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        Close();
+    }
 }

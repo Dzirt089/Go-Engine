@@ -2,85 +2,247 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="GoEngine.App.Views.AboutView">
 
-  <!-- «О программе»: версия, модели нейросети, логи, сбой прошлого запуска и обновление.
+  <!-- «О программе» по макету about: модальная карточка 460 (на телефоне — шторка снизу).
        Раньше это был третий подраздел настроек, но настройки принадлежат партии, а сведения
        о программе — приложению: на телефоне экран открывается из общего меню, в настольном окне —
        пунктом меню «Справка» (замечание пользователя 2026-10-06; DECISIONS.md, D-075).
 
-       Обновления: версия видна всегда, проверка и установка — по кнопке. Проверка ходит
-       за манифестом в плавающий релиз latest, установка отличается от системы к системе.
+       Обновления: версия видна в заголовке всегда, проверка и установка — по кнопке. Проверка
+       ходит за манифестом в плавающий релиз latest, установка отличается от системы к системе.
        Состояние и ход загрузки берутся у модели обновления, переданной оболочкой, — той же,
        что показывает приглашение в оболочке, поэтому числа здесь и там совпадают. -->
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="16" Spacing="10">
+  <UserControl.Styles>
 
-      <TextBlock x:Name="VersionText" Classes="app-value" />
+    <!-- Знак-камень в шапке карточки: 34×34 по макету about. -->
+    <Style Selector="Border.about-brand-mark">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="Background" Value="{DynamicResource AppStoneBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
 
-      <!-- Состояние моделей нейросети: без этой строки отказ сети виден только по отсутствию
-           уровней с нейросетью, и причину на телефоне узнать нечем. -->
-      <TextBlock x:Name="ModelsText" Classes="app-label" TextWrapping="Wrap" />
+    <Style Selector="Border.about-brand-mark Path">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Stretch" Value="Fill" />
+      <Setter Property="Fill" Value="{DynamicResource AppStoneHighlightBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="6,6,0,0" />
+    </Style>
 
-      <!-- Логи: путь виден всегда, папку открывает настольная голова — на телефоне открывать
-           нечего. -->
-      <TextBlock x:Name="LogsText" Classes="app-label" TextWrapping="Wrap" />
+    <!-- Заголовок карточки по макету about: 16 px полужирный, а не крупный Display экрана. -->
+    <Style Selector="TextBlock.about-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
 
-      <!-- Сбой прошлого запуска: показывается один раз, копия лога остаётся в каталоге логов. -->
-      <TextBlock x:Name="CrashText"
-                 Foreground="{DynamicResource AppDangerBrush}"
-                 TextWrapping="Wrap"
-                 IsVisible="False" />
+    <Style Selector="TextBlock.about-subtitle">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
 
-      <Button x:Name="OpenLogsButton"
-              Content="Открыть папку с логами"
-              Classes="app-action"
-              HorizontalAlignment="Left"
-              IsVisible="False" />
+    <!-- Строка «поле — значение» с тонким разделителем, как .kv в макете about. -->
+    <Style Selector="Border.about-kv-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="0,9" />
+    </Style>
 
-      <!-- Как сообщить о проблеме (G1#10): раньше эти шаги были только во внутренней
-           документации. Теперь они видны там, где игрок и так смотрит версию и путь логов. -->
-      <TextBlock x:Name="ReportProblemTitle"
-                 Classes="app-subtitle"
-                 Text="Как сообщить о проблеме"
-                 Margin="0,8,0,0" />
-      <TextBlock x:Name="ReportProblemText"
-                 Classes="app-label"
-                 TextWrapping="Wrap" />
-      <Button x:Name="CopyReportButton"
-              Content="Скопировать сведения о проблеме"
-              Classes="app-action"
-              HorizontalAlignment="Left" />
-      <!-- Конкретный канал обратной связи (F9): без ссылки игроку некуда прислать сведения. -->
-      <Button x:Name="OpenIssuesButton"
-              Content="Открыть Issues"
-              Classes="app-action"
-              HorizontalAlignment="Left"
-              ToolTip.Tip="https://github.com/Dzirt089/Go-Engine/issues" />
-      <!-- Шаринг лога через системное меню Android; без зарегистрированного действия скрыт. -->
-      <Button x:Name="ShareLogButton"
-              Content="Поделиться логом"
-              Classes="app-action"
-              HorizontalAlignment="Left"
-              IsVisible="False" />
+    <Style Selector="Border.about-kv-row.last">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
 
-      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
-        <Button x:Name="CheckUpdatesButton" Content="Проверить обновления" Classes="app-action" />
-        <Button x:Name="InstallUpdateButton"
-                Content="Скачать и установить"
-                Classes="accent"
-                IsVisible="False" />
-        <Button x:Name="CancelUpdateButton" Content="Отмена" Classes="app-action" IsVisible="False" />
+    <Style Selector="TextBlock.about-kv-label">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.about-kv-value">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Сбой прошлого запуска — чип-предупреждение, не отдельный красный блок. -->
+    <Style Selector="Border.about-crash-chip">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Background" Value="{DynamicResource AppDangerSoftBrush}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="TextBlock.about-crash-text">
+      <Setter Property="Foreground" Value="{DynamicResource AppDangerBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Полоса хода обновления по макету about: тонкая, 5 DIP. -->
+    <Style Selector="ProgressBar.about-update-bar">
+      <Setter Property="Height" Value="5" />
+      <Setter Property="MinHeight" Value="5" />
+    </Style>
+
+    <Style Selector="TextBlock.about-caption">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="15" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <ScrollViewer x:Name="AboutScroller"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalContentAlignment="Center">
+    <Border x:Name="AboutCard"
+            Classes="app-modal-card"
+            MaxWidth="460"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      Spacing="12"
+                      VerticalAlignment="Center">
+            <Border x:Name="AboutBrandMark" Classes="about-brand-mark">
+              <Path Data="M0,3 A5,3 0 1 1 10,3 A5,3 0 1 1 0,3 Z" />
+            </Border>
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <TextBlock x:Name="AboutTitle" Classes="app-title about-title" />
+              <TextBlock x:Name="AboutSubtitle"
+                         Classes="about-subtitle"
+                         Text="Игра го · офлайн" />
+            </StackPanel>
+          </StackPanel>
+
+          <Button x:Name="AboutCloseIconButton"
+                  Grid.Column="1"
+                  Classes="app-icon-btn"
+                  AutomationProperties.Name="Закрыть"
+                  ToolTip.Tip="Закрыть">
+            <Path Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
+          </Button>
+        </Grid>
+
+        <!-- Сбой прошлого запуска: показывается один раз, копия лога остаётся в каталоге логов. -->
+        <Border x:Name="CrashChip"
+                Classes="app-chip about-crash-chip"
+                IsVisible="False">
+          <TextBlock x:Name="CrashText" Classes="about-crash-text" />
+        </Border>
+
+        <StackPanel Spacing="0">
+
+          <!-- Состояние моделей нейросети: без этой строки отказ сети виден только по отсутствию
+               уровней с нейросетью, и причину на телефоне узнать нечем. -->
+          <Border Classes="about-kv-row">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Grid.Column="0" Classes="about-kv-label" Text="Модели ИИ" />
+              <TextBlock x:Name="ModelsText"
+                         Grid.Column="1"
+                         Classes="about-kv-value"
+                         Margin="12,0,0,0" />
+            </Grid>
+          </Border>
+
+          <Border Classes="about-kv-row">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Grid.Column="0" Classes="about-kv-label" Text="Лицензии" />
+              <TextBlock Grid.Column="1"
+                         Classes="about-kv-value"
+                         Margin="12,0,0,0"
+                         Text="Открытые · THIRD-PARTY-NOTICES" />
+            </Grid>
+          </Border>
+
+          <Border Classes="about-kv-row last">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Grid.Column="0" Classes="about-kv-label" Text="Обновления" />
+              <TextBlock x:Name="UpdateStatusText"
+                         Grid.Column="1"
+                         Classes="about-kv-value"
+                         Margin="12,0,0,0" />
+            </Grid>
+          </Border>
+
+        </StackPanel>
+
+        <!-- Логи: путь виден всегда, папку открывает настольная голова — на телефоне открывать
+             нечего. -->
+        <TextBlock x:Name="LogsText"
+                   Classes="about-caption"
+                   TextWrapping="Wrap" />
+
+        <!-- Ход загрузки и установки: та же модель обновления, что и в приглашении оболочки, —
+             состояние одно на приложение, поэтому проценты здесь и там совпадают. -->
+        <StackPanel Spacing="6">
+          <ProgressBar x:Name="UpdateProgressBar"
+                       Classes="about-update-bar"
+                       Minimum="0"
+                       Maximum="100"
+                       Height="5" />
+          <TextBlock Classes="about-caption"
+                     Text="Проверка обновлений — по нажатию, без фоновой сети." />
+        </StackPanel>
+
+        <!-- Действия карточки: проверка обновления — основная кнопка макета, копирование
+             сведений и логи — второстепенные; на телефоне они переносятся по ширине. -->
+        <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+          <Button x:Name="CheckUpdatesButton"
+                  Content="Проверить обновления"
+                  Classes="app-primary"
+                  Margin="0,0,8,8" />
+          <Button x:Name="InstallUpdateButton"
+                  Content="Обновить сейчас"
+                  Classes="app-primary"
+                  IsVisible="False"
+                  Margin="0,0,8,8" />
+          <Button x:Name="CancelUpdateButton"
+                  Content="Отмена"
+                  Classes="app-action"
+                  IsVisible="False"
+                  Margin="0,0,8,8" />
+          <Button x:Name="CopyReportButton"
+                  Content="Скопировать сведения о проблеме"
+                  Classes="app-action"
+                  Margin="0,0,8,8" />
+          <Button x:Name="OpenLogsButton"
+                  Content="Открыть папку с логами"
+                  Classes="app-ghost"
+                  IsVisible="False"
+                  Margin="0,0,8,8" />
+          <!-- Шаринг лога через системное меню Android; без зарегистрированного действия скрыт. -->
+          <Button x:Name="ShareLogButton"
+                  Content="Поделиться логом"
+                  Classes="app-ghost"
+                  IsVisible="False"
+                  Margin="0,0,8,8" />
+        </WrapPanel>
+
+        <Button x:Name="CloseButton"
+                Content="Закрыть"
+                Classes="app-ghost"
+                HorizontalAlignment="Right"
+                HorizontalContentAlignment="Center" />
+
       </StackPanel>
-
-      <!-- Ход загрузки и установки: та же полоса, что и в приглашении оболочки, — состояние одно
-           на приложение, поэтому проценты здесь и там совпадают. -->
-      <ProgressBar x:Name="UpdateProgressBar"
-                   Minimum="0"
-                   Maximum="100"
-                   Height="8"
-                   IsVisible="False" />
-
-      <TextBlock x:Name="UpdateStatusText" Classes="app-label" TextWrapping="Wrap" />
-
-    </StackPanel>
+    </Border>
   </ScrollViewer>
 </UserControl>

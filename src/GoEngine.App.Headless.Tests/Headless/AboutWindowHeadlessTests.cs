@@ -60,6 +60,47 @@ public sealed class AboutWindowHeadlessTests
     }
 
     [Fact]
+    public void Окно_О_Программе_Показывает_Карточку_460_И_Закрывается_Кнопкой()
+    {
+        var updates = new UpdateViewModel(null);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = new AboutWindow(updates);
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+
+            try
+            {
+                window.Show();
+                Assert.Equal(460, window.Width);
+
+                var about = window.FindControl<AboutView>("AboutArea");
+                Assert.NotNull(about);
+                var card = about!.FindControl<Border>("AboutCard");
+                Assert.NotNull(card);
+                Assert.Contains("app-modal-card", card!.Classes);
+                Assert.Equal(460, card.MaxWidth);
+
+                var close = about.FindControl<Button>("CloseButton");
+                Assert.NotNull(close);
+                close!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                HeadlessScreen.Pump();
+                Assert.True(closed);
+            }
+            finally
+            {
+                if (!closed)
+                {
+                    window.Close();
+                }
+            }
+        });
+    }
+
+    [Fact]
     public async Task Главное_Окно_Открывает_О_Программе_С_Моделью_Оболочки()
     {
         var custom = new UpdateViewModel(null);

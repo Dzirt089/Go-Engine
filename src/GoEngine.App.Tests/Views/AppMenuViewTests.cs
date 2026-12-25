@@ -352,12 +352,12 @@ public sealed class AppMenuViewTests
     public void Версия_В_Меню_И_В_О_Программе_Совпадает()
     {
         // Регрессия QA 2026-10-17: «О программе» показывало 0.2.1, а меню — 0.2.100. Число версии
-        // одно на приложение, поэтому обе строки обязаны называть один и тот же номер.
+        // одно на приложение, поэтому заголовок «О программе» и подпись меню называют один номер.
         var (view, _) = Create();
-        var about = new AboutView().FindControl<TextBlock>("VersionText")!.Text ?? string.Empty;
+        var about = new AboutView().FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty;
         var menu = view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty;
 
-        Assert.Equal($"Go Engine {about["Версия: ".Length..]}", menu);
+        Assert.Equal(about, menu);
     }
 
     /// <summary>Собирает вид общего меню с моделью оболочки на пустой партии.</summary>

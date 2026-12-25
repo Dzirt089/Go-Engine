@@ -373,35 +373,15 @@
       </Panel>
     </Grid>
 
-    <!-- «О программе»: вложенный экран раздела «Меню», а не отдельный раздел навигации.
-         Закрывается кнопкой «Назад»; нижняя навигация остаётся видимой — так игрок понимает,
-         что он внутри «Меню», и может уйти в другой раздел одним нажатием. -->
+    <!-- «О программе» по макету about: модальная карточка 460 на затемнении поверх раздела
+         «Меню» (на телефоне — шторка снизу, класс bottom-sheet ставит ApplyLayout). Закрывается
+         кнопкой «Закрыть» карточки и системным «Назад»; нижняя навигация остаётся видимой. -->
     <Border x:Name="AboutOverlay"
             Grid.Row="1"
             IsVisible="False"
-            Background="{DynamicResource AppBackgroundBrush}">
-      <Grid RowDefinitions="Auto,*">
-        <Border Grid.Row="0"
-                Background="{DynamicResource AppSurfaceBrush}"
-                BorderBrush="{DynamicResource AppBorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="6,6">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <!-- Стрелка нарисована вектором: значкового шрифта в проекте нет. -->
-            <Button x:Name="AboutBackButton"
-                    Classes="app-icon"
-                    AutomationProperties.Name="Назад">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    Data="M14.6,5.2 L7.8,12 L14.6,18.8 L16.7,16.7 L12,12 L16.7,7.3 Z" />
-            </Button>
-            <TextBlock Text="О программе"
-                       Classes="app-subtitle"
-                       VerticalAlignment="Center" />
-          </StackPanel>
-        </Border>
-
-        <views:AboutView x:Name="AboutArea" Grid.Row="1" />
-      </Grid>
+            KeyboardNavigation.TabNavigation="Cycle"
+            Classes="app-overlay">
+      <views:AboutView x:Name="AboutArea" />
     </Border>
 
     <!-- Словарь терминов: вложенный экран раздела «Обучение», как «О программе» у «Меню».

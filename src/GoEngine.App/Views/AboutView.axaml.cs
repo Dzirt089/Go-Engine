@@ -31,6 +31,12 @@ public sealed partial class AboutView : UserControl
     /// <summary>Кнопки, которые выключаются на время проверки, скачивания и установки.</summary>
     private static readonly string[] UpdateButtons = ["CheckUpdatesButton", "InstallUpdateButton"];
 
+    /// <summary>Порог телефонной раскладки: тот же, что у главного экрана и меню.</summary>
+    private const double CompactWidth = 600;
+
+    /// <summary>Класс шторки снизу для карточки на телефоне.</summary>
+    private const string BottomSheetClass = "bottom-sheet";
+
     /// <summary>Модель обновления: приходит от хозяина экрана; <c>null</c> — ещё не передана.</summary>
     private UpdateViewModel? _updates;
 
@@ -67,18 +73,30 @@ public sealed partial class AboutView : UserControl
             copyReportButton.Click += OnCopyReportClick;
         }
 
-        if (this.FindControl<Button>("OpenIssuesButton") is { } issuesButton)
-        {
-            issuesButton.Click += OnOpenIssuesClick;
-        }
-
         if (this.FindControl<Button>("ShareLogButton") is { } shareButton)
         {
             shareButton.Click += OnShareLogClick;
         }
 
+        if (this.FindControl<Button>("CloseButton") is { } closeButton)
+        {
+            closeButton.Click += OnCloseClick;
+        }
+
+        if (this.FindControl<Button>("AboutCloseIconButton") is { } closeIconButton)
+        {
+            closeIconButton.Click += OnCloseClick;
+        }
+
         Refresh();
     }
+
+    /// <summary>Игрок попросил закрыть карточку «О программе».</summary>
+    /// <remarks>
+    /// Карточка одна на оба хозяина: оболочка прячет оверлей, настольное окно закрывается.
+    /// Событие вместо прямого закрытия окна: вид не знает, в каком хозяине показан.
+    /// </remarks>
+    public event EventHandler? CloseRequested;
 
     /// <summary>Передаёт экрану модель обновления и показывает её состояние.</summary>
     /// <param name="updates">Модель обновления хозяина экрана.</param>
@@ -122,36 +140,70 @@ public sealed partial class AboutView : UserControl
         ShowVersion();
         ShowModels();
         ShowLogs();
-        ShowReportProblem();
+        ShowLogSharing();
         RefreshUpdates();
     }
 
-    /// <summary>Показывает шаги сообщения о проблеме: что описать и какой лог приложить.</summary>
+    /// <summary>Перестраивает карточку по ширине хозяина: на телефоне она становится шторкой снизу.</summary>
+    /// <param name="width">Ширина вида.</param>
+    /// <param name="height">Высота вида.</param>
     /// <remarks>
-    /// Локальная часть канала поддержки (G1#10): путь к логам уже показан выше, здесь —
-    /// что написать и что приложить. Пересылка файла на Android требует отдельной головы
-    /// и остаётся за её пределами.
+    /// Порог — 600 точек, как у главного экрана и меню: карточка одна на обе раскладки, меняются
+    /// только выравнивание и класс <c>bottom-sheet</c>. На столе карточка стоит по центру,
+    /// на телефоне прижата к низу и растянута на всю ширину, как модалка макета about.
     /// </remarks>
-    private void ShowReportProblem()
+    public void ApplyLayout(double width, double height)
     {
-        if (this.FindControl<TextBlock>("ReportProblemText") is { } report)
+        var compact = width > 0 && height > 0 && width < CompactWidth;
+
+        if (this.FindControl<Border>("AboutCard") is { } card)
         {
-            report.Text = ProblemReportInstructions;
+            card.Classes.Set(BottomSheetClass, compact);
+            card.HorizontalAlignment = compact
+                ? Avalonia.Layout.HorizontalAlignment.Stretch
+                : Avalonia.Layout.HorizontalAlignment.Center;
+            card.VerticalAlignment = compact
+                ? Avalonia.Layout.VerticalAlignment.Bottom
+                : Avalonia.Layout.VerticalAlignment.Center;
         }
 
+        if (this.FindControl<ScrollViewer>("AboutScroller") is { } scroller)
+        {
+            scroller.VerticalContentAlignment = compact
+                ? Avalonia.Layout.VerticalAlignment.Bottom
+                : Avalonia.Layout.VerticalAlignment.Center;
+        }
+    }
+
+    /// <summary>Показывает кнопку шаринга лога там, где платформа зарегистрировала действие.</summary>
+    /// <remarks>
+    /// Локальная часть канала поддержки (G1#10): путь к логам уже показан выше, а инструкция
+    /// уходит в сведения о проблеме. Пересылка файла на Android требует отдельной головы
+    /// и остаётся за её пределами.
+    /// </remarks>
+    private void ShowLogSharing()
+    {
         if (this.FindControl<Button>("ShareLogButton") is { } shareButton)
         {
             shareButton.IsVisible = LogSharing.IsAvailable;
         }
     }
 
-    /// <summary>Адрес канала обратной связи проекта.</summary>
-    internal const string IssuesUrl = "https://github.com/Dzirt089/Go-Engine/issues";
-
     /// <summary>Инструкция игроку для сообщения о проблеме.</summary>
     private const string ProblemReportInstructions =
         "Опишите шаги, что вы делали, что ожидали и что получилось. Укажите версию из первой строки "
         + "и приложите лог из папки выше (или копию из сообщения о сбое).";
+
+    /// <summary>Закрывает карточку: оболочка прячет оверлей, окно закрывается.</summary>
+    /// <param name="sender">Кнопка «Закрыть» или иконочная кнопка в шапке.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Копирует сведения о проблеме в буфер обмена: версию, модели и путь логов.</summary>
     /// <param name="sender">Кнопка копирования.</param>
@@ -181,70 +233,6 @@ public sealed partial class AboutView : UserControl
             ViewLogMessages.BackgroundOperationFailed(
                 AppLog.For<AboutView>(),
                 "Копирование сведений о проблеме",
-                exception.Message);
-        }
-    }
-
-    /// <summary>Открывает страницу Issues проекта в системном браузере.</summary>
-    /// <param name="sender">Кнопка «Открыть Issues».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnOpenIssuesClick(object? sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-        _ = OpenIssuesAsync();
-    }
-
-    /// <summary>Открывает ссылку на Issues безопасно для вида.</summary>
-    /// <returns>Задача открытия.</returns>
-    /// <remarks>
-    /// Отказ платформы не должен ронять экран: вид пишет причину в лог и остаётся рабочим.
-    /// Без <see cref="TopLevel"/> или <c>Launcher</c> запуск URI недоступен, и причина тоже
-    /// попадает в лог, а не теряется молча (F9).
-    /// </remarks>
-    internal Task OpenIssuesAsync()
-    {
-        if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
-        {
-            return OpenIssuesAsync(uri => launcher.LaunchUriAsync(uri));
-        }
-
-        return OpenIssuesAsync(null);
-    }
-
-    /// <summary>Открывает ссылку на Issues через переданный запуск URI.</summary>
-    /// <param name="launcher">Запуск URI; <c>null</c> — платформа не предоставила лаунчер.</param>
-    /// <returns>Задача открытия.</returns>
-    /// <remarks>
-    /// Вынесено отдельно, чтобы тест мог проверить адрес и ветки отказа без окна и платформы.
-    /// </remarks>
-    internal async Task OpenIssuesAsync(Func<Uri, Task<bool>>? launcher)
-    {
-        try
-        {
-            if (launcher is null)
-            {
-                ViewLogMessages.BackgroundOperationFailed(
-                    AppLog.For<AboutView>(),
-                    "Открытие страницы Issues",
-                    "платформа не предоставила средство открытия ссылок");
-                return;
-            }
-
-            var opened = await launcher(new Uri(IssuesUrl));
-            if (!opened)
-            {
-                ViewLogMessages.BackgroundOperationFailed(
-                    AppLog.For<AboutView>(),
-                    "Открытие страницы Issues",
-                    "платформа не открыла ссылку");
-            }
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            ViewLogMessages.BackgroundOperationFailed(
-                AppLog.For<AboutView>(),
-                "Открытие страницы Issues",
                 exception.Message);
         }
     }
@@ -279,7 +267,7 @@ public sealed partial class AboutView : UserControl
     /// <returns>Версия, состояние моделей, путь логов и подсказка, что описать.</returns>
     internal string ProblemReportText()
     {
-        var version = this.FindControl<TextBlock>("VersionText")?.Text ?? string.Empty;
+        var version = this.FindControl<TextBlock>("AboutTitle")?.Text ?? string.Empty;
         var models = this.FindControl<TextBlock>("ModelsText")?.Text ?? string.Empty;
         var logs = this.FindControl<TextBlock>("LogsText")?.Text ?? string.Empty;
 
@@ -299,13 +287,13 @@ public sealed partial class AboutView : UserControl
     /// </remarks>
     private void ShowVersion()
     {
-        if (this.FindControl<TextBlock>("VersionText") is { } versionText)
+        if (this.FindControl<TextBlock>("AboutTitle") is { } titleText)
         {
-            // Номер — из того же источника, что у проверки обновлений: одна версия на всё
+            // Номер — из того же источника, что у проверки обновлений и меню: одна версия на всё
             // приложение. Строка не собирается заново из отдельных чисел, поэтому трёхзначный
             // патч выпуска (0.2.100) не может превратиться в 0.2.1 (находка QA 2026-10-17).
-            versionText.Text = VersionLine(AppVersion.InformationalVersion, AppVersion.IsOfficialBuild);
-            ToolTip.SetTip(versionText, $"Сборка: {AppVersion.InformationalVersion}");
+            titleText.Text = $"Go Engine {AppVersion.Display}";
+            ToolTip.SetTip(titleText, $"Сборка: {AppVersion.InformationalVersion}");
         }
     }
 
@@ -359,10 +347,17 @@ public sealed partial class AboutView : UserControl
                 : "Логи: файл недоступен, игра работает без записи";
         }
 
-        if (this.FindControl<TextBlock>("CrashText") is { } crashText && AppLog.PreviousCrash is { } crash)
+        if (AppLog.PreviousCrash is { } crash)
         {
-            crashText.Text = crash.Summary;
-            crashText.IsVisible = true;
+            if (this.FindControl<TextBlock>("CrashText") is { } crashText)
+            {
+                crashText.Text = crash.Summary;
+            }
+
+            if (this.FindControl<Border>("CrashChip") is { } crashChip)
+            {
+                crashChip.IsVisible = true;
+            }
         }
 
         if (this.FindControl<Button>("OpenLogsButton") is { } openButton)
@@ -497,9 +492,10 @@ public sealed partial class AboutView : UserControl
         if (this.FindControl<ProgressBar>("UpdateProgressBar") is { } bar)
         {
             // Установку по шагам не измерить: полоса идёт сама, а не показывает выдуманные проценты.
+            // Сама полоса видна всегда, как в макете about: без хода она пустая, а не исчезает.
             bar.IsIndeterminate = updates.IsProgressIndeterminate;
             bar.Value = updates.Percent;
-            bar.IsVisible = updates.IsProgressVisible;
+            bar.IsVisible = true;
         }
 
         if (this.FindControl<Button>("InstallUpdateButton") is { } installButton)

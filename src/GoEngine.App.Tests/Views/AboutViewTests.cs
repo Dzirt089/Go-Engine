@@ -1,8 +1,6 @@
-using System.Reflection;
 using Avalonia.Controls;
 using GoEngine.AI;
 using GoEngine.App.Services;
-using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
@@ -17,17 +15,20 @@ namespace GoEngine.App.Tests;
 /// диалог <see cref="AboutWindow"/> (замечание пользователя 2026-10-06, <c>DECISIONS.md</c>, D-075).
 /// Проверки идут по разметке: окно в этой среде не открывается (<c>AGENTS.md</c>, п. 14).
 /// </remarks>
-// Тест отказа открытия Issues пишет в общий журнал AppLog: та же коллекция, что у тестов
-// логирования, чтобы подмена каталога лога не мешала соседним проверкам.
+// Кнопка шаринга и лог — статические на процесс: та же коллекция, что у тестов логирования,
+// чтобы соседние проверки не мешали друг другу.
 [Collection("Логирование")]
 public sealed class AboutViewTests
 {
-    /// <summary>Поля экрана: версия, модели, логи и обновление.</summary>
+    /// <summary>Поля карточки: заголовок, сведения, сбой, логи и обновление.</summary>
     private static readonly string[] Controls =
-        ["VersionText", "ModelsText", "LogsText", "CrashText", "OpenLogsButton", "CheckUpdatesButton"];
+    [
+        "AboutCard", "AboutTitle", "AboutSubtitle", "ModelsText", "LogsText",
+        "CrashChip", "CrashText", "OpenLogsButton", "CheckUpdatesButton", "CloseButton"
+    ];
 
     [Fact]
-    public void Экран_Содержит_Версию_Модели_Логи_И_Обновление()
+    public void Экран_Содержит_Заголовок_Модели_Логи_И_Обновление()
     {
         var view = new AboutView();
 
@@ -37,24 +38,52 @@ public sealed class AboutViewTests
     }
 
     [Fact]
-    public void Версия_Показана_Игроку()
+    public void Заголовок_Показан_Игроку()
     {
         var view = new AboutView();
 
-        Assert.StartsWith("Версия: ", view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.StartsWith("Go Engine ", view.FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Строка_Версии_Совпадает_С_Источником_Версии()
+    public void Заголовок_Совпадает_С_Источником_Версии()
     {
-        // Регрессия QA 2026-10-17: «О программе» показывало 0.2.1 вместо 0.2.100. Строка на экране
-        // обязана собираться из того же источника, что и версия приложения (сборка головы),
+        // Регрессия QA 2026-10-17: «О программе» показывало 0.2.1 вместо 0.2.100. Заголовок на экране
+        // обязан собираться из того же источника, что и версия приложения (сборка головы),
         // а не из своего числа, которое можно обрезать.
         var view = new AboutView();
 
         Assert.Equal(
-            AboutView.VersionLine(AppVersion.InformationalVersion, AppVersion.IsOfficialBuild),
-            view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty);
+            $"Go Engine {AppVersion.Display}",
+            view.FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty);
+    }
+
+    [Fact]
+    public void Подзаголовок_По_Макету()
+    {
+        var view = new AboutView();
+
+        Assert.Equal("Игра го · офлайн", view.FindControl<TextBlock>("AboutSubtitle")!.Text);
+    }
+
+    [Fact]
+    public void Карточка_Оформлена_Как_Модальная()
+    {
+        var view = new AboutView();
+        var card = view.FindControl<Border>("AboutCard");
+
+        Assert.NotNull(card);
+        Assert.Contains("app-modal-card", card!.Classes);
+        Assert.Equal(460, card.MaxWidth);
+    }
+
+    [Fact]
+    public void Старая_Строка_Версии_Убрана_Из_Разметки()
+    {
+        // По макету about версия переехала в заголовок карточки «Go Engine …», отдельной строки нет.
+        var view = new AboutView();
+
+        Assert.Null(view.FindControl<TextBlock>("VersionText"));
     }
 
     [Theory]
@@ -76,7 +105,7 @@ public sealed class AboutViewTests
 
         Assert.Equal(
             $"Сборка: {AppVersion.InformationalVersion}",
-            ToolTip.GetTip(view.FindControl<TextBlock>("VersionText")!));
+            ToolTip.GetTip(view.FindControl<TextBlock>("AboutTitle")!));
     }
 
     [Fact]
@@ -133,62 +162,55 @@ public sealed class AboutViewTests
     }
 
     [Fact]
-    public void Экран_Подсказывает_Как_Сообщить_О_Проблеме()
+    public void Экран_Позволяет_Скопировать_Сведения_О_Проблеме()
     {
-        // G1#10: в продукте не было пользовательского канала «как сообщить о проблеме» —
-        // раздел прятался только во внутренней документации. Теперь он есть в «О программе».
+        // G1#10: в продукте не было пользовательского канала «как сообщить о проблеме».
+        // По макету about на карточке остаётся кнопка копирования, а инструкция уходит в текст отчёта.
         var view = new AboutView();
-        var title = view.FindControl<TextBlock>("ReportProblemTitle");
-        var text = view.FindControl<TextBlock>("ReportProblemText");
         var copy = view.FindControl<Button>("CopyReportButton");
 
-        Assert.NotNull(title);
-        Assert.NotNull(text);
         Assert.NotNull(copy);
-        Assert.Contains("сообщить о проблеме", title!.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("версию", text!.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("лог", text.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Скопировать сведения о проблеме", copy!.Content);
+        Assert.Contains("версию", view.ProblemReportText(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("лог", view.ProblemReportText(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void Экран_Содержит_Кнопку_Открыть_Issues()
+    public void Кнопки_Открыть_Issues_Больше_Нет()
     {
-        // F9: в «О программе» должна быть конкретная ссылка на канал обратной связи.
+        // По макету about отдельной ссылки на Issues нет: остаются копирование сведений и логи.
         var view = new AboutView();
-        var button = view.FindControl<Button>("OpenIssuesButton");
 
-        Assert.NotNull(button);
-        Assert.Equal("Открыть Issues", button!.Content);
-        Assert.Equal("https://github.com/Dzirt089/Go-Engine/issues", ToolTip.GetTip(button));
+        Assert.Null(view.FindControl<Button>("OpenIssuesButton"));
     }
 
     [Fact]
-    public void Адрес_Issues_Задан_Константой()
+    public void Сбой_Прошлого_Запуска_Показан_Чипом()
     {
-        var field = typeof(AboutView).GetField(
-            "IssuesUrl",
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-
-        Assert.NotNull(field);
-        Assert.True(field!.IsLiteral);
-        Assert.Equal("https://github.com/Dzirt089/Go-Engine/issues", field.GetRawConstantValue());
-    }
-
-    [Fact]
-    public async Task Открытие_Issues_Передаёт_Адрес_Запуску()
-    {
-        // F9: адрес канала обратной связи передаётся платформенному запуску URI без искажений.
+        // По спеке сбой — чип-предупреждение, а не отдельный красный блок.
         var view = new AboutView();
-        Uri? requested = null;
+        var chip = view.FindControl<Border>("CrashChip");
+        var text = view.FindControl<TextBlock>("CrashText");
 
-        await view.OpenIssuesAsync(uri =>
-        {
-            requested = uri;
-            return Task.FromResult(true);
-        });
+        Assert.NotNull(chip);
+        Assert.Contains("app-chip", chip!.Classes);
+        Assert.NotNull(text);
+        Assert.Same(text, chip.Child);
+        Assert.False(chip.IsVisible);
+    }
 
-        Assert.Equal(new Uri(AboutView.IssuesUrl), requested);
+    [Fact]
+    public void Кнопка_Закрыть_Призрачная_И_Иконочная()
+    {
+        var view = new AboutView();
+        var close = view.FindControl<Button>("CloseButton");
+        var iconClose = view.FindControl<Button>("AboutCloseIconButton");
+
+        Assert.NotNull(close);
+        Assert.Equal("Закрыть", close!.Content);
+        Assert.Contains("app-ghost", close.Classes);
+        Assert.NotNull(iconClose);
+        Assert.Contains("app-icon-btn", iconClose!.Classes);
     }
 
     [Fact]
@@ -210,43 +232,6 @@ public sealed class AboutViewTests
         finally
         {
             LogSharing.Register(null);
-        }
-    }
-
-    [Fact]
-    public async Task Открытие_Issues_Без_Лаунчера_Пишет_Причину_В_Лог()
-    {
-        // F9: без TopLevel/Launcher нажатие не должно теряться молча — причина остаётся в логе.
-        var directory = Path.Combine(Path.GetTempPath(), "goengine-tests", Guid.NewGuid().ToString("N"));
-        var clock = new TestClock(new DateTimeOffset(2026, 9, 29, 12, 0, 0, TimeSpan.Zero));
-        AppLog.Initialize(directory, clock);
-
-        try
-        {
-            var view = new AboutView();
-
-            await view.OpenIssuesAsync();
-
-            var log = LogFile.Text(AppLog.CurrentFile!);
-
-            Assert.Contains("Открытие страницы Issues", log, StringComparison.Ordinal);
-            Assert.Contains("средство открытия ссылок", log, StringComparison.Ordinal);
-        }
-        finally
-        {
-            AppLog.Shutdown();
-
-            try
-            {
-                if (Directory.Exists(directory))
-                {
-                    Directory.Delete(directory, recursive: true);
-                }
-            }
-            catch
-            {
-                // Временный каталог мог остаться занятым: уборка теста не влияет на результат.
-            }
         }
     }
 
@@ -336,8 +321,51 @@ public sealed class AboutViewTests
         var view = new AboutView();
 
         Assert.Equal("Проверить обновления", view.FindControl<Button>("CheckUpdatesButton")!.Content);
-        Assert.Equal("Скачать и установить", view.FindControl<Button>("InstallUpdateButton")!.Content);
+        Assert.Equal("Обновить сейчас", view.FindControl<Button>("InstallUpdateButton")!.Content);
         Assert.Equal("Отмена", view.FindControl<Button>("CancelUpdateButton")!.Content);
+    }
+
+    [Fact]
+    public void Проверка_Обновлений_Основная_А_Полоса_Тонкая()
+    {
+        var view = new AboutView();
+        var check = view.FindControl<Button>("CheckUpdatesButton")!;
+        var bar = view.FindControl<ProgressBar>("UpdateProgressBar")!;
+
+        Assert.Contains("app-primary", check.Classes);
+        Assert.Equal(5, bar.Height);
+    }
+
+    [Fact]
+    public void Карточка_На_Телефоне_Шторка_Снизу()
+    {
+        var view = new AboutView();
+        var card = view.FindControl<Border>("AboutCard")!;
+
+        view.ApplyLayout(390, 844);
+        Assert.Contains("bottom-sheet", card.Classes);
+        view.ApplyLayout(1280, 800);
+        Assert.DoesNotContain("bottom-sheet", card.Classes);
+    }
+
+    [Fact]
+    public void Оверлей_Оболочки_Показывает_Карточку_И_Закрывается_Кнопкой()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), updates: new UpdateViewModel(null));
+        var view = new ShellView(shell);
+        var overlay = view.FindControl<Border>("AboutOverlay");
+        var about = view.FindControl<AboutView>("AboutArea");
+
+        Assert.NotNull(overlay);
+        Assert.Contains("app-overlay", overlay!.Classes);
+        Assert.NotNull(about);
+        Assert.Contains("app-modal-card", about!.FindControl<Border>("AboutCard")!.Classes);
+
+        view.ShowAbout();
+        var close = about.FindControl<Button>("CloseButton")!;
+        close.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.False(view.IsAboutShown);
     }
 
     [Fact]

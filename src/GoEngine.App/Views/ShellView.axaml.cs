@@ -133,7 +133,11 @@ public sealed partial class ShellView : UserControl
 
         // Экран «О программе» получает модель обновления оболочки явно: статический сервис-локатор
         // в виде запрещён (backend.md, п. 10), а оболочка передаёт переданную ей модель (A11).
-        _aboutArea?.Attach(shell.Updates);
+        if (_aboutArea is not null)
+        {
+            _aboutArea.Attach(shell.Updates);
+            _aboutArea.CloseRequested += OnAboutCloseRequested;
+        }
 
         if (this.FindControl<Panel>("HomeHost") is { } homeHost)
         {
@@ -208,7 +212,6 @@ public sealed partial class ShellView : UserControl
         WireButton("NavGameButton", OnNavGameClick);
         WireButton("NavLessonButton", OnNavLessonClick);
         WireButton("NavMenuButton", OnNavMenuClick);
-        WireButton("AboutBackButton", OnAboutBackClick);
         WireButton("GlossaryBackButton", OnGlossaryBackClick);
         WireButton("ExitCancelButton", OnExitCancelClick);
         WireButton("ExitConfirmButton", OnExitConfirmClick);
@@ -780,10 +783,16 @@ public sealed partial class ShellView : UserControl
     /// <param name="e">Признак запроса.</param>
     private void OnAboutRequested(object? sender, EventArgs e) => ShowAbout();
 
-    /// <summary>Закрывает «О программе» и возвращает раздел «Меню».</summary>
-    /// <param name="sender">Кнопка «Назад».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnAboutBackClick(object? sender, RoutedEventArgs e) => HideAbout();
+    /// <summary>Закрывает «О программе» по кнопке карточки и возвращает раздел «Меню».</summary>
+    /// <param name="sender">Карточка «О программе».</param>
+    /// <param name="e">Признак запроса закрытия; не используется.</param>
+    private void OnAboutCloseRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        HideAbout();
+    }
 
     /// <summary>Открывает словарь терминов из раздела «Обучение» или общего меню.</summary>
     /// <param name="sender">Вид обучения, разбора или общего меню.</param>
@@ -1015,6 +1024,7 @@ public sealed partial class ShellView : UserControl
         AiSetupArea?.ApplyLayout(width);
         MenuArea?.ApplyLayout(width);
         _glossaryArea?.ApplyLayout(width);
+        _aboutArea?.ApplyLayout(width, height);
         _networkArea?.ApplyLayout(width);
 
         var layout = BoardLayoutRules.DecideLayoutFor(width, height, OperatingSystem.IsAndroid());
