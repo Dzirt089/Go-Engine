@@ -424,16 +424,16 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   «Верно!» / «Пока не то»), кнопки `Подсказка` (`app-ghost`), `Отменить ход`, `Заново`,
   `Ещё задача` (`app-primary`).
 
-- [ ] **Step 1: Написать падающие тесты.** По каждому виду: шапка/сегменты, eyebrow, карточка
+- [x] **Step 1: Написать падающие тесты.** По каждому виду: шапка/сегменты, eyebrow, карточка
   панели, наличие/подписи кнопок; вердикт-чип в `ProblemView`; отсутствие старых
   `StudySwitch`/иконочных рядов без подписей. Обновить формулировки старых тестов, закреплявших
   старую разметку.
-- [ ] **Step 2: Запустить RED:** фильтр по затронутым view-тестам обучения.
-- [ ] **Step 3: Реализовать разметку/модель** по макетам `learn-lessons`, `learn-games`,
+- [x] **Step 2: Запустить RED:** фильтр по затронутым view-тестам обучения.
+- [x] **Step 3: Реализовать разметку/модель** по макетам `learn-lessons`, `learn-games`,
   `learn-problems`; не менять правила/логику задач.
-- [ ] **Step 4: Запустить GREEN:** все тесты обучения и headless `StudyAccessibilityHeadlessTests`,
+- [x] **Step 4: Запустить GREEN:** все тесты обучения и headless `StudyAccessibilityHeadlessTests`,
   build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): экраны обучения по макетам"`.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): экраны обучения по макетам"`.
 
 ---
 
