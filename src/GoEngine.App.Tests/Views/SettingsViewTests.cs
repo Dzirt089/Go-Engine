@@ -25,8 +25,19 @@ namespace GoEngine.App.Tests;
 /// Проверки идут по разметке: окно в этой среде не открывается (<c>AGENTS.md</c>, п. 14).
 /// </para>
 /// </remarks>
-public sealed class SettingsViewTests
+public sealed class SettingsViewTests : IDisposable
 {
+    /// <summary>Значение общего переключателя звука на входе теста.</summary>
+    /// <remarks>
+    /// Вид меняет статический <see cref="StoneSoundPlayer.SoundEnabled"/> сразу при щелчке и при
+    /// <c>Initialize</c> с выключенным звуком; без восстановления это гасит звук в соседних
+    /// тестах <c>StoneSoundTests</c> («плавающее» падение из-за общего статического состояния).
+    /// </remarks>
+    private readonly bool _soundWasEnabled = StoneSoundPlayer.SoundEnabled;
+
+    /// <summary>Возвращает общий переключатель звука в состояние на входе теста.</summary>
+    public void Dispose() => StoneSoundPlayer.SoundEnabled = _soundWasEnabled;
+
     /// <summary>Заголовки секций настроек в порядке показа: по макету прописными.</summary>
     private static readonly string[] SectionHeaders =
         ["ОФОРМЛЕНИЕ", "ПАРТИЯ", "СИСТЕМА ПОДСЧЁТА", "МАТЕРИАЛ ДОСКИ"];

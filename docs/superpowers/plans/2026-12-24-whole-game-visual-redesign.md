@@ -1,5 +1,19 @@
 # Редизайн всей игры Го — два скина «Тёплый кедр» ↔ «Обсидиан и нефрит»: план внедрения
 
+> **Статус (2026-12-25): выполнен в переработанном виде.** Исторический план оставлен как есть;
+> фактическая реализация шла по плану `docs/superpowers/plans/2026-12-25-redesign-completion.md`
+> (задачи 1–12, финальная задача 13 — документация и гейт; решения — `DECISIONS.md`, D-165),
+> уточнения — `docs/superpowers/specs/2026-12-25-redesign-completion-design.md`. Что изменилось
+> относительно текста ниже: «Подробности» и «Настройки» — оверлеи-карточки в `BoardView`
+> (`DetailsOverlay`/`SettingsOverlay`), отдельных `BoardDetailsView`/`BoardSettingsView` нет;
+> акцент Cedar — `#9A521A` (не `#B56625`, требование контраста ≥ 4.5:1), Obsidian — `#C8A45C`;
+> радиусы 12/14/22/26/999, Display 38 (телефон 32), Eyebrow 11; минимальная цель нажатия
+> осталась 48 DIP (D-158); `UpdateBanner` — модальная карточка 460, «О программе» — оверлей
+> поверх нижней навигации; выбор оформления хранится в `theme.json` (`ThemeChoice`), материал
+> доски — в `settings.json`; статус комнаты в лобби всегда «свободно · 1/2» (`RoomInfo` не
+> передаёт занятость). Тело плана ниже не переписывалось; отметки выполнения — в
+> `.superpowers/sdd/2026-12-25-redesign-completion/progress.md` (локальный журнал задачи).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task.
 > Steps use checkbox (`- [ ]`) syntax for tracking.
