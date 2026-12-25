@@ -306,6 +306,66 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
+    public void Меню_На_Телефоне_Подпись_Обсидиана_Помещается_В_Сегмент()
+    {
+        var (_, shell) = CreateShell();
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new AppMenuView(shell);
+            view.ApplyLayout(HeadlessScreen.PhoneWidth);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var button = view.FindControl<Button>("ThemeObsidianButton")!;
+                var label = view.FindControl<TextBlock>("ThemeObsidianLabel")!;
+
+                Assert.Equal("Обсидиан", label.Text);
+                Assert.True(button.Bounds.Width > 0, "сегмент не измерен");
+                Assert.True(label.Bounds.Width > 0, "подпись сегмента не измерена");
+                Assert.True(
+                    label.Bounds.Width <= button.Bounds.Width - 20,
+                    $"подпись «{label.Text}» ({label.Bounds.Width:0.#}) не помещается в сегмент ({button.Bounds.Width:0.#})");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Меню_На_Телефоне_Шапка_Компактная_И_С_Кнопкой_Назад()
+    {
+        var (_, shell) = CreateShell();
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new AppMenuView(shell);
+            view.ApplyLayout(HeadlessScreen.PhoneWidth);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var bar = view.FindControl<Border>("MenuTopBar")!;
+                var back = view.FindControl<Button>("MenuBackButton")!;
+
+                Assert.Equal(58, bar.Bounds.Height);
+                Assert.True(back.Bounds.Width >= 48 && back.Bounds.Height >= 48, "цель «Назад» меньше 48");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Выбранный_Раздел_Навигации_Озвучен_Словом()
     {
         var (_, shell) = CreateShell();

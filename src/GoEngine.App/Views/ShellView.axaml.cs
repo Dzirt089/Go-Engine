@@ -152,6 +152,7 @@ public sealed partial class ShellView : UserControl
             LessonArea = new LessonView(shell.Lessons);
             ReviewArea = new ReviewView(shell.Reviews);
             MenuArea = new AppMenuView(shell);
+            MenuArea.SetTheme(shell.Theme);
 
             _content.Children.Add(GameArea);
             _content.Children.Add(ProblemArea);
@@ -218,8 +219,10 @@ public sealed partial class ShellView : UserControl
 
         if (MenuArea is not null)
         {
-            // «О программе», словарь и выход — действия раздела «Меню»: показывает их оболочка,
-            // потому что все они перекрывают её целиком, а не только содержимое.
+            // «←» всегда возвращает на главную, а «О программе», словарь и выход — действия
+            // раздела «Меню»: показывает их оболочка, потому что все они перекрывают её целиком,
+            // а не только содержимое.
+            MenuArea.HomeRequested += OnHomeRequested;
             MenuArea.AboutRequested += OnAboutRequested;
             MenuArea.GlossaryRequested += OnGlossaryRequested;
             MenuArea.ExitRequested += OnExitRequested;
@@ -811,10 +814,11 @@ public sealed partial class ShellView : UserControl
 
         global::GoEngine.App.App.ApplyTheme(choice);
 
-        // Отметка на переключателе скина главного экрана и экрана настройки партии следует за
+        // Отметка на переключателе скина главного экрана, настройки партии и меню следует за
         // темой, выбранной где угодно: в меню, настройках партии или на самих этих экранах.
         HomeArea?.SetTheme(choice);
         AiSetupArea?.SetTheme(choice);
+        MenuArea?.SetTheme(choice);
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
         // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).
@@ -847,6 +851,7 @@ public sealed partial class ShellView : UserControl
         {
             HomeArea?.SetTheme(Shell.Theme);
             AiSetupArea?.SetTheme(Shell.Theme);
+            MenuArea?.SetTheme(Shell.Theme);
         }
     }
 

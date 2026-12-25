@@ -127,7 +127,7 @@ public sealed class ShellStartTests
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.FindControl<Button>("NavMenuButton")!);
 
-        view.NavigateHome();
+        Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
 
         Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
     }
@@ -636,7 +636,7 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Закрытие_Меню_Возвращает_На_Выбор_Режима()
+    public void Закрытие_Меню_Открытого_С_Главной_Остаётся_На_Выборе_Режима()
     {
         // Меню — не режим: после его закрытия игрок остаётся там, где был (D-075).
         var (view, shell) = Start();
@@ -649,6 +649,54 @@ public sealed class ShellStartTests
         Assert.True(shell.IsHomeSection);
         Assert.False(shell.IsMenuSection);
         Assert.True(view.HomeArea!.IsVisible);
+    }
+
+    [Fact]
+    public void Кнопка_Назад_В_Меню_Всегда_Ведёт_На_Главную_Из_Партии()
+    {
+        // «←» в шапке меню — явный путь на главную, а не возврат в предыдущий раздел.
+        var (view, shell) = Start();
+        OnPhone(view);
+        Click(view.FindControl<Button>("NavGameButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+
+        Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
+
+        Assert.True(shell.IsHomeSection);
+        Assert.False(shell.IsMenuSection);
+        Assert.False(shell.IsGameSection);
+    }
+
+    [Fact]
+    public void Кнопка_Назад_В_Меню_Всегда_Ведёт_На_Главную_Из_Обучения()
+    {
+        var (view, shell) = Start();
+        OnPhone(view);
+        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+
+        Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
+
+        Assert.True(shell.IsHomeSection);
+        Assert.False(shell.IsMenuSection);
+        Assert.False(shell.IsLessonSection);
+    }
+
+    [Fact]
+    public void Системная_Назад_Из_Меню_Партии_Возвращает_В_Партию()
+    {
+        // Системная «Назад» закрывает меню и возвращает туда, где игрок был (D-075):
+        // это отличается от «←» в шапке, которая всегда ведёт на главную.
+        var (view, shell) = Start();
+        OnPhone(view);
+        Click(view.FindControl<Button>("NavGameButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+
+        view.HandleBack();
+
+        Assert.True(shell.IsGameSection);
+        Assert.False(shell.IsMenuSection);
+        Assert.False(shell.IsHomeSection);
     }
 
     [Fact]

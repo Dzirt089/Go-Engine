@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Updates;
 // ThemeChoice — из Services: оформление это свойство приложения, а не партии.
@@ -9,7 +10,7 @@ using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Общее меню приложения по макету menu: оформление, «О программе», словарь и выход.</summary>
+/// <summary>Общее меню приложения по макету menu: шапка, оформление, «О программе», словарь и выход.</summary>
 /// <remarks>
 /// <para>
 /// Вид создаётся оболочкой с готовой моделью; конструктора без зависимостей и чтения файлов
@@ -22,8 +23,8 @@ namespace GoEngine.App.Views;
 /// 2026-10-06; <c>DECISIONS.md</c>, D-075).
 /// </para>
 /// <para>
-/// Своих решений вид не принимает: выбор темы — вызов модели оболочки, а «О программе», словарь
-/// и выход — события. Эти экраны перекрывают оболочку целиком, поэтому показывает их она
+/// Своих решений вид не принимает: возврат на главную, выбор темы, «О программе», словарь и
+/// выход — события или вызовы модели оболочки. Экраны поверх оболочки показывает она
 /// (<see cref="ShellView"/>), а вид только сообщает о нажатии.
 /// </para>
 /// </remarks>
@@ -32,9 +33,20 @@ public sealed partial class AppMenuView : UserControl
     /// <summary>Порог телефонной раскладки: тот же, что у главного экрана и настройки ИИ.</summary>
     private const double CompactWidth = 600;
 
+    /// <summary>Полная подпись тёмного скина по спеке — для стола и доступного имени.</summary>
+    private const string ObsidianFullLabel = "Обсидиан и нефрит";
+
+    /// <summary>Короткая подпись тёмного скина для телефона — как в мобильном макете.</summary>
+    private const string ObsidianCompactLabel = "Обсидиан";
+
+    private readonly Border? _topBar;
+    private readonly TextBlock? _shellTitle;
     private readonly Border? _card;
     private readonly TextBlock? _title;
     private readonly Border? _segments;
+    private readonly TextBlock? _obsidianLabel;
+    private readonly Button? _skinCedarButton;
+    private readonly Button? _skinObsidianButton;
 
     /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
     private bool _layoutApplied;
@@ -54,9 +66,14 @@ public sealed partial class AppMenuView : UserControl
 
         DataContext = shell;
 
+        _topBar = this.FindControl<Border>("MenuTopBar");
+        _shellTitle = this.FindControl<TextBlock>("MenuShellTitle");
         _card = this.FindControl<Border>("MenuCard");
         _title = this.FindControl<TextBlock>("TitleText");
         _segments = this.FindControl<Border>("ThemeSegments");
+        _obsidianLabel = this.FindControl<TextBlock>("ThemeObsidianLabel");
+        _skinCedarButton = this.FindControl<Button>("SkinCedarButton");
+        _skinObsidianButton = this.FindControl<Button>("SkinObsidianButton");
 
         // Версия — та же, что на экране «О программе» и на главном: игрок видит одно и то же число.
         if (this.FindControl<TextBlock>("VersionText") is { } versionText)
@@ -64,6 +81,9 @@ public sealed partial class AppMenuView : UserControl
             versionText.Text = $"Go Engine {AppVersion.Display}";
         }
 
+        WireButton("MenuBackButton", OnHomeClick);
+        WireButton("SkinCedarButton", OnSkinCedarClick);
+        WireButton("SkinObsidianButton", OnSkinObsidianClick);
         WireButton("ThemeAutoButton", OnSystemThemeClick);
         WireButton("ThemeCedarButton", OnLightThemeClick);
         WireButton("ThemeObsidianButton", OnDarkThemeClick);
@@ -71,9 +91,14 @@ public sealed partial class AppMenuView : UserControl
         WireButton("GlossaryRow", OnGlossaryClick);
         WireButton("ExitRow", OnExitClick);
 
+        SetTheme(shell.Theme);
+
         // До первого измерения размер неизвестен: оставляем настольную раскладку из разметки.
         ApplyLayout(0);
     }
+
+    /// <summary>Запрошен возврат на главный экран: кнопка «←» в шапке меню.</summary>
+    public event EventHandler? HomeRequested;
 
     /// <summary>Запрошен экран «О программе».</summary>
     public event EventHandler? AboutRequested;
@@ -103,12 +128,32 @@ public sealed partial class AppMenuView : UserControl
         error.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
-    /// <summary>Раскладывает карточку меню по ширине вида: по центру на столе, на всю ширину на телефоне.</summary>
+    /// <summary>Отмечает на переключателе скина фактический внешний вид.</summary>
+    /// <param name="theme">Выбранное оформление: авто, светлое или тёмное.</param>
+    /// <param name="actualTheme">
+    /// Фактическая тема при системном режиме; <c>null</c> — взять текущую тему приложения
+    /// (<see cref="Application.ActualThemeVariant"/>) или светлую, если приложения ещё нет.
+    /// </param>
+    public void SetTheme(ThemeChoice theme, ThemeVariant? actualTheme = null)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+
+        var actual = actualTheme ?? Application.Current?.ActualThemeVariant;
+        var dark = theme == ThemeChoice.Dark
+            || (theme == ThemeChoice.System && actual == ThemeVariant.Dark);
+
+        _skinCedarButton?.Classes.Set("active", !dark);
+        _skinObsidianButton?.Classes.Set("active", dark);
+    }
+
+    /// <summary>Раскладывает шапку и карточку меню по ширине вида: стол или телефон.</summary>
     /// <param name="width">Ширина вида; 0 — размер ещё не известен.</param>
     /// <remarks>
     /// Решение принимает оболочка по настоящему размеру вида и передаёт сюда — как у главного
     /// экрана и настройки партии. На узкой ширине карточка растягивается, поля становятся
-    /// телефонными (14/12/16 по макету), а заголовок и сегменты получают класс compact.
+    /// телефонными (14/12/16 по макету), шапка, заголовок и сегменты получают класс compact,
+    /// а подпись «Обсидиан и нефрит» сокращается до «Обсидиан»: полная в треть сегмента не
+    /// помещается.
     /// </remarks>
     public void ApplyLayout(double width)
     {
@@ -134,9 +179,31 @@ public sealed partial class AppMenuView : UserControl
             return;
         }
 
+        _topBar?.Classes.Set("compact", compact);
+        _shellTitle?.Classes.Set("compact", compact);
         _title?.Classes.Set("compact", compact);
         _segments?.Classes.Set("compact", compact);
+
+        if (_obsidianLabel is not null)
+        {
+            _obsidianLabel.Text = compact ? ObsidianCompactLabel : ObsidianFullLabel;
+        }
     }
+
+    /// <summary>Возвращает игрока на главный экран: оболочка закрывает открытые слои.</summary>
+    /// <param name="sender">Кнопка «←» в шапке меню.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnHomeClick(object? sender, RoutedEventArgs e) => HomeRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Включает светлое оформление «Тёплый кедр» каплей в шапке.</summary>
+    /// <param name="sender">Капля «Тёплый кедр».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnSkinCedarClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
+
+    /// <summary>Включает тёмное оформление «Обсидиан и нефрит» каплей в шапке.</summary>
+    /// <param name="sender">Капля «Обсидиан и нефрит».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnSkinObsidianClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
 
     /// <summary>Включает оформление «Авто»: скин следует системной теме.</summary>
     /// <param name="sender">Сегмент «Авто».</param>

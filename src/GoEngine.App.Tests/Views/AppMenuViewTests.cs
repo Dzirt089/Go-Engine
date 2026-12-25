@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Interactivity;
@@ -10,10 +11,11 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты общего меню приложения по макету menu: карточка, оформление, справка, словарь и выход.</summary>
+/// <summary>Тесты общего меню приложения по макету menu: шапка, карточка, оформление, справка, словарь и выход.</summary>
 /// <remarks>
 /// <para>
-/// Меню — карточка по центру с заголовком «Меню», сегментом «Оформление» из трёх вариантов,
+/// Меню — верхняя полоса с возвратом на главную, заголовком «Меню» и переключателем скина,
+/// ниже карточка по центру с заголовком «Меню», сегментом «Оформление» из трёх вариантов,
 /// строками-пунктами «О программе», «Словарь терминов» и «Выход» и подвалом с версией и
 /// подписью об офлайн-игре. Старые секции «Экран» и «Партия с другом» удалены вместе со своими
 /// строками: выбор экрана живёт на главном экране и в навигации, а меню — про приложение.
@@ -26,6 +28,68 @@ namespace GoEngine.App.Tests;
 public sealed class AppMenuViewTests
 {
     [Fact]
+    public void Меню_Показывает_Верхнюю_Полосу_С_Возвратом_И_Переключателем_Скина()
+    {
+        var (view, _) = Create();
+
+        var bar = view.FindControl<Border>("MenuTopBar")!;
+        var back = view.FindControl<Button>("MenuBackButton")!;
+        var title = view.FindControl<TextBlock>("MenuShellTitle")!;
+        var cedar = view.FindControl<Button>("SkinCedarButton")!;
+        var obsidian = view.FindControl<Button>("SkinObsidianButton")!;
+
+        Assert.Contains("menu-topbar", bar.Classes);
+        Assert.Equal("Назад", AutomationProperties.GetName(back));
+        Assert.Contains("app-icon-btn", back.Classes);
+        Assert.Equal("Меню", title.Text);
+        Assert.Contains("menu-shell-title", title.Classes);
+        Assert.Equal("Тёплый кедр", AutomationProperties.GetName(cedar));
+        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian));
+    }
+
+    [Fact]
+    public void Кнопка_Назад_В_Шапке_Сообщает_О_Возврате_На_Главную()
+    {
+        var (view, _) = Create();
+        var requested = false;
+        view.HomeRequested += (_, _) => requested = true;
+
+        Click(view.FindControl<Button>("MenuBackButton")!);
+
+        Assert.True(requested);
+    }
+
+    [Fact]
+    public void Капли_Скина_Выбирают_Светлое_И_Тёмное_Оформление()
+    {
+        var (view, shell) = Create();
+        ThemeChoice? selected = null;
+        shell.ThemeChanged += (_, choice) => selected = choice;
+
+        Click(view.FindControl<Button>("SkinCedarButton")!);
+        Assert.Equal(ThemeChoice.Light, selected);
+
+        selected = null;
+        Click(view.FindControl<Button>("SkinObsidianButton")!);
+        Assert.Equal(ThemeChoice.Dark, selected);
+    }
+
+    [Fact]
+    public void Капли_Скина_Отмечают_Текущую_Тему()
+    {
+        var (view, _) = Create();
+
+        view.SetTheme(ThemeChoice.Dark);
+
+        Assert.Contains("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
+        Assert.DoesNotContain("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
+
+        view.SetTheme(ThemeChoice.Light);
+
+        Assert.Contains("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
+        Assert.DoesNotContain("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
+    }
+    [Fact]
     public void Меню_Показывает_Карточку_С_Заголовком()
     {
         var (view, _) = Create();
@@ -36,6 +100,7 @@ public sealed class AppMenuViewTests
         Assert.Contains("app-card", card.Classes);
         Assert.Equal(560, card.MaxWidth);
         Assert.Equal(HorizontalAlignment.Center, card.HorizontalAlignment);
+        Assert.Equal(VerticalAlignment.Center, card.VerticalAlignment);
         Assert.Equal("Меню", title.Text);
         Assert.Contains("app-title", title.Classes);
     }
@@ -51,6 +116,8 @@ public sealed class AppMenuViewTests
         Assert.Equal(HorizontalAlignment.Stretch, view.FindControl<Border>("MenuCard")!.HorizontalAlignment);
         Assert.Contains("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
         Assert.Contains("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
+        Assert.Contains("compact", view.FindControl<Border>("MenuTopBar")!.Classes);
+        Assert.Contains("compact", view.FindControl<TextBlock>("MenuShellTitle")!.Classes);
     }
 
     [Fact]
@@ -64,6 +131,8 @@ public sealed class AppMenuViewTests
         Assert.Equal(HorizontalAlignment.Center, view.FindControl<Border>("MenuCard")!.HorizontalAlignment);
         Assert.DoesNotContain("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
         Assert.DoesNotContain("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
+        Assert.DoesNotContain("compact", view.FindControl<Border>("MenuTopBar")!.Classes);
+        Assert.DoesNotContain("compact", view.FindControl<TextBlock>("MenuShellTitle")!.Classes);
     }
 
     [Fact]
@@ -77,10 +146,26 @@ public sealed class AppMenuViewTests
         var obsidian = view.FindControl<Button>("ThemeObsidianButton")!;
 
         Assert.Contains("app-segmented", segments.Classes);
-        Assert.Equal("Авто", auto.Content);
-        Assert.Equal("Тёплый кедр", cedar.Content);
-        Assert.Equal("Обсидиан и нефрит", obsidian.Content);
+        Assert.Equal("Авто", ButtonText(auto));
+        Assert.Equal("Тёплый кедр", ButtonText(cedar));
+        Assert.Equal("Обсидиан и нефрит", ButtonText(obsidian));
         Assert.All(new[] { auto, cedar, obsidian }, button => Assert.Contains("app-seg-btn", button.Classes));
+    }
+
+    [Fact]
+    public void На_Телефоне_Сегмент_Обсидиан_Короче_А_Имя_Остаётся_Полным()
+    {
+        var (view, _) = Create();
+
+        view.ApplyLayout(390);
+
+        var obsidian = view.FindControl<Button>("ThemeObsidianButton")!;
+        Assert.Equal("Обсидиан", ButtonText(obsidian));
+        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian));
+
+        view.ApplyLayout(1280);
+
+        Assert.Equal("Обсидиан и нефрит", ButtonText(obsidian));
     }
 
     [Fact]
@@ -260,7 +345,7 @@ public sealed class AppMenuViewTests
             "Go Engine ",
             view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty,
             StringComparison.Ordinal);
-        Assert.Contains("офлайн", view.FindControl<TextBlock>("OfflineText")!.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal("офлайн-игра го", view.FindControl<TextBlock>("OfflineText")!.Text);
     }
 
     [Fact]
