@@ -315,7 +315,9 @@
                 Classes="app-segmented skin-switch"
                 Margin="12,0,0,0"
                 AutomationProperties.Name="Оформление">
-          <StackPanel Orientation="Horizontal" Spacing="4">
+          <StackPanel x:Name="SkinSwitchButtons"
+                      Orientation="Horizontal"
+                      Spacing="8">
             <Button x:Name="SkinCedarButton"
                     Classes="skin-swatch"
                     AutomationProperties.Name="Тёплый кедр"
@@ -398,7 +400,9 @@
             <Border x:Name="BoardSizeSegments"
                     Classes="app-segmented"
                     AutomationProperties.Name="Размер доски">
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+              <Grid x:Name="BoardSizeGrid"
+                    ColumnDefinitions="*,*,*"
+                    ColumnSpacing="8">
                 <Button x:Name="Size9Button"
                         Grid.Column="0"
                         Classes="app-seg-btn"
@@ -551,10 +555,11 @@
                     Content="Подключиться по адресу"
                     Classes="app-ghost network-link-btn"
                     Margin="0,8,0,0" />
-            <StackPanel x:Name="ManualPanel" Spacing="8" IsVisible="False" Margin="0,4,0,0">
+            <StackPanel x:Name="ManualPanel" Spacing="8" IsVisible="False" Margin="0,8,0,0">
               <TextBlock x:Name="ManualHostText"
                          Classes="app-label"
                          TextWrapping="Wrap"
+                         Text="{Binding ManualHostText}"
                          IsVisible="False" />
               <TextBox x:Name="ManualAddressBox"
                        AutomationProperties.Name="Адрес комнаты"

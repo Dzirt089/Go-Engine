@@ -262,6 +262,41 @@ public sealed class NetworkLobbyViewTests
     }
 
     [Fact]
+    public async Task Подпись_Ручного_Адреса_Приходит_Из_Модели_Без_Старой_Формулировки()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0, PreferredTcpPort = 0 });
+        await lobby.CreateRoomAsync();
+        Assert.True(lobby.IsHosting, lobby.ErrorText);
+
+        var view = new NetworkLobbyView(lobby);
+        var text = view.FindControl<TextBlock>("ManualHostText")!;
+
+        Assert.Equal(lobby.ManualHostText, text.Text);
+        Assert.StartsWith("Адрес для ручного подключения: ", text.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Для взрослых", text.Text ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Зазор_Между_Кнопками_Скина_И_Сегментами_Не_Меньше_8()
+    {
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
+        await using var lobby = CreateLobby(game, time);
+
+        var view = new NetworkLobbyView(lobby);
+
+        Assert.True(view.FindControl<StackPanel>("SkinSwitchButtons")!.Spacing >= 8);
+        Assert.True(view.FindControl<Grid>("BoardSizeGrid")!.ColumnSpacing >= 8);
+        Assert.True(view.FindControl<StackPanel>("ManualPanel")!.Margin.Top >= 8);
+    }
+
+    [Fact]
     public async Task После_Создания_Комнаты_Показан_Код_KEDR()
     {
         var time = new FakeTimeProvider();

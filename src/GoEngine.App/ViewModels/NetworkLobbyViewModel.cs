@@ -253,6 +253,25 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
     /// <summary>Код комнаты (идентификатор партии) для ручного подключения.</summary>
     public string? HostCode => _host?.Room?.GameId;
 
+    /// <summary>Подпись ручного адреса своей комнаты для раскрываемого блока подключения.</summary>
+    /// <remarks>
+    /// Пока комната не создана, строка пустая. Текст собирается в модели, а не в виде:
+    /// под взрослых оставлен только раскрываемый блок «Подключиться по адресу» по макету.
+    /// </remarks>
+    public string ManualHostText
+    {
+        get
+        {
+            var room = _host?.Room;
+            if (room is null || string.IsNullOrWhiteSpace(room.GameId))
+            {
+                return string.Empty;
+            }
+
+            return $"Адрес для ручного подключения: {room.HostAddress}:{room.TcpPort}, код {room.GameId}";
+        }
+    }
+
     /// <summary>Розыгрыш цвета перед «Пустить»: кто играет чёрными, кто белыми.</summary>
     public string? ColorDrawText => _colorDrawText;
 
@@ -803,6 +822,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _host = null;
         _hosting = false;
         OnPropertyChanged(nameof(IsHosting));
+        NotifyHostManualInfo();
         await StopWatcherAsync().ConfigureAwait(true);
         Close();
 
@@ -871,6 +891,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         OnPropertyChanged(nameof(HostAddress));
         OnPropertyChanged(nameof(HostPort));
         OnPropertyChanged(nameof(HostCode));
+        OnPropertyChanged(nameof(ManualHostText));
     }
 
     private void SetStatus(string text)

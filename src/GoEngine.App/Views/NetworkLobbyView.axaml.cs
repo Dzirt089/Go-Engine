@@ -417,10 +417,7 @@ public sealed partial class NetworkLobbyView : UserControl
 
         if (_manualHostText is not null)
         {
-            _manualHostText.IsVisible = _lobby.IsHosting && !string.IsNullOrWhiteSpace(_lobby.HostCode);
-            _manualHostText.Text = _lobby.IsHosting
-                ? $"Для взрослых: {_lobby.HostAddress}:{_lobby.HostPort}, код {_lobby.HostCode}"
-                : string.Empty;
+            _manualHostText.IsVisible = _lobby.IsHosting && !string.IsNullOrWhiteSpace(_lobby.ManualHostText);
         }
 
         if (_joinRequestPanel is not null)

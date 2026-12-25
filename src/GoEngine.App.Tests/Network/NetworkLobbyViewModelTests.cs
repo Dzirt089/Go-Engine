@@ -259,6 +259,32 @@ public sealed class NetworkLobbyViewModelTests
     }
 
     [Fact]
+    public async Task Подпись_Ручного_Адреса_Своей_Комнаты_Берётся_Из_Модели()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(20261223),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0, PreferredTcpPort = 0 });
+
+        Assert.Equal(string.Empty, lobby.ManualHostText);
+
+        await lobby.CreateRoomAsync();
+
+        Assert.True(lobby.IsHosting, lobby.ErrorText);
+        Assert.Equal(
+            $"Адрес для ручного подключения: {lobby.HostAddress}:{lobby.HostPort}, код {lobby.HostCode}",
+            lobby.ManualHostText);
+        Assert.DoesNotContain("Для взрослых", lobby.ManualHostText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ручное_Подключение_Берёт_Время_Из_Часов_Лобби()
     {
         var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
