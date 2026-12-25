@@ -54,4 +54,12 @@ public sealed class PanelPropertyListTests
     {
         Assert.NotEmpty(BoardView.PanelProperties);
     }
+
+    [Fact]
+    public void Тиканье_Часов_Не_Пересобирает_Панель()
+    {
+        // MobileStatusLine меняется каждую секунду вместе с часами: у него лёгкий путь
+        // обновления одной строки, а не полный RefreshSummary.
+        Assert.DoesNotContain(nameof(MainViewModel.MobileStatusLine), BoardView.PanelProperties);
+    }
 }

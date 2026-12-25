@@ -245,8 +245,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Крупный заголовок карточки хода: номер хода или признак конца партии.</summary>
     public string TurnHeadline => HasOutcome ? Views.GameStatusLines.FinishedMark : TurnNumberText;
 
-    /// <summary>Надзаголовок карточки хода: тип партии.</summary>
-    public string TurnEyebrowText => IsNetworkGame ? "Партия с другом" : "Партия с ИИ";
+    /// <summary>Надзаголовок карточки хода: тип партии прописными, как в макете.</summary>
+    public string TurnEyebrowText => IsNetworkGame ? "ПАРТИЯ С ДРУГОМ" : "ПАРТИЯ С ИИ";
 
     /// <summary>Строка очереди хода в карточке хода: «● Чёрные ходят».</summary>
     public string TurnLineText
@@ -274,7 +274,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             var score = CurrentScore;
 
-            return $"Чёрные — {score.BlackPrisoners} пленных · {score.BlackTerritory} территории";
+            return Views.GameStatusLines.ScoreRow("Чёрные", score.BlackPrisoners, score.BlackTerritory);
         }
     }
 
@@ -285,7 +285,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             var score = CurrentScore;
 
-            return $"Белые — {score.WhitePrisoners} пленных · {score.WhiteTerritory} территории";
+            return Views.GameStatusLines.ScoreRow("Белые", score.WhitePrisoners, score.WhiteTerritory);
         }
     }
 
@@ -309,7 +309,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (HasOutcome)
             {
-                return Views.GameStatusLines.FinishedLine(true, Outcome);
+                // После итога победитель назван во второй строке (FinalLine): первая строка
+                // только сообщает, что партия окончена, и не дублирует исход.
+                return Views.GameStatusLines.FinishedMark;
             }
 
             // В сетевой партии часы ИИ не идут: время хода показывает таймер в сети,

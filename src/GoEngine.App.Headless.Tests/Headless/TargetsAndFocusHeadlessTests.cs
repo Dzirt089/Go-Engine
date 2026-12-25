@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -43,7 +43,13 @@ public sealed class TargetsAndFocusHeadlessTests
 
     /// <summary>Кнопки верхней полосы партии слева направо.</summary>
     private static readonly string[] TopBarButtons =
-        ["BackToHomeButton", "TurnPillButton", "DetailsButton", "SettingsButton"];
+        ["BackToHomeButton", "TurnPill", "DetailsButton", "SettingsButton"];
+
+    /// <summary>Карточки компактной панели партии.</summary>
+    private static readonly string[] GamePanelCards = ["TurnCard", "ScoreCard", "ActionsCard"];
+
+    /// <summary>Кнопки действий партии в панели.</summary>
+    private static readonly string[] GameActionButtons = ["PassButton", "UndoButton", "TerritoryButton"];
 
     /// <summary>Элементы шапки задачи слева направо.</summary>
     private static readonly string[] ProblemHeaderControls = ["PreviousButton", "ProblemBox", "NextButton"];
@@ -441,7 +447,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                HeadlessScreen.Click(window, view.FindControl<Button>("TurnPillButton")!);
+                HeadlessScreen.Click(window, view.FindControl<Button>("MobileMenuButton")!);
 
                 Assert.True(view.IsMenuShown, "меню не открылось одним нажатием");
 
@@ -757,6 +763,53 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
+    public void Карточки_Панели_Партии_Помещают_Подписи_Действий()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, 1440, 900);
+
+            try
+            {
+                var panel = view.FindControl<Border>("Panel")!;
+
+                Assert.InRange(panel.Bounds.Width, 300, 320);
+
+                foreach (var name in GamePanelCards)
+                {
+                    var card = view.FindControl<Border>(name)!;
+
+                    Assert.True(
+                        card.Bounds.Width >= 300,
+                        $"{name}: ширина {card.Bounds.Width:F0} меньше 300");
+                }
+
+                foreach (var name in GameActionButtons)
+                {
+                    var button = view.FindControl<Control>(name)!;
+                    var text = button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
+
+                    Assert.NotNull(text);
+                    Assert.True(button.Bounds.Width >= 84, $"{name}: ширина {button.Bounds.Width:F0} меньше 84");
+                    Assert.True(
+                        text!.Bounds.Width <= button.Bounds.Width - 2,
+                        $"{name}: подпись {text.Bounds.Width:F0} не помещается в {button.Bounds.Width:F0}");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Зазор_В_Верхней_Полосе_Партии_Не_Меньше_8()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
@@ -773,7 +826,7 @@ public sealed class TargetsAndFocusHeadlessTests
             {
                 var topBar = view.FindControl<Border>("GameTopBar")!;
                 var buttons = TopBarButtons
-                    .Select(name => view.FindControl<Button>(name)!)
+                    .Select(name => view.FindControl<Control>(name)!)
                     .Select(button => new
                     {
                         Button = button,

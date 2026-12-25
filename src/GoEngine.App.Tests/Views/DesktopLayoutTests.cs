@@ -69,22 +69,29 @@ public sealed class DesktopLayoutTests
     }
 
     [Fact]
-    public void Доска_Стоит_По_Центру_Своего_Места()
+    public void Доска_И_Панель_Стоят_Группой_По_Центру_С_Зазором_32()
     {
-        var view = Arrange(new ReviewView(new ReviewViewModel()), 1920, 1080);
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var view = new BoardView(settings, new MainViewModel(settings, new Random(7)));
+
+        Arrange(view, 1440, 900);
+
         var board = view.FindControl<GoEngine.App.Controls.BoardControl>("Board")!;
+        var host = view.FindControl<Border>("DesktopBoardHost")!;
+        var layout = view.FindControl<Grid>("Layout")!;
+        var panel = view.FindControl<Border>("Panel")!;
 
         Assert.True(board.Bounds.Width > 0, "доска не разложена");
         Assert.Equal(board.Bounds.Width, board.Bounds.Height, 1);
 
-        // Место доски — вся ширина окна без панели: по нему и считаются зазоры.
-        var host = view.FindControl<Grid>("Layout")!;
-        var panel = view.FindControl<Border>("Panel")!;
-        var area = host.Bounds.Width - panel.Bounds.Width;
-        var left = board.Bounds.Left;
-        var right = area - board.Bounds.Right;
+        // Layout — ряд из доски и панели с ColumnSpacing=32, выровненный по центру окна.
+        var gap = panel.Bounds.Left - host.Bounds.Right;
+        var left = layout.Bounds.Left;
+        var right = 1440 - layout.Bounds.Right;
 
-        Assert.True(Math.Abs(left - right) <= 1, $"зазоры доски не равны: слева {left:F0}, справа {right:F0} из места {area:F0}");
+        Assert.InRange(gap, 31.5, 32.5);
+        Assert.True(Math.Abs(left - right) <= 1, $"группа не по центру: слева {left:F0}, справа {right:F0}");
+        Assert.True(gap < 100, $"между доской и панелью разрыв {gap:F0} больше 32");
     }
 
     [Fact]

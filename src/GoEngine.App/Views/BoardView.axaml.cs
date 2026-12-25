@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -40,10 +40,6 @@ public sealed partial class BoardView : UserControl
     /// <summary>Высота верхней полосы на настольном экране.</summary>
     private const double DesktopTopBarHeight = 72;
 
-    /// <summary>Высота верхней полосы на телефоне.</summary>
-    private const double MobileTopBarHeight = 58;
-
-    /// <summary>Ширина настольной панели управления: та же, что в разметке.</summary>
     /// <summary>Ширина панели по умолчанию: до первого измерения раскладку задаёт разметка.</summary>
     private const double DesktopPanelWidth = 320;
 
@@ -74,11 +70,8 @@ public sealed partial class BoardView : UserControl
     /// <remarks>Раз в секунду — по секундной стрелке: чаще незачем, время и так показано до секунд.</remarks>
     private static readonly TimeSpan ClockTickInterval = TimeSpan.FromSeconds(1);
 
-    /// <summary>Отступ мобильной доски от краёв отведённого места.</summary>
-    private const double MobileBoardMargin = 8;
-
-    /// <summary>Отступ панели действий от доски: тот же, что в разметке.</summary>
-    private const double MobileActionMargin = 8;
+    /// <summary>Боковой отступ мобильной доски, карточки статуса и ряда действий: один и тот же для всех.</summary>
+    private const double MobileBoardMargin = 14;
 
     /// <summary>Высота, ниже которой мобильная раскладка становится компактной.</summary>
     /// <remarks>
@@ -160,11 +153,6 @@ public sealed partial class BoardView : UserControl
     /// поэтому строке состояния нечего двигать.
     /// </remarks>
     private readonly Border? _mobileHintPill;
-    private readonly TextBlock? _mobileTurnText;
-    private readonly TextBlock? _mobileMoveText;
-    private readonly Ellipse? _mobileTurnBlack;
-    private readonly Ellipse? _mobileTurnWhite;
-    private readonly Border? _mobileStatus;
     private readonly Border? _mobileStatusCard;
     private readonly TextBlock? _turnPillText;
     private readonly Ellipse? _turnPillBlack;
@@ -188,7 +176,8 @@ public sealed partial class BoardView : UserControl
     private readonly Button? _settingsButton;
     private readonly Button? _mobileDetailsButton;
     private readonly Button? _mobileSettingsButton;
-    private readonly Border? _mobileActionBar;
+    private readonly Button? _mobileMenuButton;
+    private readonly Border? _panel;
     private readonly Border? _menuOverlay;
     private readonly Border? _menuCard;
     private readonly Border? _menuSheetHandle;
@@ -203,43 +192,23 @@ public sealed partial class BoardView : UserControl
     /// <summary>Шторка меню тянется прямо сейчас.</summary>
     private bool _menuDragging;
     private readonly Panel? _mobileBoardRow;
-    private readonly Border? _sheet;
-    private readonly TextBlock? _sheetSummary;
-    private readonly TextBlock? _sheetSummaryDetails;
-    private readonly TextBlock? _sheetChevron;
-    private readonly ScrollViewer? _sheetDetails;
-    private readonly StackPanel? _sheetSummaryPanel;
     private readonly TextBlock? _desktopPrisoners;
-    private readonly TextBlock? _desktopScore;
-    private readonly TextBlock? _desktopStatus;
     private readonly TextBlock? _desktopStatusReason;
-    private readonly TextBlock? _mobileScoreJapanese;
-    private readonly TextBlock? _mobileScoreChinese;
-    private readonly TextBlock? _mobileScoreDead;
     private readonly TextBlock? _desktopScoreJapanese;
     private readonly TextBlock? _desktopScoreChinese;
     private readonly TextBlock? _desktopScoreDead;
-    private readonly Border? _mobileResultCard;
     private readonly Border? _desktopResultCard;
     private readonly TextBlock? _desktopBreakdown;
-    private readonly TextBlock? _mobileBreakdown;
     private readonly TextBlock? _desktopStats;
-    private readonly TextBlock? _mobileStats;
-    private readonly TextBlock? _mobilePrisoners;
     private readonly Grid? _mobileActionRow;
     private readonly Grid? _mobilePostGameRow;
     private readonly Button? _mobilePostGameNewGame;
     private readonly Button? _mobilePostGameLeave;
-    private readonly ToggleButton? _mobileDetailsTerritory;
     private readonly ToggleButton? _desktopDetailsTerritory;
     private readonly TextBlock? _desktopLevelHint;
     private readonly StackPanel? _desktopDetails;
-    private readonly ToggleButton? _desktopDetailsButton;
     private readonly Button? _desktopNewGame;
     private readonly TextBlock? _networkOpponentText;
-    private readonly TextBlock? _desktopClock;
-    private readonly TextBlock? _mobileClock;
-    private readonly Button? _desktopPause;
 
     /// <summary>Баннер итога партии: один на обе раскладки.</summary>
     /// <remarks>
@@ -326,9 +295,6 @@ public sealed partial class BoardView : UserControl
     /// <summary>Текущая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layoutMode;
 
-    /// <summary>Шторка развёрнута: подробности показаны.</summary>
-    private bool _detailsExpanded;
-
     /// <summary>Экран настроек открыт перед новой партией: «Готово» начнёт её.</summary>
     /// <remarks>
     /// Разница между «Новой партией» в меню (закрытие начинает партию) и разделом «Настройки»
@@ -397,11 +363,6 @@ public sealed partial class BoardView : UserControl
         _hint = this.FindControl<TextBlock>("Hint");
         _mobileHint = this.FindControl<TextBlock>("MobileHint");
         _mobileHintPill = this.FindControl<Border>("MobileHintPill");
-        _mobileTurnText = this.FindControl<TextBlock>("MobileTurnText");
-        _mobileMoveText = this.FindControl<TextBlock>("MobileMoveText");
-        _mobileTurnBlack = this.FindControl<Ellipse>("MobileTurnBlack");
-        _mobileTurnWhite = this.FindControl<Ellipse>("MobileTurnWhite");
-        _mobileStatus = this.FindControl<Border>("MobileStatus");
         _mobileStatusCard = this.FindControl<Border>("MobileStatusCard");
         _turnPillText = this.FindControl<TextBlock>("TurnPillText");
         _turnPillBlack = this.FindControl<Ellipse>("TurnPillBlack");
@@ -425,49 +386,30 @@ public sealed partial class BoardView : UserControl
         _settingsButton = this.FindControl<Button>("SettingsButton");
         _mobileDetailsButton = this.FindControl<Button>("MobileDetailsButton");
         _mobileSettingsButton = this.FindControl<Button>("MobileSettingsButton");
-        _mobileActionBar = this.FindControl<Border>("MobileActionBar");
+        _mobileMenuButton = this.FindControl<Button>("MobileMenuButton");
+        _panel = this.FindControl<Border>("Panel");
         _menuOverlay = this.FindControl<Border>("MenuOverlay");
         _menuCard = this.FindControl<Border>("MenuCard");
         _menuSheetHandle = this.FindControl<Border>("MenuSheetHandle");
         _menuNewGameText = this.FindControl<TextBlock>("MenuNewGameText");
         _mobileBoardRow = this.FindControl<Panel>("MobileBoardRow");
-        _sheet = this.FindControl<Border>("Sheet");
-        _sheetSummary = this.FindControl<TextBlock>("SheetSummary");
-        _sheetSummaryDetails = this.FindControl<TextBlock>("SheetSummaryDetails");
-        _sheetChevron = this.FindControl<TextBlock>("SheetChevron");
-        _sheetDetails = this.FindControl<ScrollViewer>("SheetDetails");
-        _sheetSummaryPanel = this.FindControl<StackPanel>("SheetSummaryPanel");
         _desktopPrisoners = this.FindControl<TextBlock>("DesktopPrisonersText");
-        _desktopScore = this.FindControl<TextBlock>("DesktopScoreText");
-        _desktopStatus = this.FindControl<TextBlock>("DesktopStatusText");
         _desktopStatusReason = this.FindControl<TextBlock>("DesktopStatusReasonText");
         _desktopScoreJapanese = this.FindControl<TextBlock>("DesktopScoreJapaneseText");
         _desktopScoreChinese = this.FindControl<TextBlock>("DesktopScoreChineseText");
         _desktopScoreDead = this.FindControl<TextBlock>("DesktopScoreDeadText");
-        _mobileScoreJapanese = this.FindControl<TextBlock>("MobileScoreJapaneseText");
-        _mobileScoreChinese = this.FindControl<TextBlock>("MobileScoreChineseText");
-        _mobileScoreDead = this.FindControl<TextBlock>("MobileScoreDeadText");
-        _mobileResultCard = this.FindControl<Border>("MobileResultCard");
         _desktopResultCard = this.FindControl<Border>("DesktopResultCard");
         _desktopBreakdown = this.FindControl<TextBlock>("DesktopBreakdownText");
-        _mobileBreakdown = this.FindControl<TextBlock>("MobileBreakdownText");
         _desktopStats = this.FindControl<TextBlock>("DesktopStatsText");
-        _mobileStats = this.FindControl<TextBlock>("MobileStatsText");
-        _mobilePrisoners = this.FindControl<TextBlock>("MobilePrisonersText");
         _mobileActionRow = this.FindControl<Grid>("MobileActionRow");
         _mobilePostGameRow = this.FindControl<Grid>("MobilePostGameRow");
         _mobilePostGameNewGame = this.FindControl<Button>("MobilePostGameNewGameButton");
         _mobilePostGameLeave = this.FindControl<Button>("MobilePostGameLeaveButton");
-        _mobileDetailsTerritory = this.FindControl<ToggleButton>("MobileDetailsTerritoryButton");
         _desktopDetailsTerritory = this.FindControl<ToggleButton>("DesktopDetailsTerritoryButton");
         _desktopLevelHint = this.FindControl<TextBlock>("DesktopLevelHintText");
         _desktopDetails = this.FindControl<StackPanel>("DesktopDetailsPanel");
-        _desktopDetailsButton = this.FindControl<ToggleButton>("DesktopDetailsButton");
         _desktopNewGame = this.FindControl<Button>("NewGameButton");
         _networkOpponentText = this.FindControl<TextBlock>("NetworkOpponentText");
-        _desktopClock = this.FindControl<TextBlock>("DesktopClockText");
-        _mobileClock = this.FindControl<TextBlock>("MobileClockText");
-        _desktopPause = this.FindControl<Button>("DesktopPauseButton");
         _resultBanner = this.FindControl<GameResultBanner>("ResultBanner");
         _networkNoticePill = this.FindControl<Border>("NetworkNoticePill");
         _networkNoticeText = this.FindControl<TextBlock>("NetworkNoticeText");
@@ -513,13 +455,7 @@ public sealed partial class BoardView : UserControl
 
         WireButton("PassButton", OnPassClick);
         WireButton("UndoButton", OnUndoClick);
-        WireButton("RedoButton", OnRedoClick);
         WireButton("NewGameButton", OnNewGameClick);
-
-        // Часы партии: «Пауза» / «Дальше» — одна кнопка на два состояния в каждой раскладке,
-        // а «Отменить партию» прекращает партию целиком.
-        WireButton("DesktopPauseButton", OnPauseResumeClick);
-        WireButton("DesktopAbortButton", OnAbortGameClick);
 
         // Подтверждение отмены партии — тот же вопрос, что у «Выхода» в оболочке:
         // без него одно нажатие обнуляло партию (дефект 1 QA 2026-10-17).
@@ -535,10 +471,6 @@ public sealed partial class BoardView : UserControl
         // Кнопки мобильной раскладки делают то же самое: обработчики общие.
         WireButton("MobilePassButton", OnPassClick);
         WireButton("MobileUndoButton", OnUndoClick);
-        WireButton("MobileRedoButton", OnRedoClick);
-        WireButton("MobileSaveButton", OnSaveClick);
-        WireButton("MobileLoadButton", OnLoadClick);
-        WireButton("SheetToggleButton", OnSheetToggleClick);
         WireButton("MobilePostGameNewGameButton", OnNewGameClick);
         WireButton("MobilePostGameLeaveButton", OnMenuLeaveNetworkClick);
         WireButton("NetworkStateWaitButton", OnNetworkStateWaitClick);
@@ -548,16 +480,14 @@ public sealed partial class BoardView : UserControl
         WireButton("ColorDrawBlackButton", OnColorDrawBlackClick);
         WireButton("ColorDrawWhiteButton", OnColorDrawWhiteClick);
 
-        // Шапка партии: меню партии (☰), «Подробности» и «Настройки». Кнопки открывают
-        // модальные окна поверх партии и не сбрасывают её.
+        // Шапка партии: «←», меню партии на телефоне, «Подробности» и «Настройки».
+        // Кнопки открывают модальные окна поверх партии и не сбрасывают её.
         WireButton("BackToHomeButton", OnBackToHomeClick);
-        WireButton("TurnPillButton", OnMenuToggleClick);
         WireButton("DetailsButton", OnMobileDetailsClick);
         WireButton("SettingsButton", OnSettingsModalClick);
         WireButton("MobileMenuButton", OnMobileMenuClick);
         WireButton("MobileDetailsButton", OnMobileDetailsClick);
         WireButton("MobileSettingsButton", OnSettingsModalClick);
-        WireButton("DesktopSettingsButton", OnSettingsModalClick);
         WireButton("DetailsCloseButton", OnDetailsCloseClick);
         WireButton("DetailsCloseIconButton", OnDetailsCloseClick);
         WireButton("SettingsCloseButton", OnSettingsCloseClick);
@@ -590,11 +520,6 @@ public sealed partial class BoardView : UserControl
             }
         }
 
-        if (_desktopDetailsButton is not null)
-        {
-            _desktopDetailsButton.Click += OnDetailsToggleClick;
-        }
-
         SizeChanged += OnViewSizeChanged;
 
         // Размеры мобильных частей меняются от содержимого и от раскрытия шторки: по ним
@@ -604,28 +529,14 @@ public sealed partial class BoardView : UserControl
             _mobileLayout.SizeChanged += OnMobilePartSizeChanged;
         }
 
-        if (_mobileStatus is not null)
+        if (_mobileStatusCard is not null)
         {
-            _mobileStatus.SizeChanged += OnMobilePartSizeChanged;
-        }
-
-        // Высота панели действий меняется от подписей кнопок и от меню «Ещё» — вместе с ней
-        // меняется и высота строки доски. Подписка на обе части: по одной считается сторона,
-        // по другой видно, что место доски стало другим. Без второй подписки доска оставалась
-        // прежнего размера и заезжала под панель (жалоба пользователя 2026-10-02).
-        if (_mobileActionBar is not null)
-        {
-            _mobileActionBar.SizeChanged += OnMobilePartSizeChanged;
+            _mobileStatusCard.SizeChanged += OnMobilePartSizeChanged;
         }
 
         if (_mobileBoardRow is not null)
         {
             _mobileBoardRow.SizeChanged += OnMobilePartSizeChanged;
-        }
-
-        if (_sheet is not null)
-        {
-            _sheet.SizeChanged += OnMobilePartSizeChanged;
         }
 
         RefreshSummary();
@@ -754,11 +665,6 @@ public sealed partial class BoardView : UserControl
             _desktopDetails.IsVisible = true;
         }
 
-        if (_desktopDetailsButton is not null)
-        {
-            _desktopDetailsButton.IsChecked = true;
-        }
-
         _detailsFocus.Show(_detailsOverlay, this.FindControl<Button>("DetailsCloseButton"));
         SetConfirmBackgroundEnabled(false);
     }
@@ -774,11 +680,6 @@ public sealed partial class BoardView : UserControl
         if (_desktopDetails is not null)
         {
             _desktopDetails.IsVisible = false;
-        }
-
-        if (_desktopDetailsButton is not null)
-        {
-            _desktopDetailsButton.IsChecked = false;
         }
 
         SetConfirmBackgroundEnabled(true);
@@ -976,11 +877,6 @@ public sealed partial class BoardView : UserControl
     /// <param name="sender">Кнопка меню.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnMobileMenuClick(object? sender, RoutedEventArgs e) => ToggleMenu();
-
-    /// <summary>Пилюля хода открывает и закрывает меню партии.</summary>
-    /// <param name="sender">Кнопка-пилюля.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnMenuToggleClick(object? sender, RoutedEventArgs e) => ToggleMenu();
 
     /// <summary>Кнопка «←» просит оболочку вернуть игрока на главный экран.</summary>
     /// <param name="sender">Кнопка возврата.</param>
@@ -1335,24 +1231,18 @@ public sealed partial class BoardView : UserControl
         // Время — это время: подпись «Время партии: 00:00» переносилась на две строки в панели
         // 320 точек, поэтому состояние партии называется отдельно (его показывает строка статуса),
         // а рядом со временем остаётся только пометка паузы.
-        var desktop = ViewModel.IsGamePaused
+        var clock = ViewModel.IsGamePaused
             ? $"{ViewModel.ClockShortDisplay} · {PausedMark}"
             : ViewModel.ClockShortDisplay;
 
-        SetText(_desktopClock, desktop);
-        SetText(_clockChipText, desktop);
+        SetText(_clockChipText, clock);
         SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
-        SetText(
-            _mobileClock,
-            ViewModel.IsGamePaused ? $"{ViewModel.ClockShortDisplay} · {PausedMark}" : ViewModel.ClockShortDisplay);
 
         // Кнопка часов одна на два состояния: подпись меняется вместе с состоянием партии,
         // а доступность задаёт привязка — кнопки, которая ничего не делает, в панели нет.
         var label = ViewModel.CanResumeClock ? ResumeLabel : PauseLabel;
 
-        SetText(_desktopPause, label);
-
-        // На телефоне пауза теперь в меню партии, а не в перегруженной шапке.
+        // Пауза живёт в меню партии.
         if (this.FindControl<Button>("MenuPauseButton") is { } menuPause)
         {
             menuPause.IsVisible = !ViewModel.IsNetworkGame && ViewModel.CanTogglePause;
@@ -1478,13 +1368,22 @@ public sealed partial class BoardView : UserControl
         // Настольная раскладка: панель занимает долю окна в границах читаемости, а доска стоит
         // квадратом по центру своего места (жалоба пользователя 2026-10-11: «доску центровать,
         // панель сделать пошире»).
-        if (mode == LayoutMode.Desktop && _layout is not null && _boardControl is not null)
+        if (mode == LayoutMode.Desktop
+            && _layout is not null
+            && _boardControl is not null
+            && _desktopBoardHost is not null
+            && _panel is not null)
         {
             var panelWidth = BoardLayoutRules.DesktopPanelWidth(width);
             var contentHeight = Math.Max(0, height - DesktopTopBarHeight);
-            var side = BoardLayoutRules.DesktopBoardSide(width - panelWidth, contentHeight);
+            var side = BoardLayoutRules.DesktopBoardSide(
+                width - panelWidth - BoardLayoutRules.DesktopGroupGap,
+                contentHeight);
 
-            _layout.ColumnDefinitions = new ColumnDefinitions($"*,{panelWidth:0.##}");
+            _panel.Width = panelWidth;
+            _layout.ColumnDefinitions = new ColumnDefinitions("Auto,Auto");
+            _desktopBoardHost.Width = side;
+            _desktopBoardHost.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
             _boardControl.Width = side;
             _boardControl.Height = side;
             _boardControl.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
@@ -1513,6 +1412,7 @@ public sealed partial class BoardView : UserControl
         SetVisible(_settingsButton, !mobile);
         SetVisible(_mobileDetailsButton, mobile);
         SetVisible(_mobileSettingsButton, mobile);
+        SetVisible(_mobileMenuButton, mobile);
 
         if (_mobileBoardHost is not null && _desktopBoardHost is not null && _boardControl is not null)
         {
@@ -1593,16 +1493,6 @@ public sealed partial class BoardView : UserControl
             _mobileStatusCard.IsVisible = !compact;
         }
 
-        if (_mobileStatus is not null)
-        {
-            _mobileStatus.IsVisible = !compact;
-        }
-
-        if (_sheetSummaryPanel is not null)
-        {
-            _sheetSummaryPanel.IsVisible = !compact;
-        }
-
         // Место доски считает раскладка: доска и панель действий стоят в разных строках сетки
         // (BoardView.axaml), поэтому строка доски уже не включает в себя кнопки, а её настоящая
         // высота известна после раскладки. Ширина берётся у раскладки, высота — у строки доски.
@@ -1632,41 +1522,6 @@ public sealed partial class BoardView : UserControl
         _mobileBoardHost.Width = side;
         _mobileBoardHost.Height = side;
 
-        // Панель действий идёт по ширине доски, но не уже читаемой: на узком экране (360×640)
-        // доска ограничена высотой, и выровненная по ней панель обрезала бы подписи кнопок.
-        // Ширину считает чистая функция, её проверяют тесты.
-        if (_mobileActionBar is not null)
-        {
-            var barWidth = BoardLayoutRules.MobileActionBarWidth(
-                side,
-                _mobileLayout.Bounds.Width - (2 * MobileActionMargin));
-
-            if (barWidth > 0)
-            {
-                _mobileActionBar.MaxWidth = barWidth;
-            }
-        }
-    }
-
-    /// <summary>Раскрывает и сворачивает шторку сведений.</summary>
-    /// <param name="sender">Ручка шторки.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnSheetToggleClick(object? sender, RoutedEventArgs e)
-    {
-        _detailsExpanded = !_detailsExpanded;
-
-        if (_sheetDetails is not null)
-        {
-            _sheetDetails.IsVisible = _detailsExpanded;
-        }
-
-        if (_sheetChevron is not null)
-        {
-            // Стрелка показывает, что будет по нажатию: вверх — раскрыть, вниз — свернуть.
-            _sheetChevron.Text = _detailsExpanded ? "▼" : "▲";
-        }
-
-        UpdateMobileBoardSize();
     }
 
     /// <summary>Прячет элементы, которые принадлежат только партии с ИИ.</summary>
@@ -1682,9 +1537,6 @@ public sealed partial class BoardView : UserControl
 
         foreach (var name in new[]
         {
-            "DesktopPauseButton", "DesktopAbortButton",
-            "MobileSaveButton", "MobileLoadButton", "MobileStatsText",
-            "MobileFilesPanel",
             "MenuPauseButton", "MenuFinishButton", "MenuAbortButton",
             "MenuSaveButton", "MenuLoadButton", "MenuSettingsButton",
             "DesktopStatsText", "DesktopLevelHintText"
@@ -1698,7 +1550,7 @@ public sealed partial class BoardView : UserControl
 
         if (this.FindControl<Grid>("DesktopActionRow") is { } desktopRow)
         {
-            desktopRow.ColumnDefinitions = network ? new ColumnDefinitions("*,*") : new ColumnDefinitions("1.15*,*,*");
+            desktopRow.ColumnDefinitions = network ? new ColumnDefinitions("*,*") : new ColumnDefinitions("*,*,*");
         }
 
         if (this.FindControl<Control>("PassButton") is { } pass)
@@ -1713,7 +1565,7 @@ public sealed partial class BoardView : UserControl
 
         if (this.FindControl<Grid>("MobileActionRow") is { } mobileRow)
         {
-            mobileRow.ColumnDefinitions = network ? new ColumnDefinitions("*,*") : new ColumnDefinitions("1.15*,*,*");
+            mobileRow.ColumnDefinitions = network ? new ColumnDefinitions("*,*") : new ColumnDefinitions("*,*,*");
         }
 
         if (this.FindControl<Control>("MobilePassButton") is { } mobilePass)
@@ -1726,7 +1578,7 @@ public sealed partial class BoardView : UserControl
             Grid.SetColumn(mobileTerritory, network ? 1 : 2);
         }
 
-        foreach (var name in new[] { "UndoButton", "RedoButton", "MobileUndoButton", "MobileRedoButton" })
+        foreach (var name in new[] { "UndoButton", "MobileUndoButton" })
         {
             if (this.FindControl<Control>(name) is { } control)
             {
@@ -1762,11 +1614,6 @@ public sealed partial class BoardView : UserControl
             }
         }
 
-        // Уровень/нейросеть — AI-элемент; в сети он скрыт, в ИИ видимость повторяет HasLevelHint.
-        if (this.FindControl<TextBlock>("MobileLevelHintText") is { } levelHint)
-        {
-            levelHint.IsVisible = !network && ViewModel.HasLevelHint;
-        }
     }
 
     /// <summary>Обновляет короткое состояние вида: строку состояния, шторку и строки партии.</summary>
@@ -1786,65 +1633,9 @@ public sealed partial class BoardView : UserControl
         UpdateNetworkUi();
         UpdateColorDrawUi();
 
-        // Строку о пленных собирает модель представления: она знает и счётчики партии,
-        // и пометки мёртвых камней, которые тоже идут в пленные (правила, пп. 1.10 и 1.12).
-        var prisoners = ViewModel.PrisonersLine;
-
-        // Правило «что показывать» живёт в чистых функциях GameStatusLines, чтобы его проверяли
-        // тесты: пока итога нет, приговор не называется. Шага согласования подсчёта больше нет —
-        // мёртвые группы помечает перебор, а игрок правит пометки нажатием по доске (D-070).
         var verdict = ViewModel.HasOutcome;
         var unfinished = ViewModel.NeedsScoreConfirmation;
-        var paused = ViewModel.IsGamePaused;
         var network = ViewModel.IsNetworkGame;
-
-        // На паузе слова «кто ходит» ничего не объясняют: ход не принимается, и игрок обязан
-        // видеть, что партия остановлена, а не думать, что интерфейс завис. После конца партии
-        // шапка называет не способ завершения, а сам факт и победителя: иначе после закрытия
-        // диалога итог было негде посмотреть (дефект 2 QA 2026-10-17).
-        var gameType = network ? "Партия с другом" : "Партия с ИИ";
-        var plainStatus = network
-            ? (string.IsNullOrEmpty(ViewModel.NetworkTurnText)
-                ? ViewModel.NetworkStatusText
-                : $"{ViewModel.NetworkStatusText} · {ViewModel.NetworkTurnText}")
-            : paused
-                ? PausedHeadline
-                : verdict
-                    ? GameStatusLines.FinishedLine(verdict, ViewModel.Outcome)
-                    : GameStatusLines.Headline(verdict, ViewModel.Status, ViewModel.ToMove);
-
-        // После итога настольная строка состояния называет конец и победителя, а тип партии
-        // не повторяет: соперник назван отдельной строкой. Пока партия идёт — наоборот.
-        var status = verdict
-            ? GameStatusLines.FinishedLine(verdict, ViewModel.Outcome)
-            : $"{gameType} · {plainStatus}";
-
-        // Шапка телефона после итога короткая — «Партия окончена»: итог одной фразой стоит
-        // в свёрнутой шторке, и повторять его в обрезаемой строке незачем (жалоба 2026-11-09).
-        var mobileStatus = GameStatusLines.MobileHeadline(verdict, unfinished, network, plainStatus);
-
-        // Короткий итог для свёрнутой шторки: «Победили белые · сдача». Способ завершения
-        // называет та же строка — отдельной строки «Завершена сдачей» на экране больше нет.
-        var finalLine = GameStatusLines.FinalLine(verdict, unfinished, ViewModel.Outcome, ViewModel.Status);
-        var second = network
-            ? ViewModel.NetworkTurnText
-            : paused
-                ? PausedDetail
-                : GameStatusLines.Detail(verdict, ViewModel.Outcome, ViewModel.MoveNumber);
-        // Счёт предварительный, пока партия идёт: позиция недоиграна, и окончательным счётом
-        // её называть нельзя (жалоба 2026-10-02). Недоигранный счёт закрытой партии — тоже
-        // не окончательный: победитель не назван, и игроку предложено доиграть
-        // (N2 отчёта QA 2026-10-17).
-        var provisional = ViewModel.IsGameInProgress || unfinished;
-        var score = GameStatusLines.ScoreLine(provisional, ViewModel.Score);
-        var breakdown = ViewModel.ScoreBreakdown;
-        var stats = GameStatusLines.StatsLine(
-            ViewModel.LevelDescription,
-            ViewModel.PlayerColor.ToLowerInvariant(),
-            ViewModel.MoveNumber,
-            ViewModel.Komi);
-        var stone = GameStatusLines.ShowTurnStone(verdict);
-
         var finished = ViewModel.HasOutcome;
 
         // Верхняя полоса и карточки панели: тексты собирает модель, вид только подставляет.
@@ -1858,6 +1649,12 @@ public sealed partial class BoardView : UserControl
         SetText(_gameMetaText, ViewModel.GameMetaText);
         SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
         SetText(_mobileStatusSecondLine, ViewModel.MobileStatusSecondLine);
+
+        if (_mobileMenuButton is not null)
+        {
+            AutomationProperties.SetName(_mobileMenuButton, $"Меню партии: {ViewModel.TurnPillText}");
+        }
+
         SetVisible(_clockChip, !network && !finished);
 
         if (_turnPillBlack is not null)
@@ -1880,71 +1677,18 @@ public sealed partial class BoardView : UserControl
             _whiteScoreRow.Classes.Set("active", ViewModel.IsWhiteTurnActive);
         }
 
-        if (_mobileTurnText is not null)
-        {
-            // После конца партии шапка коротко сообщает, что партия окончена: победитель
-            // назван одной фразой в свёрнутой шторке, а часы уходят. Длинная строка
-            // обрезалась бы многоточием, и прежняя жалоба «итог наезжает на часы» вернулась бы
-            // (дефект 2 QA 2026-10-17).
-            _mobileTurnText.Text = mobileStatus;
-            _mobileTurnText.IsVisible = true;
-        }
-
-        if (_mobileClock is not null)
-        {
-            // В сетевой партии часы ИИ не идут: единственный таймер — ход соперника.
-            _mobileClock.IsVisible = !finished && !network;
-        }
-
-        if (_mobileMoveText is not null)
-        {
-            // Время партии идёт рядом с ходом: строка состояния — то место, куда игрок смотрит
-            // за партией, и времени там самое место (на узком экране строка обрезается редко:
-            // она последняя и без переноса).
-            // В сети таймер хода уже стоит в шапке: второй строкой он только дублировался бы.
-            _mobileMoveText.Text = ViewModel.IsNetworkGame
-                ? "Сетевая партия"
-                : ViewModel.IsGameStarted ? $"{second} · {ViewModel.ClockShortDisplay}" : second;
-        }
-
-        if (_mobileTurnBlack is not null)
-        {
-            _mobileTurnBlack.IsVisible = stone && !finished && IsBlackTurn();
-        }
-
-        if (_mobileTurnWhite is not null)
-        {
-            _mobileTurnWhite.IsVisible = stone && !finished && !IsBlackTurn();
-        }
-
         // Экранный диктор камней не видит: имя и состояние доски — единственное, что он о ней
         // скажет. Меняются они там же, где строка состояния: оба отвечают на вопрос «что сейчас
         // на доске». Курсор клавиатуры приходит в состояние через OnBoardPropertyChanged.
         RefreshBoardAutomation();
 
-        SetText(_desktopStatus, status);
-
-        // «Партия окончена · Победили белые» отвечает на вопрос «что случилось», а способ
-        // завершения — на «почему». Вторая строка живёт в «Подробностях»: на главном экране
-        // она повторяла «Партия окончена» третьим куском (жалоба пользователя 2026-11-09).
         SetText(_desktopStatusReason, ViewModel.Status);
         SetVisible(_desktopStatusReason, verdict);
 
-        SetText(_desktopScore, score);
-        // Карточка итога в подробностях: объявление исхода словами и цветом. Игрок просил
-        // вернуть его (жалоба 2026-10-11) — раньше итог жил только в закрываемом баннере.
-        foreach (var (card, headlineName, detailName) in new[]
+        // Карточка итога в подробностях — одна копия на обе раскладки.
+        if (_desktopResultCard is not null)
         {
-            (_mobileResultCard, "MobileResultHeadline", "MobileResultDetail"),
-            (_desktopResultCard, "DesktopResultHeadline", "DesktopResultDetail")
-        })
-        {
-            if (card is null)
-            {
-                continue;
-            }
-
-            card.IsVisible = ViewModel.HasOutcome;
+            _desktopResultCard.IsVisible = ViewModel.HasOutcome;
 
             foreach (var (tone, name) in new[]
             {
@@ -1953,62 +1697,44 @@ public sealed partial class BoardView : UserControl
                 (GameTone.Draw, "result-draw")
             })
             {
-                card.Classes.Set(name, ViewModel.HasOutcome && tone == ViewModel.ResultTone);
+                _desktopResultCard.Classes.Set(name, ViewModel.HasOutcome && tone == ViewModel.ResultTone);
             }
 
-            SetText(card.FindControl<TextBlock>(headlineName), ViewModel.ResultHeadline);
-            SetText(card.FindControl<TextBlock>(detailName), ViewModel.ResultDetail);
+            SetText(_desktopResultCard.FindControl<TextBlock>("DesktopResultHeadline"), ViewModel.ResultHeadline);
+            SetText(_desktopResultCard.FindControl<TextBlock>("DesktopResultDetail"), ViewModel.ResultDetail);
         }
+
+        var breakdown = ViewModel.ScoreBreakdown;
+        var prisoners = ViewModel.PrisonersLine;
 
         SetText(_desktopScoreJapanese, ViewModel.ScoreJapanese);
         SetText(_desktopScoreChinese, ViewModel.ScoreChinese);
         SetText(_desktopScoreDead, ViewModel.ScoreDeadGroups);
-        SetText(_mobileScoreJapanese, ViewModel.ScoreJapanese);
-        SetText(_mobileScoreChinese, ViewModel.ScoreChinese);
-        SetText(_mobileScoreDead, ViewModel.ScoreDeadGroups);
         SetText(_desktopBreakdown, breakdown);
-        SetText(_mobileBreakdown, breakdown);
         SetText(_desktopPrisoners, prisoners);
-        SetText(_mobilePrisoners, prisoners);
-        SetText(_desktopStats, stats);
-        SetText(_mobileStats, stats);
-
-        // Свёрнутая шторка телефона: после итога — одна короткая фраза и строка счёта,
-        // пока партия идёт — строка предварительного счёта. Пленные, разбор и толкование
-        // терминов стоят только в «Подробностях» (жалоба пользователя 2026-11-09).
-        SetText(_sheetSummary, verdict ? finalLine : score);
-        SetText(_sheetSummaryDetails, verdict ? score : string.Empty);
-        SetVisible(_sheetSummaryDetails, verdict);
+        SetText(
+            _desktopStats,
+            GameStatusLines.StatsLine(
+                ViewModel.LevelDescription,
+                ViewModel.PlayerColor.ToLowerInvariant(),
+                ViewModel.MoveNumber,
+                ViewModel.Komi));
 
         // Технические строки — только в «Подробностях»: на главном экране они превращались
         // в стену текста после партии. Признак тот же — «есть что сказать».
         SetVisible(_desktopBreakdown, breakdown.Length > 0);
-        SetVisible(_mobileBreakdown, breakdown.Length > 0);
         SetVisible(_desktopPrisoners, prisoners.Length > 0);
-        SetVisible(_mobilePrisoners, prisoners.Length > 0);
 
-        // После итога на главном экране не остаётся мёртвых кнопок хода: пас и разметка
+        // После итога на главном экране не остаётся мёртвых кнопок хода: пас, отмена и разметка
         // уходят, вместо них — одно действие (новая партия или выход из сети). В сети
-        // «Отменить»/«Вернуть» скрыты всегда: ходы подтверждает хозяин комнаты.
-        if (_desktopPause is not null)
-        {
-            _desktopPause.IsVisible = !network && !finished;
-        }
-
-        if (this.FindControl<Button>("DesktopAbortButton") is { } desktopAbort)
-        {
-            desktopAbort.IsVisible = !network && !finished;
-        }
-
+        // «Отмена» скрыта всегда: ходы подтверждает хозяин комнаты.
         foreach (var (name, networkOnlyTurn) in new[]
         {
             ("PassButton", false),
             ("UndoButton", true),
-            ("RedoButton", true),
             ("TerritoryButton", false),
             ("MobilePassButton", false),
             ("MobileUndoButton", true),
-            ("MobileRedoButton", true),
             ("MobileTerritoryButton", false)
         })
         {
@@ -2038,13 +1764,7 @@ public sealed partial class BoardView : UserControl
             _mobilePostGameLeave.IsVisible = finished && network;
         }
 
-        // Разметка территории после итога доступна из «Подробностей»: с главного экрана
-        // переключатель ушёл вместе с рядом действий.
-        if (_mobileDetailsTerritory is not null)
-        {
-            _mobileDetailsTerritory.IsVisible = finished;
-        }
-
+        // Разметка территории после итога доступна из «Подробностей».
         if (_desktopDetailsTerritory is not null)
         {
             _desktopDetailsTerritory.IsVisible = finished;
@@ -2054,6 +1774,7 @@ public sealed partial class BoardView : UserControl
         // Видимая «Новая партия» нужна после итога — как путь, когда карточка итога закрыта.
         SetText(_desktopNewGame, NewGameLabel);
         SetText(_menuNewGameText, NewGameLabel);
+
         if (_desktopNewGame is not null)
         {
             _desktopNewGame.IsVisible = finished && !network;
@@ -2287,6 +2008,13 @@ public sealed partial class BoardView : UserControl
             return;
         }
 
+        // Тиканье часов не должно пересобирать панель: обновляем только строку статуса телефона.
+        if (e.PropertyName == nameof(MainViewModel.MobileStatusLine))
+        {
+            SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
+            return;
+        }
+
         if (e.PropertyName == nameof(MainViewModel.MoveRevision))
         {
             _boardControl?.Animate(ViewModel.LastMove, ViewModel.LastCaptured, ViewModel.LastCapturedColor);
@@ -2413,7 +2141,7 @@ public sealed partial class BoardView : UserControl
             nameof(MainViewModel.BlackScoreText), nameof(MainViewModel.WhiteScoreText),
             nameof(MainViewModel.IsBlackTurnActive), nameof(MainViewModel.IsWhiteTurnActive),
             nameof(MainViewModel.GameMetaText), nameof(MainViewModel.TopMetaText),
-            nameof(MainViewModel.MobileStatusLine), nameof(MainViewModel.MobileStatusSecondLine)
+            nameof(MainViewModel.MobileStatusSecondLine)
     ];
 
     /// <summary>Свойства сетевых сообщений и баннеров: показываются сразу, без пересборки панели.</summary>
@@ -2453,22 +2181,7 @@ public sealed partial class BoardView : UserControl
         }
     }
 
-    /// <summary>Открывает или закрывает окно подробностей по переключателю «Подробности».</summary>
-    /// <param name="sender">Переключатель «Подробности».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnDetailsToggleClick(object? sender, RoutedEventArgs e)
-    {
-        if (_desktopDetailsButton?.IsChecked == true)
-        {
-            ShowDetails();
-        }
-        else
-        {
-            HideDetails();
-        }
-    }
-
-    /// <summary>Кнопка «Подробности» в шапке телефона открывает окно подробностей.</summary>
+    /// <summary>Кнопка «Подробности» в шапке открывает окно подробностей.</summary>
     /// <param name="sender">Кнопка шапки.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnMobileDetailsClick(object? sender, RoutedEventArgs e)
@@ -2621,11 +2334,6 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Сообщение об отмене: отменены оба хода, и их можно вернуть.</summary>
     internal const string UndoHint = "Отменены ваш ход и ответ соперника. «Вернуть» вернёт оба.";
-
-    /// <summary>Возвращает отменённый ход.</summary>
-    /// <param name="sender">Кнопка «Вернуть».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnRedoClick(object? sender, RoutedEventArgs e) => ViewModel.Redo();
 
     /// <summary>Начинает партию заново: новая позиция и часы с нуля.</summary>
     /// <param name="sender">Кнопка «Начать партию» / «Новая партия».</param>
@@ -2872,12 +2580,7 @@ public sealed partial class BoardView : UserControl
         var warning = network && ViewModel.IsNetworkTimerWarningVisible;
         var notice = network && ViewModel.IsNetworkNoticeVisible;
 
-        if (_desktopClock is not null)
-        {
-            // В сети время партии не считается: на экране один таймер — ход соперника (R-010).
-            _desktopClock.IsVisible = !network;
-        }
-
+        // В сети время партии не считается: на экране один таймер — ход соперника (R-010).
         SetVisible(_clockChip, !network && !ViewModel.HasOutcome);
 
         var noticeText = warning ? ViewModel.NetworkTimerWarningText : ViewModel.NetworkNoticeText;

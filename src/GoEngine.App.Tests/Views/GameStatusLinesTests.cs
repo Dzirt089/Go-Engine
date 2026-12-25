@@ -256,6 +256,20 @@ public sealed class GameStatusLinesTests
             GameStatusLines.MobileHeadline(false, false, network: false, "Ход: Чёрные"));
     }
 
+    [Theory]
+    [InlineData(0, "пленных", "территорий")]
+    [InlineData(1, "пленный", "территория")]
+    [InlineData(2, "пленных", "территории")]
+    [InlineData(5, "пленных", "территорий")]
+    [InlineData(21, "пленный", "территория")]
+    [InlineData(22, "пленных", "территории")]
+    public void Строка_Счёта_Склоняет_Пленных_И_Территорию(int count, string prisoners, string territory)
+    {
+        Assert.Equal(
+            $"Чёрные — {count} {prisoners} · {count} {territory}",
+            GameStatusLines.ScoreRow("Чёрные", count, count));
+    }
+
     [Fact]
     public void Шапка_Телефона_Недоигранной_Партии_Не_Говорит_О_Победителе()
     {

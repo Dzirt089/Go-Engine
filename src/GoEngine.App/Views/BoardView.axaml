@@ -43,9 +43,33 @@
       <Setter Property="MinHeight" Value="58" />
     </Style>
 
-    <Style Selector="Button.turn-pill">
+    <Style Selector="Border.turn-pill">
       <Setter Property="Padding" Value="15,8" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Прозрачная кнопка поверх пилюли хода: только на телефоне открывает меню партии.
+       На столе пилюля — некликабельный текст; кнопка там скрыта. -->
+    <Style Selector="Button.turn-pill-hit">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="Button.turn-pill-hit /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+    </Style>
+
+    <Style Selector="Button.turn-pill-hit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 
     <Style Selector="Border.game-top-meta">
@@ -115,30 +139,35 @@
             <Path Width="18" Height="18" Stretch="Uniform" Data="M15,4 L16.5,5.5 L10,12 L16.5,18.5 L15,20 L7,12 Z" />
           </Button>
 
-          <Button x:Name="TurnPillButton"
-                  Grid.Column="1"
-                  Classes="app-chip turn-pill"
-                  Margin="14,0,0,0"
-                  AutomationProperties.Name="Меню партии"
-                  ToolTip.Tip="Меню партии: новая партия, файлы, пауза и отмена">
-            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-              <Panel Width="12" Height="12" VerticalAlignment="Center">
-                <Ellipse x:Name="TurnPillBlack" Width="12" Height="12" Fill="{DynamicResource AppTextBrush}" />
-                <Ellipse x:Name="TurnPillWhite"
-                         Width="12"
-                         Height="12"
-                         IsVisible="False"
-                         Fill="{DynamicResource AppSurfaceStrongBrush}"
-                         Stroke="{DynamicResource AppTextMutedBrush}"
-                         StrokeThickness="1" />
-              </Panel>
-              <TextBlock x:Name="TurnPillText"
-                         FontSize="13"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource AppChipTextBrush}"
-                         VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
+          <Grid x:Name="TurnPillHost"
+                Grid.Column="1"
+                Margin="14,0,0,0"
+                VerticalAlignment="Center">
+            <Border x:Name="TurnPill" Classes="app-chip turn-pill">
+              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                <Panel Width="12" Height="12" VerticalAlignment="Center">
+                  <Ellipse x:Name="TurnPillBlack" Width="12" Height="12" Fill="{DynamicResource AppTextBrush}" />
+                  <Ellipse x:Name="TurnPillWhite"
+                           Width="12"
+                           Height="12"
+                           IsVisible="False"
+                           Fill="{DynamicResource AppSurfaceStrongBrush}"
+                           Stroke="{DynamicResource AppTextMutedBrush}"
+                           StrokeThickness="1" />
+                </Panel>
+                <TextBlock x:Name="TurnPillText"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppChipTextBrush}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+            <Button x:Name="MobileMenuButton"
+                    Classes="turn-pill-hit"
+                    IsVisible="False"
+                    AutomationProperties.Name="Меню партии"
+                    ToolTip.Tip="Меню партии: новая партия, файлы, пауза и отмена" />
+          </Grid>
 
           <Border x:Name="TopMetaChip"
                   Grid.Column="3"
@@ -158,7 +187,7 @@
                     ToolTip.Tip="Статус, параметры и счёт партии">
               <Path Width="18" Height="18"
                     Stretch="Uniform"
-                    Data="F0 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M11,6 h2 v2 h-2 z M11,10 h2 v7 h-2 z" />
+                    Data="F0 M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 Z M11.2,10 h1.6 v6 h-1.6 z M11.2,6.8 h1.6 v1.8 h-1.6 z" />
             </Button>
             <Button x:Name="MobileDetailsButton"
                     Classes="app-icon-btn"
@@ -168,7 +197,7 @@
                     ToolTip.Tip="Подробности партии">
               <Path Width="18" Height="18"
                     Stretch="Uniform"
-                    Data="F0 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M11,6 h2 v2 h-2 z M11,10 h2 v7 h-2 z" />
+                    Data="F0 M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 Z M11.2,10 h1.6 v6 h-1.6 z M11.2,6.8 h1.6 v1.8 h-1.6 z" />
             </Button>
           </Grid>
 
@@ -200,7 +229,10 @@
 
         <!-- Настольная раскладка: доска 620–660 слева, компактная панель 300–320 справа.
              Панель собрана из карточек макета: ход, счёт, действия. -->
-        <Grid x:Name="Layout" ColumnDefinitions="*,320">
+        <Grid x:Name="Layout"
+              ColumnDefinitions="Auto,Auto"
+              ColumnSpacing="32"
+              HorizontalAlignment="Center">
 
           <!-- Доска одна на обе раскладки: при переключении она переносится в другое место
                (BoardView.axaml.cs), а не создаётся заново. -->
@@ -222,9 +254,10 @@
 
           <Border x:Name="Panel"
                   Grid.Column="1"
+                  Width="320"
                   Background="Transparent"
                   BorderThickness="0"
-                  Padding="16,20,24,16">
+                  Padding="0,20,0,16">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="14">
 
@@ -233,7 +266,7 @@
                   <StackPanel Spacing="6">
                     <TextBlock x:Name="TurnEyebrowText"
                                Classes="app-eyebrow"
-                               Text="Партия с ИИ" />
+                               Text="ПАРТИЯ С ИИ" />
                     <TextBlock x:Name="TurnNumberText"
                                Classes="app-title" />
                     <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
@@ -295,27 +328,39 @@
                 <!-- Карточка действий: ровно три действия партии — пас, отмена хода и разметка территории. -->
                 <Border x:Name="ActionsCard" Classes="app-card game-card">
                   <StackPanel Spacing="10">
-                    <Grid x:Name="DesktopActionRow"
-                          ColumnDefinitions="1.15*,*,*"
+                    <Grid x:Name="DesktopActionRow" HorizontalAlignment="Stretch"
+                          ColumnDefinitions="*,*,*"
                           Margin="0,0,0,0">
                       <Button x:Name="PassButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                               Grid.Column="0"
                               Content="Пас"
-                              Classes="app-primary"
+                              Classes="app-primary game-action"
+                              Padding="4,0"
+                              FontSize="13"
                               Margin="0,0,8,0"
                               ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
                               IsEnabled="{Binding CanPass}" />
                       <Button x:Name="UndoButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                               Grid.Column="1"
                               Content="Отмена"
-                              Classes="app-action"
+                              Classes="app-action game-action"
+                              Padding="4,0"
+                              FontSize="13"
                               Margin="0,0,8,0"
                               ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
                               IsEnabled="{Binding CanUndo}" />
                       <ToggleButton x:Name="TerritoryButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                                     Grid.Column="2"
                                     Content="Территория"
-                                    Classes="app-toggle"
+                                    Classes="app-toggle game-action"
+                                    Padding="4,0"
+                                    FontSize="13"
                                     ToolTip.Tip="Предпросмотр: показать, кому принадлежат пустые точки. Правила и счёт не меняются."
                                     IsEnabled="{Binding CanToggleTerritory}"
                                     IsChecked="{Binding ShowTerritory}" />
@@ -464,8 +509,10 @@
                   Margin="14,0,14,14"
                   HorizontalAlignment="Stretch">
             <Grid>
-              <Grid x:Name="MobileActionRow" ColumnDefinitions="1.15*,*,*">
+              <Grid x:Name="MobileActionRow" ColumnDefinitions="*,*,*">
                 <Button x:Name="MobilePassButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                         Grid.Column="0"
                         Content="Пас"
                         Classes="app-primary"
@@ -473,6 +520,8 @@
                         ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
                         IsEnabled="{Binding CanPass}" />
                 <Button x:Name="MobileUndoButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                         Grid.Column="1"
                         Content="Отмена"
                         Classes="app-action"
@@ -480,6 +529,8 @@
                         ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
                         IsEnabled="{Binding CanUndo}" />
                 <ToggleButton x:Name="MobileTerritoryButton"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
                               Grid.Column="2"
                               Content="Территория"
                               Classes="app-toggle"

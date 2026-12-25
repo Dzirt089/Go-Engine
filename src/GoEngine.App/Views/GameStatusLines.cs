@@ -245,4 +245,37 @@ public static class GameStatusLines
     /// <returns><c>true</c>, если итог можно показывать.</returns>
     /// <remarks>Итог есть — его и показываем: подтверждать его не нужно (D-070).</remarks>
     public static bool ShowOutcome(bool hasOutcome) => hasOutcome;
+
+    /// <summary>Выбирает русскую форму слова по числу: 0 территорий, 1 территория, 2 территории.</summary>
+    /// <param name="count">Число.</param>
+    /// <param name="one">Форма для 1, 21, 31…</param>
+    /// <param name="few">Форма для 2–4, 22–24…</param>
+    /// <param name="many">Форма для 0, 5–20, 25–30…</param>
+    /// <returns>Подходящая форма слова.</returns>
+    public static string Plural(int count, string one, string few, string many)
+    {
+        var mod100 = Math.Abs(count) % 100;
+        var mod10 = mod100 % 10;
+
+        if (mod100 is >= 11 and <= 14)
+        {
+            return many;
+        }
+
+        return mod10 switch
+        {
+            1 => one,
+            >= 2 and <= 4 => few,
+            _ => many
+        };
+    }
+
+    /// <summary>Строка счёта стороны в карточке счёта: «Чёрные — 4 пленных · 32 территории».</summary>
+    /// <param name="side">Название стороны: «Чёрные» или «Белые».</param>
+    /// <param name="prisoners">Число пленных.</param>
+    /// <param name="territory">Число точек территории.</param>
+    /// <returns>Строка с правильными формами слов.</returns>
+    public static string ScoreRow(string side, int prisoners, int territory) =>
+        $"{side} — {prisoners} {Plural(prisoners, "пленный", "пленных", "пленных")} · "
+        + $"{territory} {Plural(territory, "территория", "территории", "территорий")}";
 }

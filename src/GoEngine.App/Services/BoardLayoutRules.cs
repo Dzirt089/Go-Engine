@@ -69,6 +69,9 @@ public static class BoardLayoutRules
     /// <remarks>Отступ в 24 точки — шаг сетки отступов интерфейса: доска не липнет к краю окна.</remarks>
     public const double DesktopGutter = 24;
 
+    /// <summary>Зазор между доской и компактной панелью в настольной раскладке (макет `game`).</summary>
+    public const double DesktopGroupGap = 32;
+
     /// <summary>Наибольшая сторона доски на настольном экране.</summary>
     /// <remarks>
     /// 660 точек — верхняя граница доски макета `game` (620–660): клетка остаётся соразмерной
