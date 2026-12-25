@@ -29,8 +29,8 @@ public sealed class UpdateViewModelTests
         await model.CheckAsync();
 
         Assert.Equal(UpdateStage.Available, model.Stage);
-        Assert.Contains("Доступна версия 0.2.15", model.Headline, StringComparison.Ordinal);
-        Assert.Contains("у вас 0.1.0", model.Headline, StringComparison.Ordinal);
+        Assert.Equal("Доступна версия 0.2.15", model.Headline);
+        Assert.Equal("У вас 0.1.0", model.CurrentVersionLine);
     }
 
     [Fact]

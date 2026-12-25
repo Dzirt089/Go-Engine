@@ -363,7 +363,7 @@ public sealed partial class App : Application
             return;
         }
 
-        loading.Show("Готовлю нейросеть…");
+        loading.Show("Загрузка моделей…");
 
         try
         {

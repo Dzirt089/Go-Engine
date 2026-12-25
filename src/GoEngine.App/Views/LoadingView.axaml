@@ -1,41 +1,101 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="GoEngine.App.Views.LoadingView">
+             x:Class="GoEngine.App.Views.LoadingView"
+             Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Экран загрузки: игрок видит его, пока грузится нейросеть (жалоба пользователя 2026-10-10:
-       «несколько (3–7) секунд белый/чёрный экран… люди думают, что игра зависла»).
-       Здесь нет ни доски, ни оболочки: те появляются, когда подготовка закончена, и экран
-       загрузки закрывается. Полоса движения не показывает долю — время загрузки зависит
-       от машины, и обещать проценты было бы обманом. -->
-  <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}" Padding="24">
+  <!-- Экран загрузки по макету loading: знак-камень по центру, «Go Engine», подпись «игра го»,
+       тонкая полоса прогресса, статус «Загрузка моделей…» и подсказка в одну строку.
+
+       Игрок видит его, пока грузится нейросеть (жалоба пользователя 2026-10-10: «несколько
+       (3–7) секунд белый/чёрный экран… люди думают, что игра зависла»). Здесь нет ни доски,
+       ни оболочки: те появляются, когда подготовка закончена, и экран загрузки закрывается.
+       Полоса движения не показывает долю — время загрузки зависит от машины, и обещать
+       проценты было бы обманом. -->
+  <UserControl.Styles>
+
+    <!-- Знак-камень: тёмный круг с бликом, как в шапке главного экрана и карточке «О программе». -->
+    <Style Selector="Border.loading-mark">
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+      <Setter Property="Background" Value="{DynamicResource AppStoneBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.loading-mark Path">
+      <Setter Property="Stretch" Value="Fill" />
+      <Setter Property="Fill" Value="{DynamicResource AppStoneHighlightBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+    <Style Selector="TextBlock.loading-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="-0.9" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+
+    <Style Selector="TextBlock.loading-status">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.loading-hint">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <Border Padding="34">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="360">
 
-      <TextBlock Text="Go Engine"
-                 FontSize="26"
-                 FontWeight="SemiBold"
+      <Border x:Name="StoneMark"
+              Classes="loading-mark"
+              Width="64"
+              Height="64">
+        <Path Width="18"
+              Height="10"
+              Margin="12,12,0,0"
+              Data="M0,3 A5,3 0 1 1 10,3 A5,3 0 1 1 0,3 Z" />
+      </Border>
+
+      <TextBlock x:Name="TitleText"
+                 Classes="loading-title"
+                 Text="Go Engine"
+                 FontSize="30"
                  HorizontalAlignment="Center" />
 
-      <TextBlock Text="Го: игра, задачи и обучение"
-                 Classes="app-label"
+      <TextBlock x:Name="SubtitleText"
+                 Classes="app-eyebrow"
+                 Text="ИГРА ГО"
                  HorizontalAlignment="Center" />
 
       <ProgressBar x:Name="LoadingBar"
                    IsIndeterminate="True"
-                   Height="6"
-                   Margin="0,10,0,0"
+                   Width="240"
+                   Height="4"
+                   MinHeight="4"
+                   Margin="0,8,0,0"
+                   Background="{DynamicResource AppSegmentedBgBrush}"
+                   Foreground="{DynamicResource AppAccentBrush}"
                    AutomationProperties.Name="Загрузка" />
 
       <TextBlock x:Name="StatusText"
-                 Text="Начинаю загрузку…"
-                 TextWrapping="Wrap"
-                 HorizontalAlignment="Center"
-                 TextAlignment="Center"
+                 Classes="loading-status"
+                 Text="Загрузка моделей…"
                  AutomationProperties.Name="Состояние загрузки" />
 
-      <TextBlock Text="Первый запуск дольше обычного: приложение готовит нейросеть."
-                 Classes="app-label"
-                 TextWrapping="Wrap"
-                 TextAlignment="Center" />
+      <TextBlock x:Name="HintText"
+                 Classes="loading-hint"
+                 Text="Первый запуск может занять немного времени." />
 
     </StackPanel>
   </Border>

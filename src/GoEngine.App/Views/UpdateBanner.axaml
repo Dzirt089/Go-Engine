@@ -3,62 +3,131 @@
              x:Class="GoEngine.App.Views.UpdateBanner"
              IsVisible="False">
 
-  <!-- Приглашение обновления: карточка ПО ЦЕНТРУ экрана на затемнении. Раньше она стояла полосой
-       под верхней строкой оболочки, и на телефоне сообщение о новой версии оказывалось строкой
-       поверх доски (жалоба пользователя 2026-10-02 «вышло обновление … должно быть в центре
-       экрана»). Затемнение — кисть темы (AppOverlayBrush), а не жёсткий цвет: палитра одна
-       на светлую и тёмную тему, и цвет затемнения обязан приходить из неё.
+  <!-- Приглашение обновления по макету update: модальная карточка 460 по центру экрана
+       (на телефоне — шторка снизу). Раньше она стояла полосой под верхней строкой оболочки,
+       и на телефоне сообщение о новой версии оказывалось строкой поверх доски (жалоба
+       пользователя 2026-10-02 «вышло обновление … должно быть в центре экрана»).
+       Затемнение — кисть темы (AppOverlayBrush), а не жёсткий цвет: палитра одна на светлую
+       и тёмную тему, и цвет затемнения обязан приходить из неё.
 
        Затемнение и карточка — РАЗНЫЕ слои: затемнение нажатия не ловит
        (IsHitTestVisible="False"), поэтому доска остаётся доступной, как и было решено
        в D-066 §4, а карточка ловит нажатия своими кнопками. Если повесить этот признак
-       на общий слой, кнопки «Позже» и «Отмена» перестали бы работать: IsHitTestVisible
+       на общий слой, кнопки «Позже» и крестик перестали бы работать: IsHitTestVisible
        наследуется детьми.
+
+       По макету у карточки eyebrow «Обновление», заголовок «Доступна версия X», крестик
+       закрытия, подсказка о текущей версии, статус, тонкая полоса и кнопки «Позже»
+       (призрачная) и «Обновить сейчас» (основная). Отдельной «Отмены» нет: скачивание
+       останавливает крестик карточки.
 
        Содержимое ставит код вида (UpdateBanner.axaml.cs): строки и проценты считает модель
        представления, поэтому оболочка и экран настроек показывают одно состояние. -->
+  <UserControl.Styles>
+
+    <!-- Заголовок карточки по макету update: 22 px полужирный, на телефоне 20 px
+         (размер ставит IsTouch). -->
+    <Style Selector="TextBlock.update-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LetterSpacing" Value="-0.66" />
+    </Style>
+
+    <!-- Подсказка и статус под заголовком: строка-подробность макета update. -->
+    <Style Selector="TextBlock.update-hint">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Полоса хода обновления по макету update: тонкая, 5 DIP. -->
+    <Style Selector="ProgressBar.update-bar">
+      <Setter Property="Height" Value="5" />
+      <Setter Property="MinHeight" Value="5" />
+    </Style>
+
+  </UserControl.Styles>
+
   <Panel>
     <Border x:Name="Scrim"
             Classes="app-overlay"
             IsHitTestVisible="False" />
 
     <Border x:Name="BannerCard"
-            Classes="app-banner app-overlay-card"
-            Padding="12,10"
-            MaxWidth="560"
+            Classes="app-modal-card"
+            MaxWidth="460"
+            Margin="12"
             HorizontalAlignment="Center"
             VerticalAlignment="Center">
-      <StackPanel Spacing="6">
+      <StackPanel>
 
-        <TextBlock x:Name="HeadlineText"
-                   Classes="app-banner-title"
-                   TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+          <StackPanel Grid.Column="0" Spacing="5">
+            <TextBlock x:Name="EyebrowText"
+                       Classes="app-eyebrow"
+                       Text="ОБНОВЛЕНИЕ" />
+            <TextBlock x:Name="HeadlineText"
+                       Classes="update-title"
+                       FontSize="22" />
+          </StackPanel>
 
-        <!-- Подробность: «Скачивание… 42%», «Установка…» или слово установщика. -->
-        <TextBlock x:Name="StatusText"
-                   Classes="app-banner-detail"
-                   TextWrapping="Wrap"
-                   IsVisible="False" />
+          <Button x:Name="CloseIconButton"
+                  Grid.Column="1"
+                  Classes="app-icon-btn"
+                  AutomationProperties.Name="Закрыть"
+                  ToolTip.Tip="Закрыть"
+                  VerticalAlignment="Top">
+            <Path Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
+          </Button>
+        </Grid>
 
-        <!-- Полоса хода: во время скачивания показывает честные проценты по байтам, во время
-             установки идёт сама — измеримых шагов у неё нет. Оформление берётся у темы
-             (FluentTheme), своих кистей и файлов проект не заводит. -->
-        <ProgressBar x:Name="ProgressBar"
-                     Minimum="0"
-                     Maximum="100"
-                     Height="8"
+        <StackPanel Spacing="12">
+          <!-- Подсказка о текущей версии: «У вас 0.1.0». -->
+          <TextBlock x:Name="CurrentVersionText"
+                     Classes="update-hint"
                      IsVisible="False" />
 
-        <!-- Действия: скачать сейчас, отменить скачивание или убрать приглашение. Показываются
-             по состоянию модели: во время загрузки «Обновить сейчас» уже не нужно. -->
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button x:Name="CancelButton" Classes="app-banner-action" Content="Отмена" IsVisible="False" />
-          <Button x:Name="LaterButton" Classes="app-banner-action" Content="Позже" IsVisible="False" />
-          <Button x:Name="UpdateNowButton"
-                  Classes="app-banner-action primary"
-                  Content="Обновить сейчас"
-                  IsVisible="False" />
+          <!-- Полоса хода видна всегда, как в макете update: без хода она пустая; во время
+               скачивания показывает честные проценты по байтам, установка идёт сама —
+               измеримых шагов у неё нет. Оформление берётся у темы (FluentTheme). -->
+          <ProgressBar x:Name="ProgressBar"
+                       Classes="update-bar"
+                       Minimum="0"
+                       Maximum="100"
+                       Height="5" />
+
+          <!-- Подробность-подпись под полосой: «Скачивание… 42%», «Установка…» или слово
+               установщика. -->
+          <TextBlock x:Name="StatusText"
+                     Classes="update-hint"
+                     IsVisible="False" />
         </StackPanel>
+
+        <!-- Действия: отложить приглашение или скачать и установить сейчас. Показываются
+             по состоянию модели: во время загрузки «Обновить сейчас» уже не нужно. -->
+        <Grid x:Name="Actions"
+              ColumnDefinitions="Auto,Auto"
+              HorizontalAlignment="Right"
+              Margin="0,16,0,0">
+          <Button x:Name="LaterButton"
+                  Grid.Column="0"
+                  Classes="app-ghost"
+                  Content="Позже"
+                  Margin="0,0,4,0"
+                  HorizontalContentAlignment="Center"
+                  IsVisible="False" />
+          <Button x:Name="UpdateNowButton"
+                  Grid.Column="1"
+                  Classes="app-primary"
+                  Content="Обновить сейчас"
+                  Margin="4,0,0,0"
+                  HorizontalContentAlignment="Center"
+                  IsVisible="False" />
+        </Grid>
 
       </StackPanel>
     </Border>

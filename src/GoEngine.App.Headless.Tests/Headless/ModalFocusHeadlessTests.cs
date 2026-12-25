@@ -191,7 +191,7 @@ public sealed class ModalFocusHeadlessTests
                 HeadlessScreen.Pump();
 
                 Assert.Equal(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation(overlay));
-                Assert.True(cancel.IsFocused, "фокус не перешёл на «Отмена»");
+                Assert.True(cancel.IsFocused, "фокус не перешёл на «Остаться»");
                 Assert.False(content.IsEnabled, "содержимое оболочки осталось активным");
 
                 view.HideExitConfirm();

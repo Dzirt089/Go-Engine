@@ -14,11 +14,17 @@ namespace GoEngine.App.Views;
 /// <para>
 /// Вид ничего не решает: он показывает строку, которую ему дали (<see cref="Show"/>), и крутит
 /// полосу. Кто и когда грузит модели, знает голова — библиотека интерфейса про ONNX не знает
-/// (D-034).
+/// (D-034). По макету loading на телефоне знак и заголовок меньше: класс раскладки ставит
+/// <see cref="ApplyLayout"/> по ширине вида.
 /// </para>
 /// </remarks>
 public sealed partial class LoadingView : UserControl
 {
+    /// <summary>Ширина, ниже которой экран получает телефонные размеры знака и заголовка.</summary>
+    private const double CompactWidth = 600;
+
+    private readonly Border? _mark;
+    private readonly TextBlock? _title;
     private readonly TextBlock? _status;
 
     /// <summary>Создаёт экран загрузки.</summary>
@@ -26,7 +32,11 @@ public sealed partial class LoadingView : UserControl
     {
         AvaloniaXamlLoader.Load(this);
 
+        _mark = this.FindControl<Border>("StoneMark");
+        _title = this.FindControl<TextBlock>("TitleText");
         _status = this.FindControl<TextBlock>("StatusText");
+
+        SizeChanged += OnSizeChanged;
     }
 
     /// <summary>Показывает, что происходит прямо сейчас.</summary>
@@ -40,4 +50,33 @@ public sealed partial class LoadingView : UserControl
             _status.Text = message;
         }
     }
+
+    /// <summary>Перестраивает размеры знака и заголовка по ширине вида.</summary>
+    /// <param name="width">Ширина вида.</param>
+    /// <param name="height">Высота вида.</param>
+    /// <remarks>
+    /// Макет loading: на столе знак 64 и заголовок 30, на телефоне — 56 и 26. Порог тот же,
+    /// что у остальных экранов с компактной раскладкой.
+    /// </remarks>
+    public void ApplyLayout(double width, double height)
+    {
+        var compact = width > 0 && height > 0 && width < CompactWidth;
+
+        if (_mark is not null)
+        {
+            _mark.Width = compact ? 56 : 64;
+            _mark.Height = compact ? 56 : 64;
+        }
+
+        if (_title is not null)
+        {
+            _title.FontSize = compact ? 26 : 30;
+        }
+    }
+
+    /// <summary>Применяет размеры к новому размеру вида.</summary>
+    /// <param name="sender">Вид.</param>
+    /// <param name="e">Новый размер.</param>
+    private void OnSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        ApplyLayout(e.NewSize.Width, e.NewSize.Height);
 }

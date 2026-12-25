@@ -837,6 +837,93 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Подтверждение_Выхода_Оформлено_Модальной_Карточкой()
+    {
+        // Макет confirm: карточка 400, «Продолжить»-стиль основной кнопки и опасная без заливки.
+        var (view, _) = Start();
+        OnPhone(view);
+        Click(view.MenuArea!.FindControl<Button>("ExitRow")!);
+
+        var dialog = view.FindControl<Border>("ExitDialog")!;
+        var title = view.FindControl<TextBlock>("ExitTitle")!;
+        var text = view.FindControl<TextBlock>("ExitText")!;
+        var stay = view.FindControl<Button>("ExitCancelButton")!;
+        var exit = view.FindControl<Button>("ExitConfirmButton")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(400, dialog.MaxWidth);
+        Assert.DoesNotContain("app-banner", dialog.Classes);
+        Assert.DoesNotContain("app-overlay-card", dialog.Classes);
+        Assert.Equal("Выйти из игры?", title.Text);
+        Assert.Equal("Несохранённая партия будет потеряна.", text.Text);
+        Assert.Equal("Остаться", stay.Content);
+        Assert.Contains("app-primary", stay.Classes);
+        Assert.Equal("Выйти", exit.Content);
+        Assert.Contains("danger", exit.Classes);
+    }
+
+    [Fact]
+    public void Подтверждение_Выхода_Из_Сети_Оформлено_Модальной_Карточкой()
+    {
+        var (view, shell) = Start();
+        OnPhone(view);
+        _ = StartNetworkGame(shell);
+        Click(view.FindControl<Button>("NavGameButton")!);
+        view.HandleBack();
+
+        var dialog = view.FindControl<Border>("NetworkLeaveDialog")!;
+        var title = view.FindControl<TextBlock>("NetworkLeaveTitle")!;
+        var text = view.FindControl<TextBlock>("NetworkLeaveText")!;
+        var stay = view.FindControl<Button>("NetworkLeaveCancelButton")!;
+        var exit = view.FindControl<Button>("NetworkLeaveConfirmButton")!;
+
+        Assert.Contains("app-modal-card", dialog.Classes);
+        Assert.Equal(400, dialog.MaxWidth);
+        Assert.Equal("Выйти из сетевой игры?", title.Text);
+        Assert.Equal("Друг увидит, что вы вышли, и партия прервётся.", text.Text);
+        Assert.Equal("Остаться", stay.Content);
+        Assert.Contains("app-primary", stay.Classes);
+        Assert.Equal("Выйти", exit.Content);
+        Assert.Contains("danger", exit.Classes);
+    }
+
+    [Fact]
+    public void На_Телефоне_Подтверждения_Выхода_Становятся_Шторками()
+    {
+        var (view, _) = Start();
+        OnPhone(view);
+        view.ShowExitConfirm();
+        view.ShowNetworkLeaveConfirm();
+
+        foreach (var name in new[] { "ExitDialog", "NetworkLeaveDialog" })
+        {
+            var dialog = view.FindControl<Border>(name)!;
+
+            Assert.Contains("bottom-sheet", dialog.Classes);
+            Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, dialog.HorizontalAlignment);
+            Assert.Equal(Avalonia.Layout.VerticalAlignment.Bottom, dialog.VerticalAlignment);
+        }
+    }
+
+    [Fact]
+    public void На_Столе_Подтверждения_Выхода_Остаются_Карточками_По_Центру()
+    {
+        var (view, _) = Start();
+        InWindow(view);
+        view.ShowExitConfirm();
+        view.ShowNetworkLeaveConfirm();
+
+        foreach (var name in new[] { "ExitDialog", "NetworkLeaveDialog" })
+        {
+            var dialog = view.FindControl<Border>(name)!;
+
+            Assert.DoesNotContain("bottom-sheet", dialog.Classes);
+            Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, dialog.HorizontalAlignment);
+            Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, dialog.VerticalAlignment);
+        }
+    }
+
+    [Fact]
     public void Назад_Закрывает_Подтверждение_Выхода()
     {
         var (view, _) = Start();

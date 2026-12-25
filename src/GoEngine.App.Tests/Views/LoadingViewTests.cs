@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using AvaloniaPath = Avalonia.Controls.Shapes.Path;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Views;
 
@@ -12,7 +14,8 @@ namespace GoEngine.App.Tests;
 /// экран, люди думают, что игра зависла». Решение: первым показывается лёгкий экран загрузки,
 /// а нейросеть грузится в фоне (<c>App.Prepare</c>). Здесь сторожится, что экран говорит
 /// о ходе подготовки, что полоса движения без доли, и что отказ подготовки не оставляет
-/// игрока без интерфейса.
+/// игрока без интерфейса. По макету loading экран состоит из знака-камня, названия, подписи,
+/// тонкой полосы, статуса и подсказки в одну строку.
 /// </remarks>
 // Та же коллекция, что у тестов логирования: отказ подготовки пишет отчёт о падении, а состояние
 // журнала и «один отчёт на запуск» у CrashReporter общее — параллельный прогон ломал бы чужие
@@ -21,13 +24,70 @@ namespace GoEngine.App.Tests;
 public sealed class LoadingViewTests
 {
     [Fact]
+    public void Экран_Загрузки_Показывает_Знак_Камень()
+    {
+        var view = new LoadingView();
+
+        var mark = view.FindControl<Border>("StoneMark");
+
+        Assert.NotNull(mark);
+        Assert.Contains("loading-mark", mark!.Classes);
+        Assert.IsType<AvaloniaPath>(mark.Child);
+    }
+
+    [Fact]
+    public void Экран_Загрузки_Показывает_Подпись_Игра_Го()
+    {
+        var view = new LoadingView();
+
+        var subtitle = view.FindControl<TextBlock>("SubtitleText");
+
+        Assert.NotNull(subtitle);
+        Assert.Equal("ИГРА ГО", subtitle!.Text);
+        Assert.Contains("app-eyebrow", subtitle.Classes);
+    }
+
+    [Fact]
+    public void Экран_Загрузки_По_Умолчанию_Показывает_Загрузку_Моделей()
+    {
+        var view = new LoadingView();
+
+        Assert.Equal("Загрузка моделей…", view.FindControl<TextBlock>("StatusText")!.Text);
+    }
+
+    [Fact]
+    public void Экран_Загрузки_Показывает_Подсказку_В_Одну_Строку()
+    {
+        var view = new LoadingView();
+
+        var hint = view.FindControl<TextBlock>("HintText");
+
+        Assert.NotNull(hint);
+        Assert.Equal("Первый запуск может занять немного времени.", hint!.Text);
+        Assert.Equal(TextWrapping.NoWrap, hint.TextWrapping);
+    }
+
+    [Fact]
+    public void Экран_Загрузки_Показывает_Тонкую_Полосу()
+    {
+        // Макет loading: полоса 240×4, а не прежняя шестипиксельная полоса на всю ширину.
+        var view = new LoadingView();
+
+        var bar = view.FindControl<ProgressBar>("LoadingBar");
+
+        Assert.NotNull(bar);
+        Assert.Equal(4, bar!.Height);
+        Assert.Equal(240, bar.Width);
+    }
+
+    [Fact]
     public void Экран_Загрузки_Говорит_Что_Происходит()
     {
         var view = new LoadingView();
 
-        view.Show("Готовлю нейросеть…");
+        view.Show("Открываю игру…");
 
-        Assert.Equal("Готовлю нейросеть…", view.FindControl<TextBlock>("StatusText")!.Text);
+        Assert.Equal("Открываю игру…", view.FindControl<TextBlock>("StatusText")!.Text);
     }
 
     [Fact]
@@ -46,6 +106,23 @@ public sealed class LoadingViewTests
         var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
 
         Assert.Contains("Go Engine", texts);
+    }
+
+    [Fact]
+    public void Экран_Загрузки_Становится_Компактным_На_Телефоне()
+    {
+        // Макет loading на телефоне: знак 56 и заголовок 26 вместо 64 и 30 на столе.
+        var view = new LoadingView();
+        var mark = view.FindControl<Border>("StoneMark")!;
+        var title = view.FindControl<TextBlock>("TitleText")!;
+
+        view.ApplyLayout(390, 844);
+
+        Assert.Equal((56d, 26d), (mark.Width, title.FontSize));
+
+        view.ApplyLayout(1280, 800);
+
+        Assert.Equal((64d, 30d), (mark.Width, title.FontSize));
     }
 
     [Fact]

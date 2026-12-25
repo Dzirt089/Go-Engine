@@ -68,6 +68,12 @@ public sealed partial class ShellView : UserControl
     private readonly Panel? _networkHostPanel;
     private readonly Border? _exitOverlay;
     private readonly Border? _networkLeaveConfirmOverlay;
+    private readonly Border? _exitDialog;
+    private readonly Border? _networkLeaveDialog;
+    private readonly Grid? _exitButtons;
+    private readonly Grid? _networkLeaveButtons;
+    private readonly TextBlock? _exitTitle;
+    private readonly TextBlock? _networkLeaveTitle;
 
     /// <summary>Фокус подтверждения выхода из игры: захват, удержание и возврат.</summary>
     private readonly ModalFocus _exitFocus = new();
@@ -129,6 +135,12 @@ public sealed partial class ShellView : UserControl
         _networkHostPanel = this.FindControl<Panel>("NetworkHost");
         _exitOverlay = this.FindControl<Border>("ExitOverlay");
         _networkLeaveConfirmOverlay = this.FindControl<Border>("NetworkLeaveConfirmOverlay");
+        _exitDialog = this.FindControl<Border>("ExitDialog");
+        _networkLeaveDialog = this.FindControl<Border>("NetworkLeaveDialog");
+        _exitButtons = this.FindControl<Grid>("ExitButtons");
+        _networkLeaveButtons = this.FindControl<Grid>("NetworkLeaveButtons");
+        _exitTitle = this.FindControl<TextBlock>("ExitTitle");
+        _networkLeaveTitle = this.FindControl<TextBlock>("NetworkLeaveTitle");
         _aboutArea = this.FindControl<AboutView>("AboutArea");
 
         // Экран «О программе» получает модель обновления оболочки явно: статический сервис-локатор
@@ -1050,6 +1062,11 @@ public sealed partial class ShellView : UserControl
         _glossaryTopBar?.Classes.Set("compact", compact);
         _glossaryTitle?.Classes.Set("compact", compact);
 
+        // Подтверждения выхода по макету confirm: на телефоне шторка снизу и кнопки поровну,
+        // на столе — карточка 400 по центру с кнопками справа.
+        ApplyConfirmShape(_exitDialog, _exitButtons, _exitTitle, compact);
+        ApplyConfirmShape(_networkLeaveDialog, _networkLeaveButtons, _networkLeaveTitle, compact);
+
         // На телефоне вкладки обучения растянуты равными сегментами на всю ширину
         // (learn-tabs width:100%; flex:1), на столе — компактная группа по центру.
         if (_studyTabs is not null)
@@ -1075,6 +1092,38 @@ public sealed partial class ShellView : UserControl
             // На телефоне кнопки приглашения крупнее: цель нажатия там — палец, а не курсор.
             _updateBanner.IsTouch = layout == LayoutMode.Mobile;
         }
+    }
+
+    /// <summary>Ставит подтверждению выхода форму макета confirm по раскладке.</summary>
+    /// <param name="dialog">Карточка подтверждения.</param>
+    /// <param name="buttons">Сетка кнопок.</param>
+    /// <param name="title">Заголовок карточки.</param>
+    /// <param name="compact">Мобильная раскладка: шторка снизу, кнопки поровну.</param>
+    private static void ApplyConfirmShape(Border? dialog, Grid? buttons, TextBlock? title, bool compact)
+    {
+        if (dialog is not null)
+        {
+            dialog.Classes.Set("bottom-sheet", compact);
+            dialog.HorizontalAlignment = compact
+                ? Avalonia.Layout.HorizontalAlignment.Stretch
+                : Avalonia.Layout.HorizontalAlignment.Center;
+            dialog.VerticalAlignment = compact
+                ? Avalonia.Layout.VerticalAlignment.Bottom
+                : Avalonia.Layout.VerticalAlignment.Center;
+            dialog.Margin = compact ? new Thickness(0) : new Thickness(12);
+        }
+
+        if (buttons is not null)
+        {
+            buttons.ColumnDefinitions = compact
+                ? new ColumnDefinitions("*,*")
+                : new ColumnDefinitions("Auto,Auto");
+            buttons.HorizontalAlignment = compact
+                ? Avalonia.Layout.HorizontalAlignment.Stretch
+                : Avalonia.Layout.HorizontalAlignment.Right;
+        }
+
+        title?.Classes.Set("compact", compact);
     }
 
     /// <summary>Показывает выбранный раздел и приводит кнопки в согласованное состояние.</summary>

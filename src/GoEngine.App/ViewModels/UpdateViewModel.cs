@@ -91,10 +91,10 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// </remarks>
     private static readonly string[] PropertyNames =
     [
-        nameof(Stage), nameof(IsSupported), nameof(Headline), nameof(StatusLine), nameof(StatusText),
-        nameof(HasStatus), nameof(Progress), nameof(Percent), nameof(IsBannerVisible),
-        nameof(IsProgressVisible), nameof(IsProgressIndeterminate), nameof(IsUpdateNowVisible),
-        nameof(IsCancelVisible), nameof(IsDismissVisible), nameof(DismissLabel)
+        nameof(Stage), nameof(IsSupported), nameof(Headline), nameof(CurrentVersionLine),
+        nameof(StatusLine), nameof(StatusText), nameof(HasStatus), nameof(Progress), nameof(Percent),
+        nameof(IsBannerVisible), nameof(IsProgressVisible), nameof(IsProgressIndeterminate),
+        nameof(IsUpdateNowVisible), nameof(IsCancelVisible), nameof(IsDismissVisible), nameof(DismissLabel)
     ];
 
     private readonly UpdateService? _updates;
@@ -110,6 +110,7 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
 
     private UpdateStage _stage = UpdateStage.Idle;
     private string _headline = string.Empty;
+    private string _currentVersionLine = string.Empty;
     private string _statusLine = string.Empty;
     private double _progress;
 
@@ -133,8 +134,15 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// <summary>Проверка обновлений доступна: голова задала установщик и каталог.</summary>
     public bool IsSupported => _updates is not null;
 
-    /// <summary>Заголовок приглашения: «Доступна версия 0.2.0 — у вас 0.1.0».</summary>
+    /// <summary>Заголовок приглашения по макету update: «Доступна версия 0.2.0».</summary>
     public string Headline => _headline;
+
+    /// <summary>Подсказка о текущей версии под заголовком: «У вас 0.1.0»; пустая — её нет.</summary>
+    /// <remarks>
+    /// Макет update показывает под заголовком строку-подсказку; номер установленной версии
+    /// полезен игроку, но в заголовок «Доступна версия X» не помещается.
+    /// </remarks>
+    public string CurrentVersionLine => _currentVersionLine;
 
     /// <summary>Подробность под заголовком: «Скачивание… 42%», «Установка…», сообщение установщика.</summary>
     public string StatusLine => _statusLine;
@@ -410,7 +418,10 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// <summary>Показывает приглашение с найденной версией.</summary>
     /// <param name="check">Результат проверки.</param>
     private void SetAvailable(UpdateCheck check) =>
-        SetStage(UpdateStage.Available, $"Доступна версия {check.Version} — у вас {_updates!.Current}");
+        SetStage(
+            UpdateStage.Available,
+            $"Доступна версия {check.Version}",
+            currentVersionLine: $"У вас {_updates!.Current}");
 
     /// <summary>Возвращает приглашение после отменённой загрузки.</summary>
     /// <returns>Отказ с причиной «отменено».</returns>
@@ -448,11 +459,33 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// <param name="stage">Новый этап.</param>
     /// <param name="headline">Заголовок приглашения.</param>
     /// <param name="statusLine">Подробность под заголовком; пустая — её нет.</param>
-    private void SetStage(UpdateStage stage, string headline, string statusLine = "")
+    /// <param name="currentVersionLine">
+    /// Подсказка о текущей версии; <c>null</c> — оставить прежнюю на этапах загрузки и установки.
+    /// </param>
+    private void SetStage(
+        UpdateStage stage,
+        string headline,
+        string statusLine = "",
+        string? currentVersionLine = null)
     {
         _stage = stage;
         _headline = headline;
         _statusLine = statusLine;
+
+        // Подсказка о текущей версии относится только к найденному обновлению: на итоге, ошибке
+        // и простое она не нужна. Во время скачивания и установки заголовок ещё тот же,
+        // поэтому строка сохраняется — после отмены приглашение возвращается целиком.
+        if (stage == UpdateStage.Idle
+            || stage == UpdateStage.Checking
+            || stage == UpdateStage.Done
+            || stage == UpdateStage.Failed)
+        {
+            _currentVersionLine = string.Empty;
+        }
+        else if (currentVersionLine is not null)
+        {
+            _currentVersionLine = currentVersionLine;
+        }
 
         foreach (var name in PropertyNames)
         {

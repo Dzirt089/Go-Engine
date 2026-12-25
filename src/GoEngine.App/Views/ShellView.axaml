@@ -209,6 +209,19 @@
       <Setter Property="BorderThickness" Value="2" />
     </Style>
 
+    <!-- Заголовок модальной карточки подтверждения по макету confirm: 22 px на столе,
+         20 px на телефоне (класс compact ставит ApplyLayout). -->
+    <Style Selector="TextBlock.modal-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.modal-title.compact">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
+    </Style>
+
   </UserControl.Styles>
 
   <!-- Оболочка приложения: главный экран, партия и обучение; общее меню — не игровой режим.
@@ -593,81 +606,96 @@
       <views:AboutView x:Name="AboutArea" />
     </Border>
 
-    <!-- Подтверждение выхода: выход закрывает программу, поэтому спрашиваем — случайное нажатие
-         не должно уносить несохранённую партию (замечание пользователя 2026-10-06). Затемнение
-         берётся из темы, карточка стоит по центру. -->
+    <!-- Подтверждение выхода по макету confirm: модальная карточка 400 (на телефоне — шторка
+         снизу). Выход закрывает программу, поэтому спрашиваем — случайное нажатие не должно
+         уносить несохранённую партию (замечание пользователя 2026-10-06). Основная кнопка
+         оставляет в игре, опасная без заливки — выходит. -->
     <Border x:Name="ExitOverlay"
             Grid.Row="0"
             Grid.RowSpan="3"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="ExitDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="app-subtitle"
-                     Text="Выйти из игры?"
-                     HorizontalAlignment="Center" />
-          <TextBlock Classes="app-label"
+        <StackPanel>
+          <TextBlock x:Name="ExitTitle"
+                     Classes="modal-title"
+                     Text="Выйти из игры?" />
+          <TextBlock x:Name="ExitText"
+                     Classes="app-label"
                      Text="Несохранённая партия будет потеряна."
                      TextWrapping="Wrap"
-                     TextAlignment="Center" />
-          <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                     Margin="0,10,0,0" />
+          <Grid x:Name="ExitButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
             <Button x:Name="ExitCancelButton"
                     Grid.Column="0"
-                    Content="Отмена"
-                    Classes="app-action"
+                    Content="Остаться"
+                    Classes="app-primary"
                     Margin="0,0,4,0"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
             <Button x:Name="ExitConfirmButton"
                     Grid.Column="1"
                     Content="Выйти"
                     Classes="app-action danger"
                     Margin="4,0,0,0"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
           </Grid>
         </StackPanel>
       </Border>
     </Border>
 
-    <!-- Подтверждение выхода из сетевой партии: выход обрывает игру для друга, поэтому
-         спрашиваем — случайное нажатие «Назад» не должно обрывать чужую партию. Затемнение
-         и карточка те же, что у подтверждения выхода из приложения. -->
+    <!-- Подтверждение выхода из сетевой партии по макету confirm: выход обрывает игру для друга,
+         поэтому спрашиваем — случайное нажатие «Назад» не должно обрывать чужую партию.
+         Карточка та же, что у подтверждения выхода из приложения: 400 / шторка снизу. -->
     <Border x:Name="NetworkLeaveConfirmOverlay"
             Grid.Row="0"
             Grid.RowSpan="3"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
-      <Border Classes="app-banner app-overlay-card"
-              MaxWidth="420"
-              Padding="16"
+      <Border x:Name="NetworkLeaveDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="app-subtitle"
-                     Text="Выйти из сетевой игры?"
-                     HorizontalAlignment="Center" />
-          <TextBlock Classes="app-label"
+        <StackPanel>
+          <TextBlock x:Name="NetworkLeaveTitle"
+                     Classes="modal-title"
+                     Text="Выйти из сетевой игры?" />
+          <TextBlock x:Name="NetworkLeaveText"
+                     Classes="app-label"
                      Text="Друг увидит, что вы вышли, и партия прервётся."
                      TextWrapping="Wrap"
-                     TextAlignment="Center" />
-          <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                     Margin="0,10,0,0" />
+          <Grid x:Name="NetworkLeaveButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
             <Button x:Name="NetworkLeaveCancelButton"
                     Grid.Column="0"
                     Content="Остаться"
-                    Classes="app-action"
+                    Classes="app-primary"
                     Margin="0,0,4,0"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
             <Button x:Name="NetworkLeaveConfirmButton"
                     Grid.Column="1"
                     Content="Выйти"
                     Classes="app-action danger"
                     Margin="4,0,0,0"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
           </Grid>
         </StackPanel>
       </Border>

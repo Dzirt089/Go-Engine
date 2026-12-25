@@ -89,6 +89,55 @@ public sealed class ShellNavigationHeadlessTests
         });
     }
 
+    [Fact]
+    public void Подтверждения_Выхода_На_Телефоне_Шторки_На_Общей_Карточке()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var shell = new ShellViewModel(
+            settings,
+            game,
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                view.ShowExitConfirm();
+                HeadlessScreen.Pump();
+
+                var exitDialog = view.FindControl<Border>("ExitDialog")!;
+                Assert.Contains("app-modal-card", exitDialog.Classes);
+                Assert.Contains("bottom-sheet", exitDialog.Classes);
+                Assert.Equal(400, exitDialog.MaxWidth);
+
+                HeadlessScreen.Click(window, view.FindControl<Button>("ExitCancelButton")!);
+                Assert.False(view.IsExitConfirmShown, "«Остаться» не закрыло подтверждение выхода");
+
+                view.ShowNetworkLeaveConfirm();
+                HeadlessScreen.Pump();
+
+                var networkDialog = view.FindControl<Border>("NetworkLeaveDialog")!;
+                Assert.Contains("app-modal-card", networkDialog.Classes);
+                Assert.Contains("bottom-sheet", networkDialog.Classes);
+
+                HeadlessScreen.Click(window, view.FindControl<Button>("NetworkLeaveCancelButton")!);
+                Assert.False(view.IsNetworkLeaveConfirmShown, "«Остаться» не закрыло подтверждение выхода из сети");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Кнопка нижней навигации по имени из разметки оболочки.</summary>
     /// <param name="view">Вид оболочки.</param>
     /// <param name="name">Имя кнопки в разметке.</param>
