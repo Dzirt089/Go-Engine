@@ -94,7 +94,7 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   (`CornerRadius="26,26,0,0"`); `Button.app-chip` — фон `AppChipBrush`, текст `AppChipTextBrush`,
   `CornerRadius=AppRadiusPill`.
 
-- [ ] **Step 1: Написать падающие тесты.** В `UiThemeSkinTests.cs` (читает `Views/UiTheme.axaml`
+- [x] **Step 1: Написать падающие тесты.** В `UiThemeSkinTests.cs` (читает `Views/UiTheme.axaml`
   и `Views/UiStyles*.axaml` из каталога сборки, как `UiThemeContrastTests`):
   `Скины_Содержат_Новые_Токены` (все 10 ключей есть в Light и Dark); `Радиусы_И_Типографика_По_Макету`
   (`AppRadiusSmall=12`, `Medium=14`, `Large=22`, `Panel=26`, `Pill=999`, `AppFontDisplay=38`,
@@ -106,11 +106,11 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
   `App.axaml` на `#1F62C4|#6CB6FF|#F3F5F9|#0B0F19`). В `UiThemeMetricsTests.cs` строку
   `Assert.Equal(Number(Desktop.RadiusSmall), Value("AppRadiusSmall"))` заменить на проверку
   `Value("AppRadiusSmall") == "12"` (дизайн-токен больше не равен метрике платформы).
-- [ ] **Step 2: Запустить RED:** `dotnet test src/GoEngine.App.Tests/GoEngine.App.Tests.csproj --nologo --filter "FullyQualifiedName~UiTheme"` → падение новых проверок.
-- [ ] **Step 3: Реализовать токены и стили** по блокам Interfaces (значения и имена — буквально).
+- [x] **Step 2: Запустить RED:** `dotnet test src/GoEngine.App.Tests/GoEngine.App.Tests.csproj --nologo --filter "FullyQualifiedName~UiTheme"` → падение новых проверок.
+- [x] **Step 3: Реализовать токены и стили** по блокам Interfaces (значения и имена — буквально).
   `Border.app-card` — радиус `AppRadiusLarge`; не менять размеры целей 48 и не удалять старые токены.
-- [ ] **Step 4: Запустить GREEN:** фильтр `UiTheme` + `dotnet build src/GoEngine.sln --nologo` — 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src/GoEngine.App/Views src/GoEngine.App.Tests && git commit -m "feat(redesign): токены и общие компоненты по макетам"`.
+- [x] **Step 4: Запустить GREEN:** фильтр `UiTheme` + `dotnet build src/GoEngine.sln --nologo` — 0 предупреждений.
+- [x] **Step 5: Коммит:** `git add -A src/GoEngine.App/Views src/GoEngine.App.Tests && git commit -m "feat(redesign): токены и общие компоненты по макетам"`.
 
 ---
 
