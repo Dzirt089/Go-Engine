@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using GoEngine.AI;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
+using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
@@ -32,7 +34,7 @@ public sealed class DesktopLayoutTests
         var panel = BoardLayoutRules.DesktopPanelWidth(width);
 
         Assert.InRange(panel, BoardLayoutRules.MinimumDesktopPanelWidth, BoardLayoutRules.MaximumDesktopPanelWidth);
-        Assert.True(panel > 320, $"панель {panel:F0} не шире прежних 320");
+        Assert.InRange(panel, 300, 320);
         Assert.True(width - panel > panel, "доске должно остаться больше места, чем панели");
     }
 
@@ -46,6 +48,24 @@ public sealed class DesktopLayoutTests
         Assert.True(side > 0, "доска не помещается");
         Assert.True(side <= height - (2 * BoardLayoutRules.DesktopGutter) + 0.5, $"доска {side:F0} выше окна {height:F0}");
         Assert.True(side <= BoardLayoutRules.MaximumBoardSide, $"доска {side:F0} больше предела");
+        Assert.InRange(side, 620, 660);
+    }
+
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public void Вид_Партии_Держит_Панель_300_320_И_Доску_620_660(double width, double height)
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var view = new BoardView(settings, new MainViewModel(settings, new Random(7)));
+
+        Arrange(view, width, height);
+
+        var panel = view.FindControl<Border>("Panel")!;
+        var board = view.FindControl<GoEngine.App.Controls.BoardControl>("Board")!;
+
+        Assert.InRange(panel.Bounds.Width, 300, 320);
+        Assert.InRange(board.Bounds.Width, 620, 660);
+        Assert.Equal(board.Bounds.Width, board.Bounds.Height, 1);
     }
 
     [Fact]
@@ -68,11 +88,12 @@ public sealed class DesktopLayoutTests
     }
 
     [Fact]
-    public void Панель_Разбора_Шире_Прежних_320()
+    public void Панель_Разбора_В_Границах_Макета()
     {
         var view = Arrange(new ReviewView(new ReviewViewModel()), 1920, 1080);
         var panel = view.FindControl<Border>("Panel")!;
 
+        Assert.InRange(panel.Bounds.Width, 300, 320);
         Assert.True(panel.Bounds.Width >= BoardLayoutRules.MinimumDesktopPanelWidth, $"панель {panel.Bounds.Width:F0}");
     }
 

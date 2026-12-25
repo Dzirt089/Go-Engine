@@ -228,6 +228,7 @@ public sealed partial class ShellView : UserControl
             // Терминальный сетевой обрыв и «В меню» на карточке: сеть уже закрыта, игрок уходит
             // на главный экран. Навигацию решает оболочка, модель партии про разделы не знает.
             GameArea.NetworkReturnHomeRequested += OnNetworkReturnHomeRequested;
+            GameArea.HomeRequested += OnGameHomeRequested;
         }
 
         if (LessonArea is not null)
@@ -657,6 +658,16 @@ public sealed partial class ShellView : UserControl
     /// <param name="sender">Вид партии.</param>
     /// <param name="e">Признак запроса.</param>
     private void OnNetworkReturnHomeRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        ReturnToHome();
+    }
+
+    /// <summary>Вид партии нажал «←» и просит вернуть игрока на главный экран.</summary>
+    /// <param name="sender">Вид партии.</param>
+    /// <param name="e">Признак запроса.</param>
+    private void OnGameHomeRequested(object? sender, EventArgs e)
     {
         _ = sender;
         _ = e;

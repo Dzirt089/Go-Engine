@@ -132,22 +132,37 @@ public sealed class TargetSizeMarkupTests
         var markup = ReadMarkup("BoardView.axaml");
 
         Assert.Contains("x:Name=\"PassButton\"", markup, StringComparison.Ordinal);
-        foreach (var name in new[] { "PassButton", "UndoButton", "RedoButton" })
+        foreach (var name in new[] { "PassButton", "UndoButton", "MobilePassButton", "MobileUndoButton" })
         {
             var margins = ExtractNumbers(Attribute(Element(markup, name), "Margin"));
             Assert.True(margins.Length >= 4 && margins[2] >= 8, $"{name}: правый отступ меньше 8");
         }
 
-        // Пауза и отмена партии в строке часов: зазор 8 между соседними целями.
-        var pauseMargins = ExtractNumbers(Attribute(Element(markup, "DesktopPauseButton"), "Margin"));
-        Assert.True(pauseMargins.Length >= 4 && pauseMargins[2] >= 8, "DesktopPauseButton: правый отступ меньше 8");
+        Assert.Null(ElementOrNull(markup, "RedoButton"));
+        Assert.Null(ElementOrNull(markup, "MobileRedoButton"));
+        Assert.Null(ElementOrNull(markup, "DesktopPauseButton"));
 
-        // Кнопки файлов в мобильной шторке: отдельные цели с зазором 8 по обеим осям.
-        foreach (var name in new[] { "MobileSaveButton", "MobileLoadButton" })
+        // Круглые кнопки шапки: отдельные цели с зазором 8 слева.
+        foreach (var name in new[] { "DetailsButton", "SettingsButton", "MobileDetailsButton", "MobileSettingsButton" })
         {
             var margins = ExtractNumbers(Attribute(Element(markup, name), "Margin"));
-            Assert.True(margins.Length >= 4 && margins[2] >= 8 && margins[3] >= 8, $"{name}: зазор меньше 8");
+            Assert.True(margins.Length >= 4 && margins[0] >= 8, $"{name}: левый отступ меньше 8");
         }
+    }
+
+    /// <summary>Блок элемента разметки по имени или <c>null</c>, если его нет.</summary>
+    /// <param name="markup">Текст разметки.</param>
+    /// <param name="name">Значение x:Name.</param>
+    /// <returns>Начальный тег элемента или <c>null</c>.</returns>
+    private static string? ElementOrNull(string markup, string name)
+    {
+        var match = Regex.Match(
+            markup,
+            "<[A-Za-z:]+\\b[^>]*x:Name=\"" + Regex.Escape(name) + "\"[^>]*>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        return match.Success ? match.Value : null;
     }
 
     [Fact]

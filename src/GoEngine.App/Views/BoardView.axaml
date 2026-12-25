@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:GoEngine.App.Controls"
              xmlns:views="clr-namespace:GoEngine.App.Views"
@@ -28,6 +28,62 @@
       <Setter Property="Foreground" Value="{DynamicResource AppOnAccentBrush}" />
     </Style>
 
+    <!-- Верхняя полоса партии по макету game: одна на обе раскладки, класс compact — телефон.
+       Высота 72 на столе и 58 на телефоне, как у полосы главного экрана. -->
+    <Style Selector="Border.game-topbar">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceStrongBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="34,0" />
+      <Setter Property="MinHeight" Value="72" />
+    </Style>
+
+    <Style Selector="Border.game-topbar.compact">
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="MinHeight" Value="58" />
+    </Style>
+
+    <Style Selector="Button.turn-pill">
+      <Setter Property="Padding" Value="15,8" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.game-top-meta">
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Карточки компактной панели: шаг 14 между карточками макета. -->
+    <Style Selector="Border.game-card">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <Style Selector="Border.game-score-row">
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+    </Style>
+
+    <Style Selector="Border.game-score-row.active">
+      <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="TextBlock.game-score-text">
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppMutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="Border.game-score-row.active TextBlock.game-score-text">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Border.game-mobile-status">
+      <Setter Property="Padding" Value="4,2" />
+    </Style>
+
     <!-- Модальная карточка окон «Подробности» и «Настройки»: поверхность, рамка, радиус
          панели и тень оверлея берутся из темы. На телефоне карточка становится шторкой снизу. -->
     <Style Selector="Border.modal-card">
@@ -44,558 +100,411 @@
 
   <Panel x:Name="Root">
 
-    <!-- Настольная раскладка. Панель справа прокручивается и содержит то, что не поместилось:
-         состояние, счёт, подробности и действия партии. Выбор доски и уровня, файлы и настройки
-         здесь не дублируются: их даёт меню окна «Партия» (MainWindow.axaml). -->
-    <Grid x:Name="Layout" ColumnDefinitions="*,320">
+    <Grid x:Name="RootLayout" RowDefinitions="Auto,*">
 
-      <!-- Доска одна на обе раскладки: при переключении она переносится в другое место
-           (BoardView.axaml.cs), а не создаётся заново. -->
-      <Border x:Name="DesktopBoardHost" Grid.Column="0">
-        <!-- Имя и состояние доски для экранного диктора: камни он не читает, а имя говорит
-             размер, очередь хода и итог, состояние — координату курсора клавиатуры и камень в ней.
-             Полный текст ставит код вида (RefreshBoardAutomation): он меняется вместе со строкой
-             статуса и при движении курсора стрелками. Подсказка о клавишах ставится один раз
-             константой BoardHelpText. Курсор клавиатуры — рисуемое свойство доски
-             (CursorPoint в списке отрисовки, BoardControlRenderRegistrationTests). -->
-        <controls:BoardControl x:Name="Board"
-                               AutomationProperties.Name="Доска для игры в го"
-                               Material="{Binding BoardMaterial}"
-                               Board="{Binding Board}"
-                               LastMove="{Binding LastMove}"
-                               PreviewColor="{Binding ToMoveColor}"
-                               Territory="{Binding Territory}" />
+      <!-- Верхняя полоса партии: «←» к главному, пилюля хода, чип параметров (на столе),
+           круглые «Подробности» и «Настройки». На телефоне та же полоса компактная: 58 px,
+           без чипа параметров, с мобильными кнопками. -->
+      <Border x:Name="GameTopBar" Grid.Row="0" Classes="game-topbar">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
+          <Button x:Name="BackToHomeButton"
+                  Grid.Column="0"
+                  Classes="app-icon-btn"
+                  AutomationProperties.Name="В главное меню"
+                  ToolTip.Tip="В главное меню">
+            <Path Width="18" Height="18" Stretch="Uniform" Data="M15,4 L16.5,5.5 L10,12 L16.5,18.5 L15,20 L7,12 Z" />
+          </Button>
+
+          <Button x:Name="TurnPillButton"
+                  Grid.Column="1"
+                  Classes="app-chip turn-pill"
+                  Margin="14,0,0,0"
+                  AutomationProperties.Name="Меню партии"
+                  ToolTip.Tip="Меню партии: новая партия, файлы, пауза и отмена">
+            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+              <Panel Width="12" Height="12" VerticalAlignment="Center">
+                <Ellipse x:Name="TurnPillBlack" Width="12" Height="12" Fill="{DynamicResource AppTextBrush}" />
+                <Ellipse x:Name="TurnPillWhite"
+                         Width="12"
+                         Height="12"
+                         IsVisible="False"
+                         Fill="{DynamicResource AppSurfaceStrongBrush}"
+                         Stroke="{DynamicResource AppTextMutedBrush}"
+                         StrokeThickness="1" />
+              </Panel>
+              <TextBlock x:Name="TurnPillText"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource AppChipTextBrush}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Border x:Name="TopMetaChip"
+                  Grid.Column="3"
+                  Classes="app-chip game-top-meta"
+                  Margin="0,0,0,0">
+            <TextBlock x:Name="TopMetaText"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppChipTextBrush}" />
+          </Border>
+
+          <Grid Grid.Column="4">
+            <Button x:Name="DetailsButton"
+                    Classes="app-icon-btn"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="Подробности"
+                    ToolTip.Tip="Статус, параметры и счёт партии">
+              <Path Width="18" Height="18"
+                    Stretch="Uniform"
+                    Data="F0 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M11,6 h2 v2 h-2 z M11,10 h2 v7 h-2 z" />
+            </Button>
+            <Button x:Name="MobileDetailsButton"
+                    Classes="app-icon-btn"
+                    Margin="8,0,0,0"
+                    IsVisible="False"
+                    AutomationProperties.Name="Подробности"
+                    ToolTip.Tip="Подробности партии">
+              <Path Width="18" Height="18"
+                    Stretch="Uniform"
+                    Data="F0 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M11,6 h2 v2 h-2 z M11,10 h2 v7 h-2 z" />
+            </Button>
+          </Grid>
+
+          <Grid Grid.Column="5">
+            <Button x:Name="SettingsButton"
+                    Classes="app-icon-btn"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="Настройки"
+                    ToolTip.Tip="Настройки партии">
+              <Path Width="18" Height="18"
+                    Stretch="Uniform"
+                    Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
+            </Button>
+            <Button x:Name="MobileSettingsButton"
+                    Classes="app-icon-btn"
+                    Margin="8,0,0,0"
+                    IsVisible="False"
+                    AutomationProperties.Name="Настройки"
+                    ToolTip.Tip="Настройки партии">
+              <Path Width="18" Height="18"
+                    Stretch="Uniform"
+                    Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
+            </Button>
+          </Grid>
+        </Grid>
       </Border>
 
-      <Border x:Name="Panel"
-              Grid.Column="1"
-              Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-              BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
-              BorderThickness="1,0,0,0"
-              Padding="12,10">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="8">
+      <Grid Grid.Row="1">
 
-            <!-- Шапка партии на десктопе: «Подробности» и «Настройки» открывают модальные
-                 окна поверх партии, не сбрасывая её. Кнопки компактные, цели нажатия не ниже
-                 панели: сюда игрок смотрит за параметрами и счётом. -->
-            <Grid x:Name="DesktopHeaderRow" ColumnDefinitions="*,Auto,Auto" Margin="0,2,0,0">
-              <TextBlock Classes="app-subtitle"
-                         Text="Партия"
-                         VerticalAlignment="Center" />
-              <ToggleButton x:Name="DesktopDetailsButton"
-                            Grid.Column="1"
-                            Content="Подробности"
-                            Classes="app-toggle"
-                            AutomationProperties.Name="Подробности"
-                            ToolTip.Tip="Статус, параметры и счёт партии"
-                            MinHeight="44"
-                            Margin="0,0,6,0" />
-              <Button x:Name="DesktopSettingsButton"
-                      Grid.Column="2"
-                      Content="Настройки"
-                      Classes="app-row-action"
-                      AutomationProperties.Name="Настройки"
-                      ToolTip.Tip="Настройки партии"
-                      MinHeight="44" />
-            </Grid>
+        <!-- Настольная раскладка: доска 620–660 слева, компактная панель 300–320 справа.
+             Панель собрана из карточек макета: ход, счёт, действия. -->
+        <Grid x:Name="Layout" ColumnDefinitions="*,320">
 
-            <!-- Время партии и два действия с ним. Строка стоит выше прочих: время игрок
-                 смотрит постоянно, а не ищет в подробностях. Кнопка часов одна на два
-                 состояния — «Пауза» и «Дальше»: подпись меняет код вида. -->
-            <Grid x:Name="DesktopClockRow" ColumnDefinitions="*,Auto,Auto" Margin="0,2,0,0">
-              <TextBlock x:Name="DesktopClockText"
-                         Classes="app-clock"
-                         TextWrapping="Wrap"
-                         VerticalAlignment="Center" />
-              <Button x:Name="DesktopPauseButton"
-                      Grid.Column="1"
-                      Content="Пауза"
-                      Classes="app-row-action"
-                      Margin="8,0,8,0"
-                      IsEnabled="{Binding CanTogglePause}"
-                      ToolTip.Tip="Остановить время партии" />
-              <Button x:Name="DesktopAbortButton"
-                      Grid.Column="2"
-                      Content="Отменить партию"
-                      Classes="app-row-action"
-                      IsEnabled="{Binding CanAbortGame}"
-                      ToolTip.Tip="Прекратить партию и вернуть доску в исходное состояние" />
-            </Grid>
+          <!-- Доска одна на обе раскладки: при переключении она переносится в другое место
+               (BoardView.axaml.cs), а не создаётся заново. -->
+          <Border x:Name="DesktopBoardHost" Grid.Column="0">
+            <!-- Имя и состояние доски для экранного диктора: камни он не читает, а имя говорит
+                 размер, очередь хода и итог, состояние — координату курсора клавиатуры и камень в ней.
+                 Полный текст ставит код вида (RefreshBoardAutomation): он меняется вместе со строкой
+                 статуса и при движении курсора стрелками. Подсказка о клавишах ставится один раз
+                 константой BoardHelpText. Курсор клавиатуры — рисуемое свойство доски
+                 (CursorPoint в списке отрисовки, BoardControlRenderRegistrationTests). -->
+            <controls:BoardControl x:Name="Board"
+                                   AutomationProperties.Name="Доска для игры в го"
+                                   Material="{Binding BoardMaterial}"
+                                   Board="{Binding Board}"
+                                   LastMove="{Binding LastMove}"
+                                   PreviewColor="{Binding ToMoveColor}"
+                                   Territory="{Binding Territory}" />
+          </Border>
 
-            <!-- Состояние партии: кто ходит, а после конца — «Партия окончена» и победитель.
-                 Итог стоит в панели, а не только в закрываемом баннере: после его закрытия
-                 результат обязан остаться на экране (дефект 2 QA 2026-10-17). Счёт — отдельной
-                 строкой ниже, поэтому в этой строке его нет: он не должен звучать дважды. -->
-            <TextBlock x:Name="DesktopStatusText"
-                       FontSize="16"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap" />
+          <Border x:Name="Panel"
+                  Grid.Column="1"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="16,20,24,16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="14">
 
-            <TextBlock x:Name="DesktopScoreText"
-                       FontSize="14"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap" />
+                <!-- Карточка хода: надзаголовок партии, крупный номер хода, строка очереди и чип часов. -->
+                <Border x:Name="TurnCard" Classes="app-card game-card">
+                  <StackPanel Spacing="6">
+                    <TextBlock x:Name="TurnEyebrowText"
+                               Classes="app-eyebrow"
+                               Text="Партия с ИИ" />
+                    <TextBlock x:Name="TurnNumberText"
+                               Classes="app-title" />
+                    <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                      <TextBlock x:Name="TurnLineText"
+                                 FontSize="14"
+                                 FontWeight="SemiBold"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource AppTextBrush}"
+                                 VerticalAlignment="Center" />
+                      <Border x:Name="ClockChip"
+                              Grid.Column="1"
+                              Classes="app-chip"
+                              Padding="11,6"
+                              VerticalAlignment="Center">
+                        <TextBlock x:Name="ClockChipText"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppChipTextBrush}" />
+                      </Border>
+                    </Grid>
+                  </StackPanel>
+                </Border>
 
-            <!-- Соперник и цвета в сетевой партии: имя названо один раз, здесь же его цвет. -->
-            <TextBlock x:Name="NetworkOpponentText"
-                       FontSize="14"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       IsVisible="False" />
+                <!-- Карточка счёта: две строки с пленными и территорией; активная строка выделена. -->
+                <Border x:Name="ScoreCard" Classes="app-card game-card">
+                  <StackPanel Spacing="4">
+                    <Border x:Name="BlackScoreRow" Classes="game-score-row">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <Ellipse Width="12"
+                                 Height="12"
+                                 Fill="{DynamicResource AppTextBrush}"
+                                 VerticalAlignment="Center" />
+                        <TextBlock x:Name="BlackScoreText"
+                                   Grid.Column="1"
+                                   Margin="11,0,0,0"
+                                   Classes="game-score-text"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                    <Border Classes="app-divider" Margin="0" />
+                    <Border x:Name="WhiteScoreRow" Classes="game-score-row">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <Ellipse Width="12"
+                                 Height="12"
+                                 Fill="{DynamicResource AppSurfaceStrongBrush}"
+                                 Stroke="{DynamicResource AppTextMutedBrush}"
+                                 StrokeThickness="1"
+                                 VerticalAlignment="Center" />
+                        <TextBlock x:Name="WhiteScoreText"
+                                   Grid.Column="1"
+                                   Margin="11,0,0,0"
+                                   Classes="game-score-text"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
 
-            <!-- Ряд действий: пас, отмена, возврат и территория — равными долями ширины панели,
-                 а не по содержимому (жалоба 2026-09-30: «перенеси кнопку территория наверх, рядом
-                 с другими кнопками»; в StackPanel подпись «Начать партию» не помещалась и уезжала
-                 за край — проверено живым прогоном 2026-09-30). «Начать партию» стоит отдельной
-                 крупной кнопкой ниже: пять подписей в 320 точек не помещаются. -->
-            <Grid x:Name="DesktopActionRow"
-                  Classes="app-action-row"
-                  ColumnDefinitions="*,*,*,*"
-                  Margin="0,2,0,0">
-              <Button x:Name="PassButton"
-                      Grid.Column="0"
-                      Content="Пас"
-                      Classes="app-row-action primary"
-                      Margin="0,0,8,0"
-                      ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
-                      IsEnabled="{Binding CanPass}" />
-              <Button x:Name="UndoButton"
-                      Grid.Column="1"
-                      Content="Отменить"
-                      Classes="app-row-action"
-                      Margin="0,0,8,0"
-                      ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
-                      IsEnabled="{Binding CanUndo}" />
-              <Button x:Name="RedoButton"
-                      Grid.Column="2"
-                      Content="Вернуть"
-                      Classes="app-row-action"
-                      Margin="0,0,8,0"
-                      IsEnabled="{Binding CanRedo}" />
-              <!-- Переключатель остаётся в ряду И КОГДА НЕДОСТУПЕН: скрытая кнопка оставляла бы
-                   четвёртую колонку пустой и ряд выглядел бы сломанным (жалоба 2026-10-02).
-                   Доступность — отдельный признак модели. -->
-              <ToggleButton x:Name="TerritoryButton"
-                            Grid.Column="3"
-                            Content="Территория"
-                            Classes="app-toggle"
-                            ToolTip.Tip="Предпросмотр: показать, кому принадлежат пустые точки. Правила и счёт не меняются."
-                            IsEnabled="{Binding CanToggleTerritory}"
-                            IsChecked="{Binding ShowTerritory}" />
-            </Grid>
+                <!-- Карточка действий: ровно три действия партии — пас, отмена хода и разметка территории. -->
+                <Border x:Name="ActionsCard" Classes="app-card game-card">
+                  <StackPanel Spacing="10">
+                    <Grid x:Name="DesktopActionRow"
+                          ColumnDefinitions="1.15*,*,*"
+                          Margin="0,0,0,0">
+                      <Button x:Name="PassButton"
+                              Grid.Column="0"
+                              Content="Пас"
+                              Classes="app-primary"
+                              Margin="0,0,8,0"
+                              ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
+                              IsEnabled="{Binding CanPass}" />
+                      <Button x:Name="UndoButton"
+                              Grid.Column="1"
+                              Content="Отмена"
+                              Classes="app-action"
+                              Margin="0,0,8,0"
+                              ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
+                              IsEnabled="{Binding CanUndo}" />
+                      <ToggleButton x:Name="TerritoryButton"
+                                    Grid.Column="2"
+                                    Content="Территория"
+                                    Classes="app-toggle"
+                                    ToolTip.Tip="Предпросмотр: показать, кому принадлежат пустые точки. Правила и счёт не меняются."
+                                    IsEnabled="{Binding CanToggleTerritory}"
+                                    IsChecked="{Binding ShowTerritory}" />
+                    </Grid>
 
-            <!-- Сообщения о сохранении, загрузке и отказах: на телефоне системных диалогов нет.
-                 Строка исчезает сама через несколько секунд (BoardView.axaml.cs). -->
-            <TextBlock x:Name="Hint"
-                       AutomationProperties.LiveSetting="Polite"
-                       TextWrapping="Wrap"
-                       IsVisible="False"
-                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                    <!-- Сообщение о сохранении, загрузке и отказах: строка исчезает сама. -->
+                    <TextBlock x:Name="Hint"
+                               AutomationProperties.LiveSetting="Polite"
+                               TextWrapping="Wrap"
+                               IsVisible="False"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
 
-            <!-- Короткое сетевое сообщение на настольной панели. На телефоне та же плашка
-                 живёт в строке доски (ниже), чтобы не перекрывать нижнюю шторку (M3 ревью P4). -->
-            <Border x:Name="NetworkNoticePill"
+                    <!-- Короткое сетевое сообщение на настольной панели. -->
+                    <Border x:Name="NetworkNoticePill"
+                            IsVisible="False"
+                            IsHitTestVisible="False"
+                            Padding="10,6"
+                            CornerRadius="12"
+                            Background="{DynamicResource AppAccentSoftBrush}"
+                            BorderBrush="{DynamicResource AppAccentBrush}"
+                            BorderThickness="1">
+                      <TextBlock x:Name="NetworkNoticeText"
+                                 FontWeight="SemiBold"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource AppAccentBrush}" />
+                    </Border>
+
+                    <!-- «Начать партию» до партии не нужна: игра начинается с первого хода по доске.
+                         После итога кнопка становится «Новой партией». -->
+                    <Button x:Name="NewGameButton"
+                            IsEnabled="{Binding CanStartNewGame}"
+                            Content="Начать партию"
+                            Classes="app-primary"
+                            IsVisible="False"
+                            HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Подпись параметров партии под карточками. -->
+                <TextBlock x:Name="GameMetaText"
+                           Classes="app-label"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+
+                <!-- Соперник и цвета в сетевой партии: имя названо один раз, здесь же его цвет. -->
+                <TextBlock x:Name="NetworkOpponentText"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           IsVisible="False" />
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+        </Grid>
+
+        <!-- Мобильная раскладка: доска сверху, под ней карточка статуса и ряд из трёх действий.
+             Старая шторка-копия подробностей убрана: подробности открываются окном из шапки. -->
+        <Grid x:Name="MobileLayout"
+              IsVisible="False"
+              RowDefinitions="*,Auto,Auto"
+              Background="{DynamicResource AppBoardBackdropBrush}">
+
+          <Panel x:Name="MobileBoardRow" Grid.Row="0">
+            <Border x:Name="MobileBoardHost"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center" />
+
+            <!-- Сообщения о сохранении, загрузке и отказах: всплывающая плашка над панелью
+                 действий, а не строка в нижней карточке. Строка в карточке меняла её высоту,
+                 и доска сдвигалась вверх на 29 px при каждом сообщении (дефект 4 QA 2026-10-17).
+                 Плашка — оверлей: в раскладке она не участвует, доска не двигается. Нажатий
+                 она не ловит, поэтому доска под ней остаётся играбельной. -->
+            <Border x:Name="MobileHintPill"
+                    VerticalAlignment="Bottom"
+                    HorizontalAlignment="Center"
+                    Margin="8"
+                    MaxWidth="420"
+                    Padding="12,6"
+                    CornerRadius="12"
                     IsVisible="False"
                     IsHitTestVisible="False"
-                    Margin="0,2,0,0"
-                    Padding="10,6"
-                    CornerRadius="10"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1">
+              <TextBlock x:Name="MobileHint"
+                         Classes="app-label"
+                         AutomationProperties.LiveSetting="Polite"
+                         TextAlignment="Center"
+                         TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Сетевое сообщение (передача хода, авто-пас): плашка в строке доски над панелью
+                 действий. -->
+            <Border x:Name="MobileNetworkNoticePill"
+                    VerticalAlignment="Bottom"
+                    HorizontalAlignment="Center"
+                    Margin="8,8,8,50"
+                    MaxWidth="420"
+                    Padding="12,6"
+                    CornerRadius="12"
+                    IsVisible="False"
+                    IsHitTestVisible="False"
                     Background="{DynamicResource AppAccentSoftBrush}"
                     BorderBrush="{DynamicResource AppAccentBrush}"
                     BorderThickness="1">
-              <TextBlock x:Name="NetworkNoticeText"
+              <TextBlock x:Name="MobileNetworkNoticeText"
                          FontWeight="SemiBold"
                          TextWrapping="Wrap"
+                         TextAlignment="Center"
                          Foreground="{DynamicResource AppAccentBrush}" />
             </Border>
+          </Panel>
 
-            <!-- «Начать партию» до партии не нужна: игра начинается с первого хода по доске.
-                 После итога кнопка становится «Новой партией» — единственным осмысленным
-                 действием на панели, когда ряд хода убран (замечание пользователя 2026-11-09). -->
-            <Button x:Name="NewGameButton"
-                    IsEnabled="{Binding CanStartNewGame}"
-                    Content="Начать партию"
-                    Classes="app-primary"
-                    Margin="0,2,0,0"
-                    IsVisible="False"
-                    HorizontalAlignment="Stretch" />
-          </StackPanel>
-        </ScrollViewer>
-      </Border>
-
-    </Grid>
-
-    <!-- Мобильная раскладка: доска занимает экран, действия — под ней, состояние и подробности —
-         в шторке снизу с ручкой. Строки итога здесь больше нет: баннер итога один на обе раскладки
-         и стоит оверлеем по центру экрана (жалоба пользователя 2026-10-02). -->
-    <Grid x:Name="MobileLayout"
-          IsVisible="False"
-          RowDefinitions="Auto,*,Auto"
-          Background="{DynamicResource AppBoardBackdropBrush}">
-
-      <!-- Шапка телефона: действия партии слева, кто ходит и время — в середине, «Пауза» справа.
-           Вход в меню партии (☰) и в «Настройку партии» (шестерёнка) стоят в шапке, а не в ряду
-           действий: ряд под доской занят ходом партии, а эти действия редкие и должны быть
-           под рукой в одно касание (замечание пользователя 2026-10-06).
-
-           Высота целей нажатия — 48 точек (D-158), отступы сжаты до 2: строка состояния обязана
-           остаться короткой, иначе доска теряет место (AppStatusHeight — минимум, а высоту задаёт
-           кнопка). Подписи в строке обрезаются многоточием: подробности (счёт, пленные, коми)
-           живут в шторке. -->
-      <Border Grid.Row="0"
-              x:Name="MobileStatus"
-              Background="{DynamicResource AppSurfaceBrush}"
-              BorderBrush="{DynamicResource AppBorderBrush}"
-              BorderThickness="0,0,0,1"
-              Padding="6,2"
-              MinHeight="{DynamicResource AppStatusHeight}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
-          <Button x:Name="MobileMenuButton"
-                  Classes="app-icon"
-                  AutomationProperties.Name="Меню партии"
-                  ToolTip.Tip="Новая партия, файлы и настройка партии">
-            <!-- Три точки, а не «три полосы»: полосы стоят у раздела «Меню» в нижней навигации,
-                 и одинаковые значки путали игрока — он ждал от кнопки партии то же самое, что
-                 от раздела приложения (замечание пользователя 2026-10-07). -->
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M12,4.6 A2.3,2.3 0 1 1 12,9.2 A2.3,2.3 0 1 1 12,4.6 Z M12,9.7 A2.3,2.3 0 1 1 12,14.3 A2.3,2.3 0 1 1 12,9.7 Z M12,14.8 A2.3,2.3 0 1 1 12,19.4 A2.3,2.3 0 1 1 12,14.8 Z" />
-          </Button>
-
-          <!-- Сетка, а не StackPanel: StackPanel даёт тексту бесконечную ширину, и подпись
-               «Игра с ИИ · Ход: Чёрные» наезжала на часы. Звёздная колонка обрезает текст
-               многоточием, часы остаются справа без наложения. -->
-          <Grid Grid.Column="1"
-                ColumnDefinitions="Auto,*"
-                Margin="4,0,6,0"
-                VerticalAlignment="Center">
-            <!-- Камень того, кто ходит: чёрный залит, белый — с обводкой, иначе он пропадал бы
-                 на светлой строке состояния. -->
-            <Panel Grid.Column="0" VerticalAlignment="Center">
-              <Ellipse x:Name="MobileTurnBlack"
-                       Width="14"
-                       Height="14"
-                       Fill="{DynamicResource AppTextBrush}" />
-              <Ellipse x:Name="MobileTurnWhite"
-                       Width="14"
-                       Height="14"
-                       IsVisible="False"
-                       Fill="{DynamicResource AppSurfaceBrush}"
-                       Stroke="{DynamicResource AppTextMutedBrush}"
-                       StrokeThickness="1" />
-            </Panel>
-            <TextBlock x:Name="MobileTurnText"
-                       Grid.Column="1"
-                       Margin="6,0,0,0"
-                       VerticalAlignment="Center"
-                       FontWeight="SemiBold"
-                       TextTrimming="CharacterEllipsis" />
-          </Grid>
-
-          <TextBlock x:Name="MobileClockText"
-                     Grid.Column="2"
-                     MinWidth="52"
-                     Margin="0,0,4,0"
-                     VerticalAlignment="Center"
-                     Classes="app-clock"
-                     TextTrimming="None" />
-
-          <!-- Компактные кнопки шапки: «Подробности» и «Настройки» открывают модальные окна
-               поверх партии. Значки вектором, цель нажатия не ниже 44 точек. -->
-          <Button x:Name="MobileDetailsButton"
-                  Grid.Column="3"
-                  Classes="app-icon"
-                  Width="44"
-                  Height="44"
-                  MinWidth="44"
-                  MinHeight="44"
-                  Padding="4"
-                  AutomationProperties.Name="Подробности"
-                  ToolTip.Tip="Подробности партии">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="F1 M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,4 A8,8 0 1 0 12,20 A8,8 0 1 0 12,4 Z M11,10 h2 v7 h-2 z M11,6 h2 v2 h-2 z" />
-          </Button>
-          <Button x:Name="MobileSettingsButton"
-                  Grid.Column="4"
-                  Classes="app-icon"
-                  Width="44"
-                  Height="44"
-                  MinWidth="44"
-                  MinHeight="44"
-                  Padding="4"
-                  AutomationProperties.Name="Настройки"
-                  ToolTip.Tip="Настройки партии">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,8.4 A3.6,3.6 0 1 0 12,15.6 A3.6,3.6 0 1 0 12,8.4 Z M10.6,1.6 h2.8 v4.4 h-2.8 z M10.6,18 h2.8 v4.4 h-2.8 z M1.6,10.6 h4.4 v2.8 h-4.4 z M18,10.6 h4.4 v2.8 h-4.4 z M17.2,3.4 L20.6,6.8 L17.2,10.2 L13.8,6.8 Z M6.8,3.4 L10.2,6.8 L6.8,10.2 L3.4,6.8 Z M6.8,13.8 L10.2,17.2 L6.8,20.6 L3.4,17.2 Z M17.2,13.8 L20.6,17.2 L17.2,20.6 L13.8,17.2 Z" />
-          </Button>
-        </Grid>
-      </Border>
-
-      <!-- Доска и панель действий.
-           Доска и панель занимают РАЗНЫЕ строки сетки: панель действий не плавает поверх доски,
-           и нижние ряды не уходят под кнопки — на телефоне это было видно сразу (живой прогон
-           2026-09-30, эмулятор API 35). Между ними гарантированный зазор: верхний отступ панели
-           плюс поля доски внутри её строки. Полоса «Проверьте пометки… Посчитать» убрана:
-           оценка приходит сама, и просить игрока подтверждать её кнопкой больше не нужно
-           (жалоба пользователя 2026-10-02). -->
-      <Grid Grid.Row="1" RowDefinitions="*,Auto">
-        <Panel x:Name="MobileBoardRow" Grid.Row="0">
-          <Border x:Name="MobileBoardHost"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center" />
-
-          <!-- Сообщения о сохранении, загрузке и отказах: всплывающая плашка над панелью
-               действий, а не строка в нижней карточке. Строка в карточке меняла её высоту,
-               и доска сдвигалась вверх на 29 px при каждом сообщении (дефект 4 QA 2026-10-17).
-               Плашка — оверлей: в раскладке она не участвует, доска не двигается. Нажатий
-               она не ловит, поэтому доска под ней остаётся играбельной. -->
-          <Border x:Name="MobileHintPill"
-                  VerticalAlignment="Bottom"
-                  HorizontalAlignment="Center"
-                  Margin="8"
-                  MaxWidth="420"
-                  Padding="12,6"
-                  CornerRadius="12"
-                  IsVisible="False"
-                  IsHitTestVisible="False"
-                  Background="{DynamicResource AppSurfaceBrush}"
-                  BorderBrush="{DynamicResource AppBorderBrush}"
-                  BorderThickness="1">
-            <TextBlock x:Name="MobileHint"
-                       Classes="app-label"
-                       AutomationProperties.LiveSetting="Polite"
-                       TextAlignment="Center"
-                       TextWrapping="Wrap" />
+          <!-- Карточка статуса телефона: ход и время, ниже — коми, размер и перевес. -->
+          <Border x:Name="MobileStatusCard"
+                  Grid.Row="1"
+                  Classes="app-card game-mobile-status"
+                  Margin="14,10,14,8"
+                  HorizontalAlignment="Stretch">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="MobileStatusLine"
+                         FontSize="14"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppTextBrush}" />
+              <TextBlock x:Name="MobileStatusSecondLine"
+                         Classes="app-label"
+                         TextWrapping="Wrap" />
+              <TextBlock x:Name="MobileOpponentSummary"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         IsVisible="False" />
+            </StackPanel>
           </Border>
 
-          <!-- Сетевое сообщение (передача хода, авто-пас): плашка в строке доски над панелью
-               действий. Раньше она один раз лежала в корне поверх шторки и закрывала строку
-               состояния с 30-й секунды (M3 ревью P4). -->
-          <Border x:Name="MobileNetworkNoticePill"
-                  VerticalAlignment="Bottom"
-                  HorizontalAlignment="Center"
-                  Margin="8,8,8,50"
-                  MaxWidth="420"
-                  Padding="12,6"
-                  CornerRadius="12"
-                  IsVisible="False"
-                  IsHitTestVisible="False"
-                  Background="{DynamicResource AppAccentSoftBrush}"
-                  BorderBrush="{DynamicResource AppAccentBrush}"
-                  BorderThickness="1">
-            <TextBlock x:Name="MobileNetworkNoticeText"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       TextAlignment="Center"
-                       Foreground="{DynamicResource AppAccentBrush}" />
-          </Border>
-        </Panel>
-
-      <!-- Панель действий: один ряд, и в нём — только ход партии: пас, отмена, возврат
-           и разметка территории. Часы и «Пауза» стоят в шапке, «Новая партия», «Отменить партию»,
-           файлы и настройки переехали в меню (кнопка «Меню» в нижней навигации): в 360 точках
-           пять кнопок в ряд не помещались (жалоба пользователя 2026-10-02), а теперь ряд стал
-           ровным и компактным.
-           После конца партии ряд хода убирается целиком: пас в законченной партии ничего
-           не делает, а разметка территории переезжает в «Подробности». Остаётся одно осмысленное
-           действие — «Новая партия» или выход из сетевой игры (жалоба пользователя 2026-11-09:
-           две серые кнопки после итога читались как поломка).
-           Панель идёт во всю ширину доски, а не «плавающей» карточкой по центру: раньше её ширина
-           зависела от подписей, она была уже доски и заезжала за нижний край (жалоба 2026-10-02
-           «наезжает на доску и сделан не аккуратно»). Ширину ограничивает код вида
-           (BoardLayoutRules.MobileActionBarWidth): по ширине доски, но не уже читаемой.
-           Верхний отступ — гарантированный зазор между доской и панелью. -->
-      <Border x:Name="MobileActionBar"
-              Grid.Row="1"
-              Classes="app-card"
-              Padding="8"
-              Margin="8,8,8,8"
-              HorizontalAlignment="Stretch">
-        <Grid>
-          <Grid x:Name="MobileActionRow" ColumnDefinitions="*,*,*,1.25*" Classes="app-touch-row touch">
-            <Button x:Name="MobilePassButton"
-                    Grid.Column="0"
-                    Content="Пас"
-                    Classes="app-touch primary"
-                    ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
-                    IsEnabled="{Binding CanPass}" />
-            <Button x:Name="MobileUndoButton"
-                    Grid.Column="1"
-                    Content="Отменить"
-                    Classes="app-touch"
-                    ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
-                    IsEnabled="{Binding CanUndo}" />
-            <Button x:Name="MobileRedoButton"
-                    Grid.Column="2"
-                    Content="Вернуть"
-                    Classes="app-touch"
-                    IsEnabled="{Binding CanRedo}" />
-            <!-- Переключатель остаётся в ряду и тогда, когда недоступен: скрытая кнопка
-                 оставляла четвёртую колонку пустой, и ряд выглядел сломанным (жалоба
-                 пользователя 2026-10-02). После конца партии ряду хода здесь не место —
-                 его заменяет одно действие ниже. -->
-            <ToggleButton x:Name="MobileTerritoryButton"
-                          Grid.Column="3"
-                          Content="Территория"
-                          Classes="app-touch-toggle"
-                          ToolTip.Tip="Предпросмотр: показать, кому принадлежат пустые точки. Правила и счёт не меняются."
-                          IsEnabled="{Binding CanToggleTerritory}"
-                          IsChecked="{Binding ShowTerritory}" />
-          </Grid>
-
-          <!-- Действие после итога: одно, крупное и понятное. В сети им нельзя начать
-               новую партию, пока не вышел из сетевой, поэтому там кнопка выхода. -->
-          <Grid x:Name="MobilePostGameRow" ColumnDefinitions="*" Classes="app-touch-row touch" IsVisible="False">
-            <Button x:Name="MobilePostGameNewGameButton"
-                    Content="Новая партия"
-                    Classes="app-touch primary"
-                    IsVisible="False" />
-            <Button x:Name="MobilePostGameLeaveButton"
-                    Content="Выйти из сетевой игры"
-                    Classes="app-touch primary"
-                    IsVisible="False" />
-          </Grid>
-        </Grid>
-      </Border>
-      </Grid>
-
-      <!-- Шторка сведений: свёрнута — короткое состояние, развёрнута — подробности.
-           Ручка и строка состояния вместе дают цель нажатия выше 48 точек. -->
-      <Border x:Name="Sheet"
-              Grid.Row="2"
-              Background="{DynamicResource AppSurfaceBrush}"
-              BorderBrush="{DynamicResource AppBorderBrush}"
-              BorderThickness="0,1,0,0"
-              CornerRadius="18,18,0,0">
-        <StackPanel>
-
-          <Button x:Name="SheetToggleButton"
+          <!-- Ряд действий телефона: ровно три кнопки Пас / Отмена / Территория. -->
+          <Border x:Name="MobileActionBar"
+                  Grid.Row="2"
                   Background="Transparent"
                   BorderThickness="0"
-                  Padding="12,6"
-                  MinHeight="{DynamicResource AppTouchTarget}"
-                  HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Stretch"
-                  AutomationProperties.Name="Подробности партии">
-            <StackPanel Spacing="6">
-              <Border Width="40"
-                      Height="4"
-                      CornerRadius="2"
-                      HorizontalAlignment="Center"
-                      Background="{DynamicResource AppBorderBrush}" />
-              <!-- Строки краткого состояния: на низком экране (телефон в ландшафте) они
-                   убираются, чтобы доска не стала полоской.
-                   Свёрнутая шторка — три коротких строки: итог одной фразой, счёт и соперник.
-                   Технические строки и толкование терминов живут только в «Подробностях»:
-                   после каждой партии они превращались в стену текста (жалоба 2026-11-09). -->
-              <StackPanel x:Name="SheetSummaryPanel" Spacing="6">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock x:Name="SheetSummary"
-                             FontWeight="SemiBold"
-                             TextTrimming="CharacterEllipsis"
-                             VerticalAlignment="Center" />
-                  <TextBlock x:Name="SheetChevron"
-                             Grid.Column="1"
-                             Margin="8,0,0,0"
-                             Classes="app-label"
-                             VerticalAlignment="Center" />
-                </Grid>
-                <!-- Счёт одной строкой: после итога он уходит из первой строки сюда. -->
-                <TextBlock x:Name="SheetSummaryDetails"
-                           FontSize="14"
-                           TextWrapping="Wrap"
-                           IsVisible="False" />
-                <!-- Соперник и цвета — один раз и коротко, без повторения в подробностях. -->
-                <TextBlock x:Name="MobileOpponentSummary"
-                           FontSize="17"
-                           FontWeight="SemiBold"
-                           TextWrapping="Wrap"
-                           IsVisible="False" />
-              </StackPanel>
-            </StackPanel>
-          </Button>
-
-          <ScrollViewer x:Name="SheetDetails"
-                        IsVisible="False"
-                        MaxHeight="380"
-                        VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="12,0,12,12" Spacing="8">
-
-              <TextBlock Classes="app-subtitle" Text="Подробности" />
-
-              <!-- Итог объявляется карточкой: цвет говорит «выиграл / проиграл / ничья»,
-                   и она видна всегда, пока партия окончена. Игрок просил вернуть это объявление
-                   (жалоба 2026-10-11): раньше итог был только в закрываемом баннере. -->
-              <Border x:Name="MobileResultCard"
-                      Classes="app-banner result-card"
-                      IsVisible="False"
-                      Padding="10"
-                      CornerRadius="8">
-                <StackPanel Spacing="4">
-                  <TextBlock x:Name="MobileResultHeadline" Classes="app-banner-title" TextWrapping="Wrap" />
-                  <TextBlock x:Name="MobileResultDetail" Classes="app-banner-detail" TextWrapping="Wrap" />
-                </StackPanel>
-              </Border>
-
-              <!-- Три системы подсчёта — тремя блоками, а не одним куском текста: «стену»
-                   из японской и китайской величин читать нельзя (жалоба 2026-10-11). -->
-              <TextBlock x:Name="MobileScoreJapaneseText" Classes="app-label" TextWrapping="Wrap" />
-              <TextBlock x:Name="MobileScoreChineseText" Classes="app-label" TextWrapping="Wrap" />
-              <TextBlock x:Name="MobileScoreDeadText" Classes="app-label" TextWrapping="Wrap" />
-
-              <!-- Технические строки счёта — только здесь. На главном экране они превращались
-                   в стену текста после каждой партии (жалоба пользователя 2026-11-09). -->
-              <TextBlock x:Name="MobileBreakdownText"
-                         Classes="app-label"
-                         TextWrapping="Wrap"
-                         IsVisible="False" />
-              <TextBlock x:Name="MobilePrisonersText"
-                         Classes="app-value"
-                         TextWrapping="Wrap"
-                         IsVisible="False" />
-
-              <!-- Толкование слов «пленные» и «коми»: строка стоит рядом с числами, где эти
-                   слова действительно видны, и только в подробностях. В свёрнутой шторке
-                   она повторялась после каждой партии (находки QA L3 и L4; жалоба 2026-11-09). -->
-              <TextBlock x:Name="MobileTermsHint"
-                         Classes="app-label"
-                         TextWrapping="Wrap"
-                         Text="Пленные — камни, снятые с доски. Коми — бонус белым за то, что чёрные ходят первыми." />
-
-              <TextBlock x:Name="MobileStatsText" Classes="app-label" TextWrapping="Wrap" />
-
-              <TextBlock x:Name="MobileLevelHintText"
-                         Classes="app-label"
-                         Text="{Binding LevelHint}"
-                         FontStyle="Italic" />
-
-              <!-- После итога разметка территории уходит с главного экрана: там остаётся одно
-                   действие. Кому нужен предпросмотр владения — переключатель здесь. -->
-              <ToggleButton x:Name="MobileDetailsTerritoryButton"
-                            Content="Показать территорию"
-                            Classes="app-toggle"
-                            IsVisible="False"
-                            IsChecked="{Binding ShowTerritory}"
-                            IsEnabled="{Binding CanToggleTerritory}" />
-
-              <WrapPanel x:Name="MobileFilesPanel">
-                <Button x:Name="MobileSaveButton"
-                        Content="Сохранить"
+                  Padding="0"
+                  Margin="14,0,14,14"
+                  HorizontalAlignment="Stretch">
+            <Grid>
+              <Grid x:Name="MobileActionRow" ColumnDefinitions="1.15*,*,*">
+                <Button x:Name="MobilePassButton"
+                        Grid.Column="0"
+                        Content="Пас"
+                        Classes="app-primary"
+                        Margin="0,0,8,0"
+                        ToolTip.Tip="Передать ход: вы отказываетесь ставить камень. Партия заканчивается, когда спасуют обе стороны."
+                        IsEnabled="{Binding CanPass}" />
+                <Button x:Name="MobileUndoButton"
+                        Grid.Column="1"
+                        Content="Отмена"
                         Classes="app-action"
-                        Margin="0,0,8,8" />
-                <Button x:Name="MobileLoadButton"
-                        Content="Загрузить"
-                        Classes="app-action"
-                        Margin="0,0,8,8" />
-                <!-- «Настройка партии» открывается шестерёнкой в шапке и строкой меню партии:
-                     третий вход в подробностях был бы лишним (замечание 2026-10-06). -->
-              </WrapPanel>
+                        Margin="0,0,8,0"
+                        ToolTip.Tip="Отменить ваш последний ход вместе с ответом соперника"
+                        IsEnabled="{Binding CanUndo}" />
+                <ToggleButton x:Name="MobileTerritoryButton"
+                              Grid.Column="2"
+                              Content="Территория"
+                              Classes="app-toggle"
+                              ToolTip.Tip="Предпросмотр: показать, кому принадлежат пустые точки. Правила и счёт не меняются."
+                              IsEnabled="{Binding CanToggleTerritory}"
+                              IsChecked="{Binding ShowTerritory}" />
+              </Grid>
 
-            </StackPanel>
-          </ScrollViewer>
+              <!-- Действие после итога: одно, крупное и понятное. -->
+              <Grid x:Name="MobilePostGameRow" ColumnDefinitions="*" IsVisible="False">
+                <Button x:Name="MobilePostGameNewGameButton"
+                        Content="Новая партия"
+                        Classes="app-primary"
+                        IsVisible="False" />
+                <Button x:Name="MobilePostGameLeaveButton"
+                        Content="Выйти из сетевой игры"
+                        Classes="app-primary"
+                        IsVisible="False" />
+              </Grid>
+            </Grid>
+          </Border>
 
-        </StackPanel>
-      </Border>
+        </Grid>
+
+      </Grid>
 
     </Grid>
 

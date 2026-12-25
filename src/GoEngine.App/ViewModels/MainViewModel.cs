@@ -236,6 +236,135 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Номер последнего хода.</summary>
     public string MoveNumber => _game.MoveNumber.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Пилюля хода в верхней полосе: «Ход 42 · Чёрные».</summary>
+    public string TurnPillText => $"Ход {MoveNumber} · {ToMove}";
+
+    /// <summary>Номер хода в карточке хода: «Ход 42».</summary>
+    public string TurnNumberText => $"Ход {MoveNumber}";
+
+    /// <summary>Крупный заголовок карточки хода: номер хода или признак конца партии.</summary>
+    public string TurnHeadline => HasOutcome ? Views.GameStatusLines.FinishedMark : TurnNumberText;
+
+    /// <summary>Надзаголовок карточки хода: тип партии.</summary>
+    public string TurnEyebrowText => IsNetworkGame ? "Партия с другом" : "Партия с ИИ";
+
+    /// <summary>Строка очереди хода в карточке хода: «● Чёрные ходят».</summary>
+    public string TurnLineText
+    {
+        get
+        {
+            if (HasOutcome)
+            {
+                return Views.GameStatusLines.FinishedLine(true, Outcome);
+            }
+
+            if (IsGamePaused)
+            {
+                return "● Пауза";
+            }
+
+            return $"● {ToMove} ходят";
+        }
+    }
+
+    /// <summary>Строка счёта чёрных в карточке счёта: «Чёрные — 4 пленных · 32 территории».</summary>
+    public string BlackScoreText
+    {
+        get
+        {
+            var score = CurrentScore;
+
+            return $"Чёрные — {score.BlackPrisoners} пленных · {score.BlackTerritory} территории";
+        }
+    }
+
+    /// <summary>Строка счёта белых в карточке счёта: «Белые — 2 пленных · 28 территории».</summary>
+    public string WhiteScoreText
+    {
+        get
+        {
+            var score = CurrentScore;
+
+            return $"Белые — {score.WhitePrisoners} пленных · {score.WhiteTerritory} территории";
+        }
+    }
+
+    /// <summary>Строка чёрных в карточке счёта выделена: сейчас ход чёрных.</summary>
+    public bool IsBlackTurnActive => !HasOutcome && IsBlackTurn;
+
+    /// <summary>Строка белых в карточке счёта выделена: сейчас ход белых.</summary>
+    public bool IsWhiteTurnActive => !HasOutcome && !IsBlackTurn;
+
+    /// <summary>Подпись параметров партии под карточкой действий: «9×9 · коми 5,5 · японская система».</summary>
+    public string GameMetaText =>
+        $"{BoardSizes.Label(_settings.ToBoardSize())} · коми {KomiText} · {ScoringSystemText}";
+
+    /// <summary>Короткая подпись параметров в верхней полосе: «Коми 5,5 · 9×9».</summary>
+    public string TopMetaText => $"Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}";
+
+    /// <summary>Первая строка телефонной карточки статуса: «Ход 42 · Чёрные · 12:48».</summary>
+    public string MobileStatusLine
+    {
+        get
+        {
+            if (HasOutcome)
+            {
+                return Views.GameStatusLines.FinishedLine(true, Outcome);
+            }
+
+            // В сетевой партии часы ИИ не идут: время хода показывает таймер в сети,
+            // и второй таймер в карточке только путал бы (R-010).
+            return IsNetworkGame
+                ? $"Ход {MoveNumber} · {ToMove}"
+                : $"Ход {MoveNumber} · {ToMove} · {ClockShortDisplay}";
+        }
+    }
+
+    /// <summary>Вторая строка телефонной карточки статуса: «Коми 5,5 · 9×9 · Чёрные +4».</summary>
+    public string MobileStatusSecondLine
+    {
+        get
+        {
+            if (HasOutcome)
+            {
+                return Views.GameStatusLines.FinalLine(true, NeedsScoreConfirmation, Outcome, Status);
+            }
+
+            return $"Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())} · {LeadText}";
+        }
+    }
+
+    /// <summary>Коми с запятой по-русски: «5,5».</summary>
+    private string KomiText => NumberText(_game.Komi.Value);
+
+    /// <summary>Название системы подсчёта словами.</summary>
+    private string ScoringSystemText => ScoringRule == Core.ScoringRule.Chinese ? "китайская система" : "японская система";
+
+    /// <summary>Чья сторона ведёт по текущей оценке: «Чёрные +4» или «Ничья».</summary>
+    private string LeadText
+    {
+        get
+        {
+            var score = CurrentScore;
+            var margin = Margin;
+
+            if (score.Winner == StoneColor.Empty || margin <= 0)
+            {
+                return "Ничья";
+            }
+
+            var side = score.Winner == StoneColor.Black ? "Чёрные" : "Белые";
+
+            return $"{side} +{NumberText(margin)}";
+        }
+    }
+
+    /// <summary>Число для интерфейса: дробная часть через запятую, лишние нули не показываются.</summary>
+    /// <param name="value">Число.</param>
+    /// <returns>Например, «5,5» или «4».</returns>
+    private static string NumberText(double value) =>
+        value.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',');
+
     /// <summary>Серийный номер фактически сделанных ходов: растёт только в <c>TryPlay</c>.</summary>
     /// <remarks>
     /// Вид анимирует камень и играет звук только по этому номеру, а не по <see cref="LastMove"/>:
@@ -1985,6 +2114,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(ClockDisplay));
         OnPropertyChanged(nameof(ClockShortDisplay));
+        OnPropertyChanged(nameof(MobileStatusLine));
     }
 
     /// <summary>Пишет в лог смену настроек партии.</summary>
@@ -2473,7 +2603,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(Margin),
             nameof(PrisonersLine),
             nameof(IsPositionUnfinished),
-            nameof(NeedsScoreConfirmation)
+            nameof(NeedsScoreConfirmation),
+            nameof(BlackScoreText),
+            nameof(WhiteScoreText),
+            nameof(TurnLineText),
+            nameof(MobileStatusLine),
+            nameof(MobileStatusSecondLine),
+            nameof(IsBlackTurnActive),
+            nameof(IsWhiteTurnActive)
         })
         {
             OnPropertyChanged(name);
@@ -2614,6 +2751,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(IsGameInProgress),
             nameof(ToMoveColor),
             nameof(MoveNumber),
+            nameof(TurnPillText),
+            nameof(TurnNumberText),
+            nameof(TurnHeadline),
+            nameof(TurnEyebrowText),
+            nameof(TurnLineText),
+            nameof(BlackScoreText),
+            nameof(WhiteScoreText),
+            nameof(IsBlackTurnActive),
+            nameof(IsWhiteTurnActive),
+            nameof(GameMetaText),
+            nameof(TopMetaText),
+            nameof(MobileStatusLine),
+            nameof(MobileStatusSecondLine),
             nameof(Komi),
             nameof(BoardMaterial),
             nameof(ScoringRule),

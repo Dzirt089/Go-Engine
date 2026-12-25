@@ -36,8 +36,8 @@ namespace GoEngine.App.Tests;
 /// </remarks>
 public sealed class BoardViewTests
 {
-    /// <summary>Колонки ряда действий телефона: четыре действия партии, по одному на колонку.</summary>
-    private static readonly int[] ActionColumns = [0, 1, 2, 3];
+    /// <summary>Колонки ряда действий телефона: три действия партии, по одному на колонку.</summary>
+    private static readonly int[] ActionColumns = [0, 1, 2];
 
     /// <summary>Пункты меню партии: действия, которые не помещаются в ряд под доской.</summary>
     /// <remarks>
@@ -55,17 +55,23 @@ public sealed class BoardViewTests
     {
         var (view, model) = Create();
         Finish(model);
+        var layout = view.FindControl<Grid>("Layout")!;
 
-        Assert.Equal(1, CountTexts(view.FindControl<Grid>("Layout")!, model.Score));
+        Assert.Equal(1, CountTexts(layout, model.BlackScoreText));
+        Assert.Equal(1, CountTexts(layout, model.WhiteScoreText));
     }
 
     [Fact]
-    public void В_Шторке_Телефона_Счёт_Показан_Один_Раз()
+    public void В_Телефонной_Раскладке_Подробности_Счёта_Не_Дублируются()
     {
         var (view, model) = Create();
         Finish(model);
+        var details = view.FindControl<Border>("DetailsOverlay")!;
+        var mobile = view.FindControl<Grid>("MobileLayout")!;
 
-        Assert.Equal(1, CountTexts(view.FindControl<Grid>("MobileLayout")!, model.Score));
+        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
+        Assert.Equal(0, CountTexts(mobile, model.ScoreJapanese));
+        Assert.Equal(0, CountTexts(mobile, model.BlackScoreText));
     }
 
     [Fact]
@@ -87,61 +93,63 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Объяснение_Счёта_Стоит_Только_В_Подробностях_Шторки()
+    public void Объяснение_Счёта_Стоит_Только_В_Подробностях_Телефона()
     {
         var (view, model) = Create();
         Finish(model);
-        var sheet = view.FindControl<Grid>("MobileLayout")!;
+        var details = view.FindControl<Border>("DetailsOverlay")!;
+        var mobile = view.FindControl<Grid>("MobileLayout")!;
 
-        Assert.Equal(1, CountTexts(sheet, model.ScoreJapanese));
-        Assert.Equal(1, CountTexts(sheet, model.ScoreChinese));
-        Assert.Equal(1, CountTexts(sheet, model.ScoreDeadGroups));
+        Assert.Equal(1, CountTexts(details, model.ScoreJapanese));
+        Assert.Equal(1, CountTexts(details, model.ScoreChinese));
+        Assert.Equal(1, CountTexts(details, model.ScoreDeadGroups));
+        Assert.Equal(0, CountTexts(mobile, model.ScoreJapanese));
     }
 
     [Fact]
-    public void Карточка_Итога_Видна_В_Подробностях_Шторки()
+    public void Карточка_Итога_Видна_В_Подробностях()
     {
         // Жалоба пользователя 2026-10-11: «была когда синее объявление об исходе партии
         // в подробностях. Давай вернем». Карточка показывает исход словами и цветом.
         var (view, model) = Create();
         Finish(model);
 
-        var card = view.FindControl<Border>("MobileResultCard")!;
+        var card = view.FindControl<Border>("DesktopResultCard")!;
 
         Assert.True(card.IsVisible, "карточка итога скрыта");
-        Assert.Equal(model.ResultHeadline, view.FindControl<TextBlock>("MobileResultHeadline")!.Text);
+        Assert.Equal(model.ResultHeadline, view.FindControl<TextBlock>("DesktopResultHeadline")!.Text);
         Assert.True(
             card.Classes.Contains("result-win") || card.Classes.Contains("result-loss") || card.Classes.Contains("result-draw"),
             "у карточки нет цвета исхода");
     }
 
     [Fact]
-    public void После_Конца_Партии_Шапка_Телефона_Показывает_Окончание()
+    public void После_Конца_Партии_Карточка_Статуса_Показывает_Окончание()
     {
         // Дефект 2 QA 2026-10-17: после диалога итога шапка пустела, и результат было
-        // не посмотреть. После 2026-11-09 шапка короткая: «Партия окончена», а победитель
-        // назван одной фразой в свёрнутой шторке — иначе строка обрезалась и дублировала итог.
+        // не посмотреть. Теперь статус называет конец партии в строке хода и в карточке телефона.
         var (view, model) = Create();
         Finish(model);
 
-        var text = view.FindControl<TextBlock>("MobileTurnText")!;
+        var line = view.FindControl<TextBlock>("TurnLineText")!.Text ?? string.Empty;
 
-        Assert.True(text.IsVisible, "шапка молчит после конца партии");
-        Assert.Equal(GameStatusLines.FinishedMark, text.Text);
-        Assert.False(view.FindControl<TextBlock>("MobileClockText")!.IsVisible, "часы остались в шапке");
+        Assert.Contains(GameStatusLines.FinishedMark, line, StringComparison.Ordinal);
+        Assert.Contains(model.Outcome, line, StringComparison.Ordinal);
+
+        var mobile = view.FindControl<TextBlock>("MobileStatusLine")!.Text ?? string.Empty;
+
+        Assert.Contains(GameStatusLines.FinishedMark, mobile, StringComparison.Ordinal);
+        Assert.False(view.FindControl<Border>("ClockChip")!.IsVisible, "часы остались в карточке хода");
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
 
-        // Итог одной фразой и счёт отдельной строкой — в свёрнутой шторке.
-        var summary = view.FindControl<TextBlock>("SheetSummary")!.Text ?? string.Empty;
+        // Итог одной фразой — во второй строке телефонной карточки.
+        var summary = view.FindControl<TextBlock>("MobileStatusSecondLine")!.Text ?? string.Empty;
 
         Assert.Equal(
             GameStatusLines.FinalLine(true, model.NeedsScoreConfirmation, model.Outcome, model.Status),
             summary);
         Assert.Contains(model.Outcome, summary, StringComparison.Ordinal);
         Assert.DoesNotContain(GameStatusLines.FinishedMark, summary, StringComparison.Ordinal);
-        Assert.Equal(
-            GameStatusLines.ScoreLine(false, model.Score),
-            view.FindControl<TextBlock>("SheetSummaryDetails")!.Text);
     }
 
     [Fact]
@@ -149,10 +157,7 @@ public sealed class BoardViewTests
     {
         var (view, _) = Create();
 
-        Assert.Contains(
-            "Партия с ИИ",
-            view.FindControl<TextBlock>("DesktopStatusText")!.Text,
-            StringComparison.Ordinal);
+        Assert.Equal("Партия с ИИ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
         Assert.False(view.FindControl<Button>("NewGameButton")!.IsVisible);
 
         // Выбор доски и уровня живёт в меню окна «Партия», а не на панели: панель без дублей.
@@ -167,10 +172,14 @@ public sealed class BoardViewTests
         // одно место: на настольной раскладке — меню окна, на телефоне — меню партии.
         var (view, _) = Create();
 
-        foreach (var name in new[] { "SizePanel", "LevelPanel", "AiFilesRow", "SettingsButton", "SaveButton", "LoadButton" })
+        foreach (var name in new[] { "SizePanel", "LevelPanel", "AiFilesRow", "SaveButton", "LoadButton" })
         {
             Assert.Null(view.FindControl<Control>(name));
         }
+
+        // «Настройки» живут в верхней полосе, а не в панели партии.
+        var panel = view.FindControl<Border>("Panel")!;
+        Assert.DoesNotContain(view.FindControl<Button>("SettingsButton")!, panel.GetLogicalDescendants().OfType<Button>());
 
         // Остальные входы те же и не пострадали: меню партии и файлы в шторке телефона.
         var menu = MenuOverlay(view);
@@ -178,25 +187,22 @@ public sealed class BoardViewTests
         Assert.NotNull(menu.FindControl<Button>("MenuSaveButton"));
         Assert.NotNull(menu.FindControl<Button>("MenuLoadButton"));
         Assert.NotNull(menu.FindControl<Button>("MenuSettingsButton"));
-        Assert.NotNull(view.FindControl<Button>("MobileSaveButton"));
-        Assert.NotNull(view.FindControl<Button>("MobileLoadButton"));
+        Assert.Null(view.FindControl<Button>("MobileSaveButton"));
+        Assert.Null(view.FindControl<Button>("MobileLoadButton"));
     }
 
     [Fact]
     public void В_Партии_С_ИИ_Подробности_Не_Раскрываются_Принудительно()
     {
         var (view, model) = Create();
-        var panel = view.FindControl<StackPanel>("DesktopDetailsPanel")!;
 
-        Assert.False(panel.IsVisible);
+        Assert.False(view.IsDetailsShown);
 
-        var toggle = view.FindControl<ToggleButton>("DesktopDetailsButton")!;
-        toggle.IsChecked = true;
-        Click(toggle);
-        Assert.True(panel.IsVisible);
+        Click(view.FindControl<Button>("DetailsButton")!);
+        Assert.True(view.IsDetailsShown);
 
         model.StartGame();
-        Assert.True(panel.IsVisible);
+        Assert.True(view.IsDetailsShown);
     }
 
     [Fact]
@@ -212,15 +218,16 @@ public sealed class BoardViewTests
                 "0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.White, 1, 90_000));
 
         Assert.True(started.IsSuccess, started.Error);
-        Assert.Contains("Партия с другом", view.FindControl<TextBlock>("DesktopStatusText")!.Text, StringComparison.Ordinal);
+        Assert.Equal("Партия с другом", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
         Assert.False(view.FindControl<Button>("NewGameButton")!.IsVisible);
         Assert.False(view.FindControl<Button>("UndoButton")!.IsVisible);
-        Assert.False(view.FindControl<Button>("RedoButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("RedoButton"));
         Assert.Equal(2, view.FindControl<Grid>("DesktopActionRow")!.ColumnDefinitions.Count);
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
-        Assert.False(view.FindControl<Control>("MobileFilesPanel")!.IsVisible);
-        Assert.False(view.FindControl<TextBlock>("MobileStatsText")!.IsVisible);
-        Assert.False(view.FindControl<TextBlock>("MobileLevelHintText")!.IsVisible);
+        Assert.Null(view.FindControl<Control>("MobileFilesPanel"));
+        Assert.Null(view.FindControl<TextBlock>("MobileStatsText"));
+        Assert.Null(view.FindControl<TextBlock>("MobileLevelHintText"));
+        Assert.False(view.FindControl<TextBlock>("DesktopLevelHintText")!.IsVisible);
         Assert.Equal(2, view.FindControl<Grid>("MobileActionRow")!.ColumnDefinitions.Count);
         Assert.Equal(1, Grid.GetColumn(view.FindControl<Control>("MobileTerritoryButton")!));
 
@@ -241,7 +248,7 @@ public sealed class BoardViewTests
         Assert.Contains("(чёрные)", mobileSummary.Text, StringComparison.Ordinal);
 
         // «Подробности» в сети не пропадают: в них разбор счёта и пленные, а не уровень ИИ.
-        Assert.True(view.FindControl<ToggleButton>("DesktopDetailsButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("DetailsButton")!.IsVisible);
         Assert.False(view.FindControl<TextBlock>("DesktopStatsText")!.IsVisible);
     }
 
@@ -258,14 +265,12 @@ public sealed class BoardViewTests
 
         Assert.False(banner.IsVisible, "карточка итога не закрылась");
 
-        var status = view.FindControl<TextBlock>("DesktopStatusText")!.Text ?? string.Empty;
+        var status = view.FindControl<TextBlock>("TurnLineText")!.Text ?? string.Empty;
 
         Assert.Contains(GameStatusLines.FinishedMark, status, StringComparison.Ordinal);
         Assert.Contains(model.Outcome, status, StringComparison.Ordinal);
-        Assert.Contains(
-            model.Score,
-            view.FindControl<TextBlock>("DesktopScoreText")!.Text ?? string.Empty,
-            StringComparison.Ordinal);
+        Assert.Equal(model.BlackScoreText, view.FindControl<TextBlock>("BlackScoreText")!.Text);
+        Assert.Equal(model.WhiteScoreText, view.FindControl<TextBlock>("WhiteScoreText")!.Text);
 
         // Способ завершения остаётся на экране, но в «Подробностях»: на главной панели
         // он дублировал «Партия окончена» третьей строкой (жалоба пользователя 2026-11-09).
@@ -286,7 +291,8 @@ public sealed class BoardViewTests
 
         var board = model.Board;
 
-        Click(view.FindControl<Button>("DesktopAbortButton")!);
+        view.ShowMenu();
+        Click(view.FindControl<Button>("MenuAbortButton")!);
 
         Assert.True(view.IsAbortConfirmShown, "подтверждение не появилось");
         Assert.True(model.IsGameStarted, "партия отменена до ответа");
@@ -302,7 +308,8 @@ public sealed class BoardViewTests
 
         var board = model.Board;
 
-        Click(view.FindControl<Button>("DesktopAbortButton")!);
+        view.ShowMenu();
+        Click(view.FindControl<Button>("MenuAbortButton")!);
         Click(view.FindControl<Button>("AbortCancelButton")!);
 
         Assert.False(view.IsAbortConfirmShown, "вопрос остался на экране");
@@ -316,7 +323,8 @@ public sealed class BoardViewTests
         // Единственный путь к отмене — вторая кнопка вопроса.
         var (view, model) = Create();
         model.StartGame();
-        Click(view.FindControl<Button>("DesktopAbortButton")!);
+        view.ShowMenu();
+        Click(view.FindControl<Button>("MenuAbortButton")!);
 
         Click(view.FindControl<Button>("AbortConfirmButton")!);
 
@@ -347,11 +355,11 @@ public sealed class BoardViewTests
         // Дефект 4 QA 2026-10-17: строка статуса стояла в нижней карточке, её появление
         // росло карточку и двигало доску на 29 px. Сообщение — оверлей в месте доски.
         var (view, _) = Create();
-        var sheet = view.FindControl<Border>("Sheet")!;
+        var status = view.FindControl<Border>("MobileStatusCard")!;
         var hint = view.FindControl<TextBlock>("MobileHint")!;
         var boardRow = view.FindControl<Panel>("MobileBoardRow")!;
 
-        Assert.DoesNotContain(hint, sheet.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.DoesNotContain(hint, status.GetLogicalDescendants().OfType<TextBlock>());
         Assert.Contains(hint, boardRow.GetLogicalDescendants().OfType<TextBlock>());
     }
 
@@ -419,21 +427,20 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Пленные_Стоят_Только_В_Подробностях_Шторки()
+    public void Пленные_Стоят_Только_В_Подробностях_Окна()
     {
-        // Жалоба 2026-10-02 №3: одна и та же величина стояла и в свёрнутой шторке, и в подробностях.
-        // С 2026-11-09 пленные — техническая строка: им место только в подробностях.
+        // Жалоба 2026-10-02 №3: одна и та же величина стояла и на главном экране, и в подробностях.
+        // Пленные — техническая строка: им место только в окне подробностей.
         var (view, model) = Create();
         Finish(model);
 
-        var layout = view.FindControl<Grid>("MobileLayout")!;
-        var prisoners = view.FindControl<TextBlock>("MobilePrisonersText")!;
-        var summary = view.FindControl<StackPanel>("SheetSummaryPanel")!;
-        var details = view.FindControl<ScrollViewer>("SheetDetails")!;
+        var details = view.FindControl<Border>("DetailsOverlay")!;
+        var mobile = view.FindControl<Grid>("MobileLayout")!;
+        var prisoners = view.FindControl<TextBlock>("DesktopPrisonersText")!;
 
-        Assert.Equal(1, CountTexts(layout, model.PrisonersLine));
+        Assert.Equal(1, CountTexts(details, model.PrisonersLine));
         Assert.Contains(prisoners, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.DoesNotContain(prisoners, summary.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Equal(0, CountTexts(mobile, model.PrisonersLine));
     }
 
     [Fact]
@@ -523,22 +530,22 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Технические_Строки_Счёта_Стоят_Только_В_Подробностях_Шторки()
+    public void Технические_Строки_Счёта_Стоят_Только_В_Подробностях_Окна()
     {
         // Жалоба пользователя 2026-11-09: «Территория — …» и «Камни — …» стояли на главном
-        // экране после каждой партии. Техническая разбивка — только в раскрываемых подробностях.
+        // экране после каждой партии. Техническая разбивка — только в окне подробностей.
         var (view, _) = Create();
 
-        var summary = view.FindControl<StackPanel>("SheetSummaryPanel")!;
-        var details = view.FindControl<ScrollViewer>("SheetDetails")!;
-        var breakdown = view.FindControl<TextBlock>("MobileBreakdownText")!;
-        var terms = view.FindControl<TextBlock>("MobileTermsHint")!;
+        var details = view.FindControl<Border>("DetailsOverlay")!;
+        var mobile = view.FindControl<Grid>("MobileLayout")!;
+        var breakdown = view.FindControl<TextBlock>("DesktopBreakdownText")!;
+        var terms = view.FindControl<TextBlock>("DesktopTermsHint")!;
 
         Assert.True(breakdown.IsVisible);
         Assert.Contains(breakdown, details.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.DoesNotContain(breakdown, summary.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.DoesNotContain(terms, summary.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.False(view.FindControl<ScrollViewer>("SheetDetails")!.IsVisible);
+        Assert.Contains(terms, details.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.DoesNotContain(breakdown, mobile.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Null(view.FindControl<ScrollViewer>("SheetDetails"));
     }
 
     [Fact]
@@ -688,22 +695,22 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Шапка_Телефона_Открывает_Меню_Партии()
+    public void Пилюля_Хода_Открывает_Меню_Партии()
     {
         var (view, _) = Create();
 
-        Click(view.FindControl<Button>("MobileMenuButton")!);
+        Click(view.FindControl<Button>("TurnPillButton")!);
 
         Assert.True(MenuOverlay(view).IsVisible);
     }
 
     [Fact]
-    public void Шапка_Телефона_Закрывает_Меню_Повторным_Нажатием()
+    public void Пилюля_Хода_Закрывает_Меню_Повторным_Нажатием()
     {
         var (view, _) = Create();
         view.ShowMenu();
 
-        Click(view.FindControl<Button>("MobileMenuButton")!);
+        Click(view.FindControl<Button>("TurnPillButton")!);
 
         Assert.False(MenuOverlay(view).IsVisible);
     }
@@ -719,9 +726,10 @@ public sealed class BoardViewTests
         Assert.NotNull(view.FindControl<Button>("MobileSettingsButton"));
         Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("MobileDetailsButton")!));
         Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("MobileSettingsButton")!));
+        Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
-        Assert.NotNull(view.FindControl<TextBlock>("MobileTurnText"));
-        Assert.NotNull(view.FindControl<TextBlock>("MobileClockText"));
+        Assert.NotNull(view.FindControl<TextBlock>("TurnPillText"));
+        Assert.NotNull(view.FindControl<TextBlock>("MobileStatusLine"));
     }
 
     [Fact]
@@ -988,19 +996,22 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         Finish(model);
         view.ShowSettings();
-        var before = view.FindControl<TextBlock>("DesktopScoreText")!.Text;
+        var before = view.FindControl<TextBlock>("GameMetaText")!.Text;
 
         Click(SettingsButton(view, "ScoringChineseButton"));
 
-        Assert.NotEqual(before, view.FindControl<TextBlock>("DesktopScoreText")!.Text);
+        var after = view.FindControl<TextBlock>("GameMetaText")!.Text;
+
+        Assert.NotEqual(before, after);
+        Assert.Contains("китайская система", after, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Ряд_Действий_Телефона_Делится_На_Четыре_Колонки()
+    public void Ряд_Действий_Телефона_Делится_На_Три_Колонки()
     {
         var (view, _) = Create();
 
-        Assert.Equal(4, ActionRow(view).ColumnDefinitions.Count);
+        Assert.Equal(3, ActionRow(view).ColumnDefinitions.Count);
     }
 
     [Fact]
@@ -1045,7 +1056,7 @@ public sealed class BoardViewTests
         Assert.False(view.FindControl<Button>("PassButton")!.IsVisible);
         Assert.False(view.FindControl<ToggleButton>("TerritoryButton")!.IsVisible);
         Assert.False(view.FindControl<Button>("UndoButton")!.IsVisible);
-        Assert.False(view.FindControl<Button>("RedoButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("RedoButton"));
     }
 
     [Fact]
@@ -1089,10 +1100,11 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         Finish(model);
 
-        Assert.True(view.FindControl<ToggleButton>("MobileDetailsTerritoryButton")!.IsVisible);
-        Assert.Contains(
-            view.FindControl<ToggleButton>("MobileDetailsTerritoryButton")!,
-            view.FindControl<ScrollViewer>("SheetDetails")!.GetLogicalDescendants().OfType<ToggleButton>());
+        var territory = view.FindControl<ToggleButton>("DesktopDetailsTerritoryButton")!;
+
+        Assert.True(territory.IsVisible);
+        Assert.Contains(territory, view.FindControl<Border>("DetailsOverlay")!.GetLogicalDescendants().OfType<ToggleButton>());
+        Assert.Null(view.FindControl<ToggleButton>("MobileDetailsTerritoryButton"));
     }
 
     [Fact]
@@ -1111,15 +1123,17 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void После_Итога_Счёт_Стоит_Одной_Строкой_В_Шторке()
+    public void После_Итога_Строка_Статуса_Короткая_И_Без_Переносов()
     {
         var (view, model) = Create();
         Finish(model);
 
-        var scoreLine = view.FindControl<TextBlock>("SheetSummaryDetails")!;
+        var scoreLine = view.FindControl<TextBlock>("MobileStatusSecondLine")!;
 
         Assert.True(scoreLine.IsVisible);
-        Assert.Equal(GameStatusLines.ScoreLine(false, model.Score), scoreLine.Text);
+        Assert.Equal(
+            GameStatusLines.FinalLine(true, model.NeedsScoreConfirmation, model.Outcome, model.Status),
+            scoreLine.Text);
         Assert.DoesNotContain("\n", scoreLine.Text ?? string.Empty, StringComparison.Ordinal);
     }
 
@@ -1149,8 +1163,11 @@ public sealed class BoardViewTests
         var client = StartNetworkGuest(model, StoneColor.Black);
         FinishNetworkGameByResign(client);
 
-        Assert.Equal("Победили чёрные · сдача", view.FindControl<TextBlock>("SheetSummary")!.Text);
-        Assert.Equal(GameStatusLines.FinishedMark, view.FindControl<TextBlock>("MobileTurnText")!.Text);
+        Assert.Equal("Победили чёрные · сдача", view.FindControl<TextBlock>("MobileStatusSecondLine")!.Text);
+        Assert.Contains(
+            GameStatusLines.FinishedMark,
+            view.FindControl<TextBlock>("TurnLineText")!.Text ?? string.Empty,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1164,7 +1181,7 @@ public sealed class BoardViewTests
         Assert.Equal("два паса", GameStatusLines.FinishReason(model.Status));
         Assert.Contains(
             "· два паса",
-            view.FindControl<TextBlock>("SheetSummary")!.Text ?? string.Empty,
+            view.FindControl<TextBlock>("MobileStatusSecondLine")!.Text ?? string.Empty,
             StringComparison.Ordinal);
     }
 
@@ -1176,11 +1193,12 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         Finish(model);
 
-        var summary = view.FindControl<StackPanel>("SheetSummaryPanel")!;
-        var terms = view.FindControl<TextBlock>("MobileTermsHint")!;
+        var status = view.FindControl<Border>("MobileStatusCard")!;
+        var terms = view.FindControl<TextBlock>("DesktopTermsHint")!;
 
-        Assert.DoesNotContain(terms, summary.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Equal(1, CountTexts(view.FindControl<Grid>("MobileLayout")!, "Пленные — камни"));
+        Assert.DoesNotContain(terms, status.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Null(view.FindControl<TextBlock>("MobileTermsHint"));
+        Assert.Equal(1, CountTexts(view.FindControl<Border>("DetailsOverlay")!, "Пленные — камни"));
     }
 
     [Fact]
@@ -1201,11 +1219,11 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Между_Доской_И_Панелью_Действий_Есть_Зазор()
+    public void Между_Доской_И_Карточкой_Статуса_Есть_Зазор()
     {
         var (view, _) = Create();
 
-        Assert.True(ActionBar(view).Margin.Top > 0);
+        Assert.True(view.FindControl<Border>("MobileStatusCard")!.Margin.Top > 0);
     }
 
     [Fact]
@@ -1297,7 +1315,7 @@ public sealed class BoardViewTests
         Assert.False(view.IsFinishConfirmShown, "вопрос не закрылся");
         Assert.True(model.HasOutcome);
         Assert.Equal("Завершена по согласию сторон", model.Status);
-        Assert.Contains(GameStatusLines.FinishedMark, view.FindControl<TextBlock>("DesktopStatusText")!.Text, StringComparison.Ordinal);
+        Assert.Contains(GameStatusLines.FinishedMark, view.FindControl<TextBlock>("TurnLineText")!.Text, StringComparison.Ordinal);
         Assert.True(view.FindControl<GameResultBanner>("ResultBanner")!.IsVisible, "итог не показан");
     }
 
@@ -1319,15 +1337,14 @@ public sealed class BoardViewTests
         // только в подробностях (там же, где числа) и звучит одинаково на обеих раскладках.
         var (view, _) = Create();
         var desktop = view.FindControl<TextBlock>("DesktopTermsHint")!;
-        var mobile = view.FindControl<TextBlock>("MobileTermsHint")!;
         var text = desktop.Text ?? string.Empty;
 
         Assert.Contains("Пленные", text, StringComparison.Ordinal);
         Assert.Contains("Коми", text, StringComparison.Ordinal);
         Assert.Contains("чёрные ходят первыми", text, StringComparison.Ordinal);
-        Assert.Equal(text, mobile.Text);
+        Assert.Null(view.FindControl<TextBlock>("MobileTermsHint"));
         Assert.Contains(desktop, view.FindControl<StackPanel>("DesktopDetailsPanel")!.GetLogicalDescendants().OfType<TextBlock>());
-        Assert.Contains(mobile, view.FindControl<ScrollViewer>("SheetDetails")!.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Contains(desktop, view.FindControl<Border>("DetailsOverlay")!.GetLogicalDescendants().OfType<TextBlock>());
     }
 
     [Fact]
@@ -1346,8 +1363,10 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         _ = StartNetworkGuest(model, StoneColor.White);
 
-        Assert.False(view.FindControl<TextBlock>("DesktopClockText")!.IsVisible);
-        Assert.False(view.FindControl<TextBlock>("MobileClockText")!.IsVisible);
+        Assert.False(view.FindControl<Border>("ClockChip")!.IsVisible);
+        Assert.Equal(
+            $"Ход {model.MoveNumber} · {model.ToMove}",
+            view.FindControl<TextBlock>("MobileStatusLine")!.Text);
     }
 
     [Fact]
@@ -1534,11 +1553,13 @@ public sealed class BoardViewTests
     public void Шапка_Партии_Содержит_Кнопки_Подробностей_И_Настроек()
     {
         var (view, _) = Create();
-        var details = view.FindControl<ToggleButton>("DesktopDetailsButton")!;
-        var settings = view.FindControl<Button>("DesktopSettingsButton")!;
+        var details = view.FindControl<Button>("DetailsButton")!;
+        var settings = view.FindControl<Button>("SettingsButton")!;
 
         Assert.Equal("Подробности", AutomationProperties.GetName(details));
         Assert.Equal("Настройки", AutomationProperties.GetName(settings));
+        Assert.Contains("app-icon-btn", details.Classes);
+        Assert.Contains("app-icon-btn", settings.Classes);
         Assert.True(details.IsVisible);
         Assert.True(settings.IsVisible);
     }
@@ -1548,10 +1569,9 @@ public sealed class BoardViewTests
     {
         var (view, model) = Create();
         var board = model.Board;
-        var toggle = view.FindControl<ToggleButton>("DesktopDetailsButton")!;
+        var button = view.FindControl<Button>("DetailsButton")!;
 
-        toggle.IsChecked = true;
-        Click(toggle);
+        Click(button);
 
         Assert.True(view.IsDetailsShown);
         Assert.NotNull(view.FindControl<Border>("DetailsDialog"));
@@ -1569,7 +1589,6 @@ public sealed class BoardViewTests
 
         Assert.False(view.IsDetailsShown);
         Assert.False(view.FindControl<StackPanel>("DesktopDetailsPanel")!.IsVisible);
-        Assert.False(view.FindControl<ToggleButton>("DesktopDetailsButton")!.IsChecked);
     }
 
     [Fact]
@@ -1607,7 +1626,7 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         var board = model.Board;
 
-        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+        Click(view.FindControl<Button>("SettingsButton")!);
 
         Assert.True(view.IsSettingsShown);
         Assert.NotNull(view.FindControl<Border>("SettingsDialog"));
@@ -1620,7 +1639,7 @@ public sealed class BoardViewTests
     {
         var (view, model) = Create();
         var board = model.Board;
-        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+        Click(view.FindControl<Button>("SettingsButton")!);
         Click(SettingsButton(view, "ScoringChineseButton"));
 
         Click(view.FindControl<Button>("SettingsCloseButton")!);
@@ -1635,7 +1654,7 @@ public sealed class BoardViewTests
     {
         var (view, model) = Create();
         var board = model.Board;
-        Click(view.FindControl<Button>("DesktopSettingsButton")!);
+        Click(view.FindControl<Button>("SettingsButton")!);
         SettingsBox(view, "LevelBox").SelectedIndex = 1;
         var chosen = SettingsArea(view).Collect();
 
@@ -1741,6 +1760,181 @@ public sealed class BoardViewTests
         Click(SettingsButton(board, "ThemeDarkButton"));
 
         Assert.True(shell.IsDarkTheme);
+    }
+
+    [Fact]
+    public void Верхняя_Полоса_Показывает_Ход_И_Кнопки()
+    {
+        var (view, model) = Create();
+
+        Assert.Equal($"Ход {model.MoveNumber} · {model.ToMove}", view.FindControl<TextBlock>("TurnPillText")!.Text);
+        Assert.Equal(model.TurnPillText, view.FindControl<TextBlock>("TurnPillText")!.Text);
+        Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
+        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
+        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("SettingsButton")!));
+        Assert.Contains("app-icon-btn", view.FindControl<Button>("DetailsButton")!.Classes);
+        Assert.Contains("app-icon-btn", view.FindControl<Button>("SettingsButton")!.Classes);
+        Assert.NotNull(view.FindControl<Border>("GameTopBar"));
+    }
+
+    [Fact]
+    public void Панель_Партии_Из_Карточек_С_Тремя_Действиями()
+    {
+        var (view, model) = Create();
+
+        foreach (var name in new[] { "TurnCard", "ScoreCard", "ActionsCard" })
+        {
+            Assert.Contains("app-card", view.FindControl<Border>(name)!.Classes);
+        }
+
+        var actions = view.FindControl<Grid>("DesktopActionRow")!;
+
+        Assert.Equal(3, actions.ColumnDefinitions.Count);
+        Assert.Equal(3, actions.Children.OfType<Control>().Count(child => child is Button or ToggleButton));
+        Assert.Equal("Пас", view.FindControl<Button>("PassButton")!.Content);
+        Assert.Equal("Отмена", view.FindControl<Button>("UndoButton")!.Content);
+        Assert.Equal("Территория", view.FindControl<ToggleButton>("TerritoryButton")!.Content);
+        Assert.Contains("app-primary", view.FindControl<Button>("PassButton")!.Classes);
+        Assert.Contains("app-action", view.FindControl<Button>("UndoButton")!.Classes);
+        Assert.Null(view.FindControl<Button>("RedoButton"));
+        Assert.Null(view.FindControl<ToggleButton>("MobileRedoButton"));
+
+        Assert.Equal("Партия с ИИ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
+        Assert.Equal(model.TurnNumberText, view.FindControl<TextBlock>("TurnNumberText")!.Text);
+        Assert.StartsWith("● ", view.FindControl<TextBlock>("TurnLineText")!.Text, StringComparison.Ordinal);
+        Assert.Contains(model.ToMove, view.FindControl<TextBlock>("TurnLineText")!.Text, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(view.FindControl<TextBlock>("ClockChipText")!.Text));
+        Assert.Contains("app-chip", view.FindControl<Border>("ClockChip")!.Classes);
+
+        var meta = view.FindControl<TextBlock>("GameMetaText")!.Text ?? string.Empty;
+
+        Assert.Contains("9×9", meta, StringComparison.Ordinal);
+        Assert.Contains("коми", meta, StringComparison.Ordinal);
+        Assert.Contains("японская система", meta, StringComparison.Ordinal);
+        Assert.Equal(model.GameMetaText, meta);
+    }
+
+    [Fact]
+    public void Карточка_Счёта_Показывает_Пленных_И_Территорию()
+    {
+        var (view, model) = Create();
+
+        Assert.Equal(model.BlackScoreText, view.FindControl<TextBlock>("BlackScoreText")!.Text);
+        Assert.Equal(model.WhiteScoreText, view.FindControl<TextBlock>("WhiteScoreText")!.Text);
+        Assert.Contains("Чёрные —", model.BlackScoreText, StringComparison.Ordinal);
+        Assert.Contains("Белые —", model.WhiteScoreText, StringComparison.Ordinal);
+        Assert.Contains("пленных", model.BlackScoreText, StringComparison.Ordinal);
+        Assert.Contains("территории", model.BlackScoreText, StringComparison.Ordinal);
+
+        var blackRow = view.FindControl<Border>("BlackScoreRow")!;
+        var whiteRow = view.FindControl<Border>("WhiteScoreRow")!;
+
+        Assert.True(model.IsBlackTurnActive);
+        Assert.Contains("active", blackRow.Classes);
+        Assert.DoesNotContain("active", whiteRow.Classes);
+    }
+
+    [Fact]
+    public void Телефонная_Карточка_Статуса_С_Двумя_Строками()
+    {
+        var (view, model) = Create();
+
+        Assert.NotNull(view.FindControl<Border>("MobileStatusCard"));
+        Assert.Equal(model.MobileStatusLine, view.FindControl<TextBlock>("MobileStatusLine")!.Text);
+        Assert.Equal(model.MobileStatusSecondLine, view.FindControl<TextBlock>("MobileStatusSecondLine")!.Text);
+        Assert.StartsWith($"Ход {model.MoveNumber} · {model.ToMove}", model.MobileStatusLine, StringComparison.Ordinal);
+        Assert.Contains("Коми 5,5", model.MobileStatusSecondLine, StringComparison.Ordinal);
+        Assert.Contains("9×9", model.MobileStatusSecondLine, StringComparison.Ordinal);
+        Assert.Null(view.FindControl<Border>("Sheet"));
+        Assert.Null(view.FindControl<Border>("MobileStatus"));
+        Assert.Equal(3, view.FindControl<Grid>("MobileActionRow")!.ColumnDefinitions.Count);
+        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("MobileDetailsButton")!));
+        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("MobileSettingsButton")!));
+    }
+
+    [Fact]
+    public void Старый_Ряд_Из_Четырёх_Кнопок_И_Старая_Строка_Счёта_Удалены()
+    {
+        var (view, _) = Create();
+
+        Assert.Null(view.FindControl<TextBlock>("DesktopScoreText"));
+        Assert.Null(view.FindControl<TextBlock>("DesktopClockText"));
+        Assert.Null(view.FindControl<Grid>("DesktopHeaderRow"));
+        Assert.Null(view.FindControl<ToggleButton>("DesktopDetailsButton"));
+        Assert.Null(view.FindControl<Button>("DesktopSettingsButton"));
+        Assert.Null(view.FindControl<Button>("MobileMenuButton"));
+        Assert.Null(view.FindControl<TextBlock>("MobileTurnText"));
+        Assert.Null(view.FindControl<TextBlock>("MobileClockText"));
+    }
+
+    [Fact]
+    public void Кнопка_Назад_Поднимает_Событие_Выхода_На_Главную()
+    {
+        var (view, _) = Create();
+        var requested = false;
+        view.HomeRequested += (_, _) => requested = true;
+
+        Click(view.FindControl<Button>("BackToHomeButton")!);
+
+        Assert.True(requested, "выход к главному не запрошен");
+    }
+
+    [Fact]
+    public void Мобильная_Раскладка_Компактная_Шапка_И_Карточка_Статуса()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var view = new BoardView(settings, model);
+
+        view.Measure(new Avalonia.Size(380, 780));
+        view.Arrange(new Avalonia.Rect(0, 0, 380, 780));
+        if (view.Content is Control content)
+        {
+            content.Measure(new Avalonia.Size(380, 780));
+            content.Arrange(new Avalonia.Rect(0, 0, 380, 780));
+        }
+
+        Assert.Contains("compact", view.FindControl<Border>("GameTopBar")!.Classes);
+        Assert.True(view.FindControl<Button>("MobileDetailsButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("MobileSettingsButton")!.IsVisible);
+        Assert.False(view.FindControl<Button>("DetailsButton")!.IsVisible);
+        Assert.False(view.FindControl<Button>("SettingsButton")!.IsVisible);
+        Assert.True(view.FindControl<Grid>("MobileLayout")!.IsVisible);
+        Assert.False(view.FindControl<Grid>("Layout")!.IsVisible);
+        Assert.True(view.FindControl<Border>("MobileStatusCard")!.IsVisible);
+    }
+
+    [Fact]
+    public void Оболочка_Возвращает_На_Главную_По_Кнопке_Назад()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var shellView = new ShellView(shell);
+        shell.ShowGame();
+
+        Click(shellView.GameArea!.FindControl<Button>("BackToHomeButton")!);
+
+        Assert.True(shell.IsHomeSection);
+    }
+
+    [Fact]
+    public void Модель_Собирает_Строки_Карточек_Партии()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        Assert.Equal("Ход 0 · Чёрные", model.TurnPillText);
+        Assert.Equal("Ход 0", model.TurnNumberText);
+        Assert.Equal("● Чёрные ходят", model.TurnLineText);
+        Assert.Equal("Партия с ИИ", model.TurnEyebrowText);
+        Assert.Equal("Чёрные — 0 пленных · 0 территории", model.BlackScoreText);
+        Assert.Equal("Белые — 0 пленных · 0 территории", model.WhiteScoreText);
+        Assert.Equal("9×9 · коми 5,5 · японская система", model.GameMetaText);
+        Assert.Equal($"Ход 0 · Чёрные · {model.ClockShortDisplay}", model.MobileStatusLine);
+        Assert.StartsWith("Коми 5,5 · 9×9 · ", model.MobileStatusSecondLine, StringComparison.Ordinal);
+        Assert.True(model.IsBlackTurnActive);
+        Assert.False(model.IsWhiteTurnActive);
+        Assert.Equal("Ход 0", model.TurnHeadline);
     }
 
     /// <summary>Создаёт вид партии 9×9 вместе с его моделью представления.</summary>

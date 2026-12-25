@@ -41,6 +41,10 @@ public sealed class TargetsAndFocusHeadlessTests
     /// <summary>Карточки главного экрана.</summary>
     private static readonly string[] HomeCardNames = ["AiCard", "NetworkCard", "LessonCard", "MenuCard"];
 
+    /// <summary>Кнопки верхней полосы партии слева направо.</summary>
+    private static readonly string[] TopBarButtons =
+        ["BackToHomeButton", "TurnPillButton", "DetailsButton", "SettingsButton"];
+
     /// <summary>Элементы шапки задачи слева направо.</summary>
     private static readonly string[] ProblemHeaderControls = ["PreviousButton", "ProblemBox", "NextButton"];
 
@@ -437,7 +441,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                HeadlessScreen.Click(window, view.FindControl<Button>("MobileMenuButton")!);
+                HeadlessScreen.Click(window, view.FindControl<Button>("TurnPillButton")!);
 
                 Assert.True(view.IsMenuShown, "меню не открылось одним нажатием");
 
@@ -455,7 +459,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Шторка_Подробностей_Открывается_Одним_Нажатием()
+    public void Подробности_Открываются_Окном_Одним_Нажатием()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
@@ -469,13 +473,14 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var details = view.FindControl<ScrollViewer>("SheetDetails")!;
+                var overlay = view.FindControl<Border>("DetailsOverlay")!;
 
-                Assert.False(details.IsVisible, "подробности раскрыты до нажатия");
+                Assert.False(overlay.IsVisible, "подробности раскрыты до нажатия");
 
-                HeadlessScreen.Click(window, view.FindControl<Button>("SheetToggleButton")!);
+                HeadlessScreen.Click(window, view.FindControl<Button>("MobileDetailsButton")!);
 
-                Assert.True(details.IsVisible, "подробности не раскрылись одним нажатием");
+                Assert.True(view.IsDetailsShown, "подробности не открылись одним нажатием");
+                Assert.True(overlay.IsVisible);
             }
             finally
             {
@@ -506,7 +511,7 @@ public sealed class TargetsAndFocusHeadlessTests
                     .OrderBy(control => control.Bounds.Left)
                     .ToArray();
 
-                Assert.Equal(4, buttons.Length);
+                Assert.Equal(3, buttons.Length);
                 Assert.All(
                     buttons,
                     button => Assert.True(
@@ -550,7 +555,7 @@ public sealed class TargetsAndFocusHeadlessTests
                     .OrderBy(control => control.Bounds.Left)
                     .ToArray();
 
-                Assert.Equal(4, buttons.Length);
+                Assert.Equal(3, buttons.Length);
                 Assert.All(
                     buttons,
                     button => Assert.True(
@@ -752,7 +757,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Зазор_В_Строке_Часов_Партии_Не_Меньше_8()
+    public void Зазор_В_Верхней_Полосе_Партии_Не_Меньше_8()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
@@ -766,11 +771,26 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var pause = view.FindControl<Button>("DesktopPauseButton")!;
-                var abort = view.FindControl<Button>("DesktopAbortButton")!;
-                var gap = abort.Bounds.Left - pause.Bounds.Right;
+                var topBar = view.FindControl<Border>("GameTopBar")!;
+                var buttons = TopBarButtons
+                    .Select(name => view.FindControl<Button>(name)!)
+                    .Select(button => new
+                    {
+                        Button = button,
+                        Left = button.TranslatePoint(new Avalonia.Point(0, 0), topBar)!.Value.X,
+                        Right = button.TranslatePoint(new Avalonia.Point(button.Bounds.Width, 0), topBar)!.Value.X
+                    })
+                    .OrderBy(item => item.Left)
+                    .ToArray();
 
-                Assert.True(gap >= 8 - 0.5, $"Пауза — Отменить партию: зазор {gap:F1} меньше 8");
+                for (var index = 1; index < buttons.Length; index++)
+                {
+                    var gap = buttons[index].Left - buttons[index - 1].Right;
+
+                    Assert.True(
+                        gap >= 8 - 0.5,
+                        $"{buttons[index - 1].Button.Name} — {buttons[index].Button.Name}: зазор {gap:F1} меньше 8");
+                }
             }
             finally
             {

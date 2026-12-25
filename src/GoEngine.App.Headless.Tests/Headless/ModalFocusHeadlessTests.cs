@@ -35,7 +35,7 @@ public sealed class ModalFocusHeadlessTests
                 var overlay = view.FindControl<Border>("AbortOverlay")!;
                 var cancel = view.FindControl<Button>("AbortCancelButton")!;
                 var confirm = view.FindControl<Button>("AbortConfirmButton")!;
-                var initiator = view.FindControl<Button>("DesktopAbortButton")!;
+                var initiator = view.FindControl<Button>("DetailsButton")!;
                 var layout = view.FindControl<Grid>("Layout")!;
 
                 model.StartGame();
@@ -89,7 +89,7 @@ public sealed class ModalFocusHeadlessTests
             {
                 var overlay = view.FindControl<Border>("FinishOverlay")!;
                 var cancel = view.FindControl<Button>("FinishCancelButton")!;
-                var initiator = view.FindControl<Button>("DesktopAbortButton")!;
+                var initiator = view.FindControl<Button>("DetailsButton")!;
 
                 model.StartGame();
                 HeadlessScreen.Pump();
