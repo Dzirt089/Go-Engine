@@ -336,6 +336,16 @@
 
   </ResourceDictionary.ThemeDictionaries>
 
+  <!-- Фиксированные кисти знака-камня и кружков-капель выбора скина: они обозначают сами
+       скины «Тёплый кедр» и «Обсидиан и нефрит», а не текущую тему, поэтому не меняются
+       между Light и Dark. В разметке экранов цветов нет — только эти токены. -->
+  <SolidColorBrush x:Key="AppStoneBrush" Color="#1C1C1C" />
+  <SolidColorBrush x:Key="AppStoneHighlightBrush" Color="#6A6A6A" />
+  <SolidColorBrush x:Key="AppSkinCedarBrush" Color="#D9A55E" />
+  <SolidColorBrush x:Key="AppSkinCedarHighlightBrush" Color="#FFE7C2" />
+  <SolidColorBrush x:Key="AppSkinObsidianBrush" Color="#22323E" />
+  <SolidColorBrush x:Key="AppSkinObsidianHighlightBrush" Color="#6E8797" />
+
   <!-- Радиусы Fluent: ими живут кнопки, поля, всплывающие списки и вкладки. Переопределение
        в теме — единственный способ дать им один ритм со своими карточками, не переписывая
        шаблоны элементов управления. -->

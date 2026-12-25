@@ -176,7 +176,7 @@ public sealed class ModalFocusHeadlessTests
             {
                 var overlay = view.FindControl<Border>("NetworkLeaveConfirmOverlay")!;
                 var cancel = view.FindControl<Button>("NetworkLeaveCancelButton")!;
-                var initiator = view.HomeArea!.FindControl<Button>("GameCard")!;
+                var initiator = view.HomeArea!.FindControl<Button>("AiCard")!;
 
                 initiator.Focus(NavigationMethod.Tab);
                 HeadlessScreen.Pump();

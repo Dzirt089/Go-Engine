@@ -102,7 +102,7 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         InWindow(view);
 
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
 
         Assert.True(view.FindControl<Border>("DesktopBar")!.IsVisible);
@@ -124,7 +124,7 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         InWindow(view);
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.FindControl<Button>("NavMenuButton")!);
 
         Click(view.MenuArea!.FindControl<Button>("HomeRow")!);
@@ -148,7 +148,7 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
 
-        Assert.NotNull(view.HomeArea!.FindControl<Button>("GameCard"));
+        Assert.NotNull(view.HomeArea!.FindControl<Button>("AiCard"));
         Assert.NotNull(view.HomeArea!.FindControl<Button>("NetworkCard"));
         Assert.NotNull(view.HomeArea!.FindControl<Button>("LessonCard"));
         Assert.Null(view.HomeArea!.FindControl<Button>("ProblemCard"));
@@ -192,7 +192,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Assert.True(shell.IsAiSetupSection);
         Assert.True(view.AiSetupArea!.IsVisible);
@@ -212,7 +212,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Assert.False(shell.Game.IsGameStarted);
         Assert.Equal("00:00", shell.Game.ClockDisplay);
@@ -225,7 +225,7 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
 
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Assert.False(MenuOverlay(view).IsVisible);
     }
@@ -262,10 +262,41 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.HomeArea!.FindControl<Button>("MenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         Assert.True(shell.IsMenuSection);
         Assert.True(view.MenuArea!.IsVisible);
+    }
+
+    [Fact]
+    public void Кнопка_Обсидиана_На_Главном_Экране_Меняет_Тему_Оболочки()
+    {
+        var (view, shell) = Start();
+        view.SaveTheme = _ => Result.Ok();
+        OnPhone(view);
+        var home = view.HomeArea!;
+
+        Click(home.FindControl<Button>("SkinObsidianButton")!);
+
+        Assert.True(shell.IsDarkTheme);
+        Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
+        Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
+    }
+
+    [Fact]
+    public void Кнопка_Кедра_На_Главном_Экране_Возвращает_Светлую_Тему()
+    {
+        var (view, shell) = Start();
+        view.SaveTheme = _ => Result.Ok();
+        OnPhone(view);
+        var home = view.HomeArea!;
+        shell.SelectTheme(ThemeChoice.Dark);
+
+        Click(home.FindControl<Button>("SkinCedarButton")!);
+
+        Assert.True(shell.IsLightTheme);
+        Assert.Contains("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
+        Assert.DoesNotContain("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
     }
 
     // --- Навигация -------------------------------------------------------------------
@@ -362,7 +393,7 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         InWindow(view);
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Click(view.FindControl<ToggleButton>("LessonModeButton")!);
 
@@ -599,7 +630,7 @@ public sealed class ShellStartTests
         // Из игры на главный экран возвращает строка «Главная» общего меню (замечание 2026-11-09).
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         Click(view.FindControl<Button>("NavMenuButton")!);
 
         Click(view.MenuArea!.FindControl<Button>("HomeRow")!);

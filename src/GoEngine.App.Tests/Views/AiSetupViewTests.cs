@@ -166,7 +166,7 @@ public sealed class AiSetupViewTests
     {
         var (view, shell) = Start();
 
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Assert.True(shell.IsAiSetupSection);
         Assert.True(view.AiSetupArea!.IsVisible);
@@ -178,7 +178,7 @@ public sealed class AiSetupViewTests
     public void Назад_С_Экрана_Настройки_Возвращает_На_Главный()
     {
         var (view, shell) = Start();
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
         Click(view.AiSetupArea!.FindControl<Button>("BackButton")!);
 
@@ -197,7 +197,7 @@ public sealed class AiSetupViewTests
             saved = settings;
             return Result.Ok();
         };
-        Click(view.HomeArea!.FindControl<Button>("GameCard")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         view.AiSetupArea!.ViewModel.BoardSize = BoardSize.Size13;
         view.AiSetupArea.ViewModel.Komi = 6.5;
         view.AiSetupArea.ViewModel.ScoringRule = ScoringRule.Chinese;

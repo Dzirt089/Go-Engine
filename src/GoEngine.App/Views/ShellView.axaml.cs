@@ -119,6 +119,7 @@ public sealed partial class ShellView : UserControl
         {
             // Главный экран не зависит от моделей: он только поднимает события выбора.
             HomeArea = new HomeView();
+            HomeArea.SetTheme(shell.Theme);
             homeHost.Children.Add(HomeArea);
         }
 
@@ -201,6 +202,7 @@ public sealed partial class ShellView : UserControl
             HomeArea.NetworkRequested += OnHomeNetworkRequested;
             HomeArea.LessonsRequested += OnHomeLessonsRequested;
             HomeArea.MenuRequested += OnHomeMenuRequested;
+            HomeArea.ThemeRequested += OnHomeThemeRequested;
         }
 
         if (AiSetupArea is not null)
@@ -604,6 +606,21 @@ public sealed partial class ShellView : UserControl
         Shell.ShowMenu();
     }
 
+    /// <summary>Игрок выбрал скин на главном экране.</summary>
+    /// <param name="sender">Главный экран.</param>
+    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
+    /// <remarks>
+    /// Тему применяет и запоминает оболочка модели (<see cref="ShellViewModel.SelectTheme"/>):
+    /// она же поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
+    /// перекрашивает приложение и пишет файл оформления. Второго пути смены темы нет.
+    /// </remarks>
+    private void OnHomeThemeRequested(object? sender, ThemeChoice choice)
+    {
+        _ = sender;
+
+        Shell.SelectTheme(choice);
+    }
+
     /// <summary>Возвращает игрока на главный экран из общего меню.</summary>
     /// <param name="sender">Вид общего меню.</param>
     /// <param name="e">Признак запроса.</param>
@@ -738,6 +755,10 @@ public sealed partial class ShellView : UserControl
         _ = sender;
 
         global::GoEngine.App.App.ApplyTheme(choice);
+
+        // Отметка на переключателе скина главного экрана следует за темой, выбранной где угодно:
+        // в меню, настройках партии или на самом главном экране.
+        HomeArea?.SetTheme(choice);
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
         // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).

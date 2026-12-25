@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Страж разметки главного экрана: цвета «на акценте» заданы локально (R-003, D-125) и токены темы.</summary>
+/// <summary>Страж разметки главного экрана: токены темы, общие классы и доступность.</summary>
 /// <remarks>
 /// <para>
 /// Регрессия 2026-11-10: цвета основной карточки «Партия с ИИ» задавались стилями
@@ -25,7 +25,7 @@ public sealed class HomeViewStyleTests
     [Fact]
     public void Заголовок_Основной_Карточки_Задаёт_Цвет_На_Акценте_Локально()
     {
-        var block = Element("GameTitle");
+        var block = Element("AiTitle");
 
         Assert.Contains(
             "Foreground=\"{DynamicResource AppOnAccentBrush}\"",
@@ -36,7 +36,7 @@ public sealed class HomeViewStyleTests
     [Fact]
     public void Подпись_Основной_Карточки_Задаёт_Приглушённый_Цвет_На_Акценте_Локально()
     {
-        var block = Element("GameCaption");
+        var block = Element("AiCaption");
 
         Assert.Contains(
             "Foreground=\"{DynamicResource AppOnAccentMutedBrush}\"",
@@ -77,7 +77,7 @@ public sealed class HomeViewStyleTests
             .ToArray();
 
         Assert.Single(accent);
-        Assert.Contains("x:Name=\"GameCard\"", accent[0].Value, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"AiCard\"", accent[0].Value, StringComparison.Ordinal);
         Assert.DoesNotContain("home-menu", Markup, StringComparison.Ordinal);
     }
 
@@ -105,8 +105,98 @@ public sealed class HomeViewStyleTests
         Assert.Equal("{DynamicResource AppAccentBrush}", Value(primary, "BorderBrush"));
         Assert.Equal("{DynamicResource AppOnAccentBrush}", Value(primary, "Foreground"));
         Assert.Equal(
-            "{DynamicResource AppAccentSoftBrush}",
+            "{DynamicResource AppSegmentedBgBrush}",
             Value(StyleBlock("Border.home-card-icon"), "Background"));
+        Assert.Contains(
+            "Foreground=\"{DynamicResource AppOnAccentBrush}\"",
+            Element("AiTitle"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Наведение_Карточки_Поднимает_Тень_И_Акцентирует_Рамку()
+    {
+        var hover = StyleBlock("Button.home-card:pointerover /template/ ContentPresenter#PART_ContentPresenter");
+
+        Assert.Equal("{DynamicResource AppAccentBrush}", Value(hover, "BorderBrush"));
+        Assert.Equal("{DynamicResource AppShadowOverlay}", Value(hover, "BoxShadow"));
+    }
+
+    [Fact]
+    public void Наведение_Карточки_Подчёркивает_Заголовок()
+    {
+        var hoverTitle = StyleBlock("Button.home-card:pointerover TextBlock.home-card-title");
+
+        Assert.Equal("Underline", Value(hoverTitle, "TextDecorations"));
+    }
+
+    [Fact]
+    public void Стрелка_Карточки_Круглая_И_Содержит_Шеврон()
+    {
+        var arrow = StyleBlock("Border.home-card-arrow");
+
+        Assert.Equal("{DynamicResource AppRadiusPill}", Value(arrow, "CornerRadius"));
+        Assert.Contains("Classes=\"home-card-arrow\"", Markup, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"home-card-chevron\"", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Подпись_Карточки_Тринадцать_Пикселей()
+    {
+        var caption = StyleBlock("TextBlock.home-card-caption");
+
+        Assert.Equal("13", Value(caption, "FontSize"));
+    }
+
+    [Fact]
+    public void Надзаголовок_И_Заголовок_Берут_Общие_Классы()
+    {
+        var eyebrow = Element("HomeEyebrow");
+        var title = Element("TitleText");
+
+        Assert.Contains("Classes=\"app-eyebrow\"", eyebrow, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Go Engine · игра го\"", eyebrow, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"app-title\"", title, StringComparison.Ordinal);
+        Assert.DoesNotContain("home-title", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize=", title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Верхняя_Полоса_Берёт_Фон_И_Линию_Из_Токенов()
+    {
+        var bar = StyleBlock("Border.home-topbar");
+
+        Assert.Equal("{DynamicResource AppSurfaceStrongBrush}", Value(bar, "Background"));
+        Assert.Equal("{DynamicResource AppLineBrush}", Value(bar, "BorderBrush"));
+        Assert.Equal("0,0,0,1", Value(bar, "BorderThickness"));
+    }
+
+    [Fact]
+    public void Кнопки_Скина_Не_Меньше_48()
+    {
+        var skin = StyleBlock("Button.skin-swatch");
+        var width = double.Parse(Value(skin, "Width"), CultureInfo.InvariantCulture);
+        var height = double.Parse(Value(skin, "Height"), CultureInfo.InvariantCulture);
+
+        Assert.True(width >= 48, $"ширина кнопки скина {width} меньше 48");
+        Assert.True(height >= 48, $"высота кнопки скина {height} меньше 48");
+    }
+
+    [Fact]
+    public void Активный_Скин_Выделяется_Рамкой_Акцента()
+    {
+        var active = StyleBlock("Button.skin-swatch.active Border.skin-drop");
+
+        Assert.Equal("{DynamicResource AppAccentBrush}", Value(active, "BorderBrush"));
+        Assert.Equal("2", Value(active, "BorderThickness"));
+    }
+
+    [Fact]
+    public void Скины_Берут_Кисти_Из_Темы()
+    {
+        Assert.Contains("AppSkinCedarBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppSkinObsidianBrush", Markup, StringComparison.Ordinal);
+        Assert.Contains("AppStoneBrush", Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -136,7 +226,7 @@ public sealed class HomeViewStyleTests
         Assert.True(compact >= 72, $"высота карточки на телефоне {compact} меньше 72");
     }
 
-    /// <summary>Возвращает разметку элемента по имени.</summary>
+    /// <summary>Возвращает разметку TextBlock по имени.</summary>
     /// <param name="name">Значение <c>x:Name</c>.</param>
     /// <returns>Текст элемента вместе с атрибутами.</returns>
     private static string Element(string name)

@@ -39,7 +39,7 @@ public sealed class TargetsAndFocusHeadlessTests
         ["NavGameButton", "NavNetworkButton", "NavLessonButton", "NavMenuButton"];
 
     /// <summary>Карточки главного экрана.</summary>
-    private static readonly string[] HomeCardNames = ["GameCard", "NetworkCard", "LessonCard", "MenuButton"];
+    private static readonly string[] HomeCardNames = ["AiCard", "NetworkCard", "LessonCard", "MenuCard"];
 
     /// <summary>Элементы шапки задачи слева направо.</summary>
     private static readonly string[] ProblemHeaderControls = ["PreviousButton", "ProblemBox", "NextButton"];
