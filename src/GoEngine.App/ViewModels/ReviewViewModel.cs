@@ -51,6 +51,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
         nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
         nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
+        nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(HasPositionScore), nameof(PositionAssessmentText),
         nameof(ReviewHeading)
     ];
 
@@ -351,11 +352,27 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     public string CostText => _cost switch
     {
         { LossPoints: { } points } =>
-            $"Цена хода: {points.ToString("0.0", CultureInfo.InvariantCulture)} очка",
+            $"Цена хода {FormatNumber(points)}",
         { LossWinProbability: { } probability } =>
-            $"Цена хода: {(probability * 100).ToString("0.0", CultureInfo.InvariantCulture)}% вероятности победы",
+            $"Цена хода {FormatNumber(probability * 100)}%",
         _ => CostUnavailableText
     };
+
+    /// <summary>Оценка позиции после хода в процентах от 0 до 100; 0 — оценка недоступна.</summary>
+    public int PositionScorePercent => _cost?.PositionWinProbability is { } win
+        ? (int)Math.Round(Math.Clamp(win, 0.0, 1.0) * 100.0, MidpointRounding.AwayFromZero)
+        : 0;
+
+    /// <summary>Есть ли оценка позиции для постоянной полосы.</summary>
+    public bool HasPositionScore => _cost?.PositionWinProbability is not null;
+
+    /// <summary>
+    /// Подпись полосы оценки по макету: «Оценка позиции 72% · ход 18 из 25» или прочерк,
+    /// когда оценщика нет.
+    /// </summary>
+    public string PositionAssessmentText => HasPositionScore
+        ? $"Оценка позиции {PositionScorePercent}% · ход {MoveNumber} из {MoveCount}"
+        : $"Оценка позиции — · ход {MoveNumber} из {MoveCount}";
 
     /// <summary>Идёт фоновая оценка хода.</summary>
     public bool IsEvaluating => _isEvaluating;
@@ -379,7 +396,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// в очках не считается, но лучший ход политики остаётся полезным (C2).
     /// </remarks>
     public string BestMoveText => _cost is { BestMove: { } move }
-        ? $"Лучший ход: {DescribeMove(move)}"
+        ? $"Лучший ход {DescribeMove(move)}"
         : string.Empty;
 
     /// <summary>Есть лучший ход для показа в панели цены.</summary>
@@ -387,19 +404,31 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Строки списка дорогих ходов для панели разбора.</summary>
     /// <remarks>
-    /// Формат строки — «Ход N: потеря X очков»; список строится по тем же ценам, что и
+    /// Формат строки по макету — «E5 (−8,1)»: координата сыгранного хода и потеря со знаком
+    /// минус и десятичной запятой; список строится по тем же ценам, что и
     /// <see cref="ExpensiveMoves"/>, с порогом <see cref="ExpensiveThresholdPoints"/>.
     /// </remarks>
     public IReadOnlyList<string> ExpensiveMoveLines =>
         _session.ExpensiveCosts(ExpensiveThresholdPoints)
             // ExpensiveCosts отбирает только ходы с числом в очках: строки по вероятности
             // победы здесь нет и не появится без смены порога (ревью фазы C).
-            .Select(static cost => $"Ход {cost.MoveNumber}: потеря {cost.LossPoints!.Value.ToString("0.0", CultureInfo.InvariantCulture)} очков")
+            .Select(static cost => $"{DescribeMove(cost.PlayedMove)} (−{FormatNumber(cost.LossPoints!.Value)})")
             .ToList()
             .AsReadOnly();
 
-    /// <summary>Есть дорогие ходы для показа списком.</summary>
+    /// <summary>Строка блока «Дорогие ходы» по макету: «Дорогие ходы: E5 (−8,1)».</summary>
+    public string ExpensiveMovesText => ExpensiveMoveLines.Count == 0
+        ? string.Empty
+        : $"Дорогие ходы: {string.Join(", ", ExpensiveMoveLines)}";
+
+    /// <summary>Есть дорогие ходы для показа строкой.</summary>
     public bool HasExpensiveMoves => ExpensiveMoveLines.Count > 0;
+
+    /// <summary>Форматирует число с одним знаком после запятой по-русски.</summary>
+    /// <param name="value">Число.</param>
+    /// <returns>Строка вида «12,4».</returns>
+    private static string FormatNumber(double value) =>
+        value.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
 
     /// <summary>Описывает ход словами: координата точки, «пас» или имя другого типа хода.</summary>
     /// <param name="move">Ход партии.</param>
@@ -1010,7 +1039,11 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasBestMove)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoves)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoveLines)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMovesText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasExpensiveMoves)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PositionScorePercent)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasPositionScore)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PositionAssessmentText)));
     }
 
     /// <summary>Приёмник прогресса без контекста синхронизации: обновляет модель сразу.</summary>

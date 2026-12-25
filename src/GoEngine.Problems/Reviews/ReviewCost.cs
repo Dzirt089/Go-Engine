@@ -28,6 +28,12 @@ public readonly record struct ReviewCost(
     double? LossPoints,
     double? LossWinProbability)
 {
+    /// <summary>
+    /// Оценка позиции после хода: вероятность победы игрока, сделавшего ход, от 0 до 1.
+    /// <c>null</c> — оценщик недоступен или позиция не оценивалась.
+    /// </summary>
+    public double? PositionWinProbability { get; init; }
+
     /// <summary>Оценка доступна: есть число в очках или по вероятности победы.</summary>
     public bool IsAvailable => LossPoints.HasValue || LossWinProbability.HasValue;
 

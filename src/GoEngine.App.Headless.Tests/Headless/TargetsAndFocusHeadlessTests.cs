@@ -52,15 +52,13 @@ public sealed class TargetsAndFocusHeadlessTests
     private static readonly string[] GameActionButtons = ["PassButton", "UndoButton", "TerritoryButton"];
 
     /// <summary>Элементы шапки задачи слева направо.</summary>
-    private static readonly string[] ProblemHeaderControls = ["PreviousButton", "ProblemBox", "NextButton"];
+    private static readonly string[] ProblemHeaderControls = ["ProblemBox"];
 
     /// <summary>Элементы шапки урока слева направо.</summary>
-    private static readonly string[] LessonHeaderControls =
-        ["PreviousLessonButton", "LessonBox", "NextLessonButton", "GlossaryButton"];
+    private static readonly string[] LessonHeaderControls = ["LessonBox"];
 
     /// <summary>Элементы шапки разбора слева направо.</summary>
-    private static readonly string[] ReviewHeaderControls =
-        ["PreviousGameButton", "GameBox", "NextGameButton", "GlossaryButton"];
+    private static readonly string[] ReviewHeaderControls = ["GameBox"];
 
     [Fact]
     public void Кнопка_Показывает_Фокус_Рамкой_Два()

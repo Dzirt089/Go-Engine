@@ -166,25 +166,23 @@ public sealed class TargetSizeMarkupTests
     }
 
     [Fact]
-    public void Шапки_Задачи_Урока_И_Разбора_Имеют_Зазор_8()
+    public void Старых_Шапок_Обучения_Нет_А_Выбор_Материала_Остался()
     {
-        foreach (var (file, combo, glossary) in new[]
+        foreach (var (file, combo) in new[]
         {
-            ("ProblemView.axaml", "ProblemBox", (string?)null),
-            ("LessonView.axaml", "LessonBox", "GlossaryButton"),
-            ("ReviewView.axaml", "GameBox", "GlossaryButton")
+            ("ProblemView.axaml", "ProblemBox"),
+            ("LessonView.axaml", "LessonBox"),
+            ("ReviewView.axaml", "GameBox")
         })
         {
             var markup = ReadMarkup(file);
-            var box = Edges(Attribute(Element(markup, combo), "Margin"));
 
-            Assert.True(box.Left >= 8 && box.Right >= 8, $"{file}: {combo} — зазор меньше 8");
-
-            if (glossary is not null)
-            {
-                var edge = Edges(Attribute(Element(markup, glossary), "Margin"));
-                Assert.True(edge.Left >= 8, $"{file}: {glossary} — зазор меньше 8");
-            }
+            Assert.NotNull(ElementOrNull(markup, combo));
+            Assert.Null(ElementOrNull(markup, "PanelHeader"));
+            Assert.Null(ElementOrNull(markup, "GlossaryButton"));
+            Assert.Null(ElementOrNull(markup, "PreviousLessonButton"));
+            Assert.Null(ElementOrNull(markup, "PreviousGameButton"));
+            Assert.Null(ElementOrNull(markup, "PreviousButton"));
         }
     }
 

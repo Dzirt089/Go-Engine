@@ -49,15 +49,27 @@ public sealed class ReviewViewTests
     }
 
     [Fact]
-    public void Разбор_Просит_Словарь_Терминов()
+    public void Разбор_Показывает_Выбор_Партии_Без_Старых_Стрелок_И_Словаря()
     {
         var view = new ReviewView();
-        var asked = false;
-        view.GlossaryRequested += (_, _) => asked = true;
 
-        Click(view.FindControl<Button>("GlossaryButton")!);
+        Assert.NotNull(view.FindControl<ComboBox>("GameBox"));
+        Assert.Null(view.FindControl<Button>("GlossaryButton"));
+        Assert.Null(view.FindControl<Button>("PreviousGameButton"));
+        Assert.Null(view.FindControl<Button>("NextGameButton"));
+    }
 
-        Assert.True(asked);
+    [Fact]
+    public void Разбор_Показывает_Форматы_Цены_И_Постоянную_Полосу_Оценки()
+    {
+        var view = new ReviewView(new ReviewViewModel());
+        var model = view.ViewModel;
+
+        Assert.Equal("Оценка позиции — · ход 0 из " + model.MoveCount, model.PositionAssessmentText);
+        Assert.NotNull(view.FindControl<ProgressBar>("CostProgress"));
+        Assert.True(view.FindControl<ProgressBar>("CostProgress")!.IsVisible);
+        Assert.NotNull(view.FindControl<TextBlock>("AssessmentText"));
+        Assert.NotNull(view.FindControl<TextBlock>("ExpensiveMovesText"));
     }
 
     [Fact]

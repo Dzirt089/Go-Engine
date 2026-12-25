@@ -54,7 +54,8 @@ public sealed class ReviewHeadlessTests
 
                 Assert.True(costText.IsVisible, "строка цены не видна после расчёта");
                 Assert.Equal(model.CostText, costText.Text);
-                Assert.Contains("Цена хода:", costText.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.StartsWith("Цена хода ", costText.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Equal(model.PositionAssessmentText, view.FindControl<TextBlock>("AssessmentText")!.Text);
 
                 var calls = evaluator.Calls;
 
@@ -91,13 +92,11 @@ public sealed class ReviewHeadlessTests
             {
                 var next = view.FindControl<Button>("NextButton");
                 var bestMove = view.FindControl<TextBlock>("BestMoveText");
-                var expensivePanel = view.FindControl<StackPanel>("ExpensiveMovesPanel");
-                var expensiveList = view.FindControl<ItemsControl>("ExpensiveMovesList");
+                var expensiveText = view.FindControl<TextBlock>("ExpensiveMovesText");
 
                 Assert.NotNull(next);
                 Assert.NotNull(bestMove);
-                Assert.NotNull(expensivePanel);
-                Assert.NotNull(expensiveList);
+                Assert.NotNull(expensiveText);
                 Assert.False(bestMove!.IsVisible, "строка лучшего хода видна до расчёта");
 
                 HeadlessScreen.Click(window, next!);
@@ -109,17 +108,10 @@ public sealed class ReviewHeadlessTests
                 HeadlessScreen.Pump();
 
                 Assert.True(bestMove.IsVisible, "строка лучшего хода не видна после расчёта");
-                Assert.Contains("Лучший ход:", bestMove.Text ?? string.Empty, StringComparison.Ordinal);
-                Assert.True(expensivePanel!.IsVisible, "список дорогих ходов не виден");
-                Assert.NotEmpty(expensiveList!.Items.OfType<object>());
-
-                var items = expensiveList
-                    .GetVisualDescendants()
-                    .OfType<TextBlock>()
-                    .Where(text => text.Text?.StartsWith("Ход ", StringComparison.Ordinal) == true)
-                    .ToList();
-
-                Assert.NotEmpty(items);
+                Assert.StartsWith("Лучший ход ", bestMove.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.True(expensiveText!.IsVisible, "строка дорогих ходов не видна");
+                Assert.StartsWith("Дорогие ходы: ", expensiveText.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Contains("(−", expensiveText.Text ?? string.Empty, StringComparison.Ordinal);
             }
             finally
             {

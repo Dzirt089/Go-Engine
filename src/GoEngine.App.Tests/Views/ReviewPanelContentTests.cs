@@ -178,7 +178,7 @@ public sealed class ReviewPanelContentTests
         [
             "MoveCounterText", "NoteTitleText", "NoteTextText", "MoveInfoText",
             "GameTitleText", "MessageText", "ShapeChips", "PanelActions", "Board",
-            "CostTextBlock", "BestMoveText", "ExpensiveMovesPanel", "ExpensiveMovesList",
+            "CostTextBlock", "BestMoveText", "ExpensiveMovesText", "AssessmentText",
             "CostProgress", "RetryButton", "ExportSgfButton"
         ];
 

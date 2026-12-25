@@ -34,42 +34,35 @@
             Padding="12">
       <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Шапка панели: выбор партии, стрелки и словарь терминов. -->
-        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,8">
-
-          <Button x:Name="PreviousGameButton"
-                  Classes="app-icon"
-                  AutomationProperties.Name="Предыдущая партия"
-                  ToolTip.Tip="Предыдущая партия"
-                  IsEnabled="{Binding CanGoPreviousGame}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M14.6,5.2 L7.8,12 L14.6,18.8 L16.7,16.7 L12,12 L16.7,7.3 Z" />
-          </Button>
+        <!-- Выбор партии и редкие действия вопроса (подсказка/заново): без старой строки
+             «Подсказка»/«Заново» внутри прокрутки; словарь открывается из общего меню. -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
 
           <ComboBox x:Name="GameBox"
-                    Grid.Column="1"
+                    Grid.Column="0"
                     MinHeight="48"
-                    Margin="8,0"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Выбор партии" />
 
-          <Button x:Name="NextGameButton"
-                  Grid.Column="2"
-                  Classes="app-icon"
-                  AutomationProperties.Name="Следующая партия"
-                  ToolTip.Tip="Следующая партия"
-                  IsEnabled="{Binding CanGoNextGame}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
-          </Button>
-
-          <Button x:Name="GlossaryButton"
-                  Grid.Column="3"
+          <Button x:Name="HintButton"
+                  Grid.Column="1"
                   Classes="app-icon"
                   Margin="8,0,0,0"
-                  AutomationProperties.Name="Словарь терминов"
-                  ToolTip.Tip="Словарь терминов: объяснения и оригинальные названия">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="F1 M3,5 L11,7 L11,20.4 L3,18.4 Z M13,7 L21,5 L21,18.4 L13,20.4 Z" />
+                  AutomationProperties.Name="Подсказка"
+                  ToolTip.Tip="Показать ход"
+                  IsEnabled="{Binding CanHint}">
+            <Path Width="20" Height="20" Stretch="Uniform"
+                  Data="M12,3.4 A5.6,5.6 0 0 1 15.2,13.6 L8.8,13.6 A5.6,5.6 0 0 1 12,3.4 Z M9.4,15.4 h5.2 v1.8 h-5.2 z M10.2,18.2 h3.6 v1.8 h-3.6 z" />
+          </Button>
+
+          <Button x:Name="ResetButton"
+                  Grid.Column="2"
+                  Classes="app-icon"
+                  Margin="8,0,0,0"
+                  AutomationProperties.Name="Заново"
+                  ToolTip.Tip="Начать разбор заново">
+            <Path Width="20" Height="20" Stretch="Uniform"
+                  Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,6 A6,6 0 1 0 12,18 A6,6 0 1 0 12,6 Z M12,0.8 L16.4,4.8 L12,8.8 Z" />
           </Button>
         </Grid>
 
@@ -87,7 +80,7 @@
 
             <TextBlock x:Name="ReviewEyebrowText"
                        Classes="app-eyebrow"
-                       Text="Разбор партии" />
+                       Text="РАЗБОР ПАРТИИ" />
 
             <TextBlock x:Name="Heading"
                        Classes="app-heading"
@@ -110,8 +103,9 @@
                        TextWrapping="Wrap"
                        IsVisible="False" />
 
-            <!-- Цена хода и фоновая оценка: строка и лучший ход скрыты до первого расчёта. -->
-            <StackPanel x:Name="CostPanel" Spacing="4">
+            <!-- Цена хода и оценка позиции по макету: строки «Цена хода 12,4»,
+                 «Лучший ход D4», «Дорогие ходы: E5 (−8,1)» и постоянная полоса оценки. -->
+            <StackPanel x:Name="CostPanel" Spacing="6">
 
               <TextBlock x:Name="CostTextBlock"
                          Text="{Binding CostText}"
@@ -124,40 +118,22 @@
                          IsVisible="{Binding HasBestMove}"
                          TextWrapping="Wrap" />
 
-              <StackPanel x:Name="ExpensiveMovesPanel" Spacing="2" IsVisible="{Binding HasExpensiveMoves}">
-                <TextBlock x:Name="ExpensiveMovesTitle"
-                           Text="Дорогие ходы"
-                           Classes="app-label" />
-                <ItemsControl x:Name="ExpensiveMovesList" ItemsSource="{Binding ExpensiveMoveLines}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
+              <TextBlock x:Name="ExpensiveMovesText"
+                         Text="{Binding ExpensiveMovesText}"
+                         IsVisible="{Binding HasExpensiveMoves}"
+                         TextWrapping="Wrap" />
 
               <ProgressBar x:Name="CostProgress"
                            Minimum="0"
                            Maximum="100"
                            Height="6"
-                           Value="{Binding EvaluationProgress}"
-                           IsVisible="{Binding IsEvaluating}" />
+                           Value="{Binding PositionScorePercent}" />
 
-            </StackPanel>
+              <TextBlock x:Name="AssessmentText"
+                         Text="{Binding PositionAssessmentText}"
+                         Classes="app-label"
+                         TextWrapping="Wrap" />
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button x:Name="HintButton"
-                      Content="Подсказка"
-                      Classes="app-ghost study-action"
-                      AutomationProperties.Name="Подсказка"
-                      ToolTip.Tip="Показать ход"
-                      IsEnabled="{Binding CanHint}" />
-              <Button x:Name="ResetButton"
-                      Content="Заново"
-                      Classes="app-ghost study-action"
-                      AutomationProperties.Name="Заново"
-                      ToolTip.Tip="Начать разбор заново" />
             </StackPanel>
 
             <TextBlock x:Name="NoteTitleText"

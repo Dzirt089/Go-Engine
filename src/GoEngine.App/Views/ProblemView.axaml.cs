@@ -71,11 +71,12 @@ public sealed partial class ProblemView : UserControl
 
         if (_layout is not null && _boardControl is not null && _panel is not null)
         {
+            // Заголовок «Задача N» виден и на телефоне: его не прячем на узком экране.
             _layoutRules = new BoardPanelLayout(
                 _layout,
                 _boardControl,
                 _panel,
-                [.. new Control?[] { _heading }.OfType<Control>()]);
+                []);
         }
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -83,8 +84,6 @@ public sealed partial class ProblemView : UserControl
         Wire("HintButton", OnHintClick);
         Wire("BackButton", OnBackClick);
         Wire("ResetButton", OnResetClick);
-        Wire("PreviousButton", OnPreviousClick);
-        Wire("NextButton", OnNextClick);
         Wire("NextProblemButton", OnNextClick);
 
         SizeChanged += OnViewSizeChanged;

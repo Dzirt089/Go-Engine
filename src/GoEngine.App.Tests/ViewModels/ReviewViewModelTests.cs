@@ -263,7 +263,7 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => model.Cost is not null, "цена по вероятности победы не посчиталась");
 
             Assert.True(model.HasCost, model.CostText);
-            Assert.Equal("Цена хода: 40.0% вероятности победы", model.CostText);
+            Assert.Equal("Цена хода 40,0%", model.CostText);
             Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
         }
         finally
@@ -416,8 +416,8 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась после «Далее»");
 
             Assert.True(model.HasCost, model.CostText);
-            Assert.Contains("Цена хода:", model.CostText, StringComparison.Ordinal);
-            Assert.Contains("очк", model.CostText, StringComparison.Ordinal);
+            Assert.Equal("Цена хода 18,0", model.CostText);
+            Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
         }
         finally
         {
@@ -439,7 +439,7 @@ public sealed class ReviewViewModelTests
             model.Next();
             await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
 
-            Assert.Equal("Лучший ход: пас", model.BestMoveText);
+            Assert.Equal("Лучший ход пас", model.BestMoveText);
         }
         finally
         {
@@ -725,7 +725,10 @@ public sealed class ReviewViewModelTests
             Assert.Equal(0, expensive.ExpensiveMoves[0].MoveNumber);
             Assert.True(expensive.ExpensiveMoves[0].LossPoints >= ReviewViewModel.ExpensiveThresholdPoints);
             Assert.Single(expensive.ExpensiveMoveLines);
-            Assert.Contains("Ход 0: потеря", expensive.ExpensiveMoveLines[0], StringComparison.Ordinal);
+            Assert.Equal("D4 (−18,0)", expensive.ExpensiveMoveLines[0]);
+            Assert.Equal("Дорогие ходы: D4 (−18,0)", expensive.ExpensiveMovesText);
+            Assert.Equal(50, expensive.PositionScorePercent);
+            Assert.Equal("Оценка позиции 50% · ход 1 из 2", expensive.PositionAssessmentText);
 
             var cheap = new ReviewViewModel([TestGame()], null, new FlatEvaluator());
 

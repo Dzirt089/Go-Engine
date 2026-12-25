@@ -162,8 +162,8 @@ public sealed class LessonViewModel : INotifyPropertyChanged
     /// <summary>Название текущего урока.</summary>
     public string LessonTitle => _session.Lesson.Title;
 
-    /// <summary>Надзаголовок урока по макету: «Урок 4 · Формы хода».</summary>
-    public string LessonEyebrow => $"Урок {_selectedIndex + 1} · {LessonTitle}";
+    /// <summary>Надзаголовок урока по макету: «УРОК 4 · ФОРМЫ ХОДА» (верхний регистр текстом).</summary>
+    public string LessonEyebrow => $"УРОК {_selectedIndex + 1} · {LessonTitle}".ToUpperInvariant();
 
     /// <summary>Короткое описание урока.</summary>
     public string LessonSummary => _session.Lesson.Summary;

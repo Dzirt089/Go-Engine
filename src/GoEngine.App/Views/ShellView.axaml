@@ -242,20 +242,26 @@
                     Classes="app-segmented"
                     HorizontalAlignment="Center"
                     AutomationProperties.Name="Разделы обучения">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <Grid ColumnDefinitions="*,*,*">
                 <Button x:Name="LessonsTab"
+                        Grid.Column="0"
                         Classes="app-seg-btn"
+                        HorizontalAlignment="Stretch"
                         Content="Уроки"
                         AutomationProperties.Name="Уроки" />
                 <Button x:Name="ReviewsTab"
+                        Grid.Column="1"
                         Classes="app-seg-btn"
+                        HorizontalAlignment="Stretch"
                         Content="Партии"
                         AutomationProperties.Name="Партии" />
                 <Button x:Name="ProblemsTab"
+                        Grid.Column="2"
                         Classes="app-seg-btn"
+                        HorizontalAlignment="Stretch"
                         Content="Задачи"
                         AutomationProperties.Name="Задачи" />
-              </StackPanel>
+              </Grid>
             </Border>
           </Border>
         </Grid>

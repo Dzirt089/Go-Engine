@@ -458,7 +458,7 @@ public sealed class ReviewSession
                 return Result<ReviewCost>.Fail(CancellationText);
             }
 
-            return Result<ReviewCost>.Ok(Unavailable(moveNumber, played, best));
+            return Result<ReviewCost>.Ok(Unavailable(moveNumber, played, best, root.Value.WinProbability));
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -517,7 +517,12 @@ public sealed class ReviewSession
             lossWinProbability = playedEvaluation.WinProbability - bestEvaluation.WinProbability;
         }
 
-        var cost = new ReviewCost(moveNumber, played, best, lossPoints, lossWinProbability);
+        var cost = new ReviewCost(moveNumber, played, best, lossPoints, lossWinProbability)
+        {
+            // Оценка позиции после хода с точки зрения игрока, сделавшего ход: у соперника,
+            // который теперь ходит, вероятность победы обратная.
+            PositionWinProbability = 1.0 - playedEvaluation.WinProbability
+        };
 
         // Финальная проверка перед записью: отмена между пробами не должна оставить
         // в кэше цену, которую игрок уже не ждёт.
@@ -536,10 +541,14 @@ public sealed class ReviewSession
     /// <param name="moveNumber">Номер хода партии.</param>
     /// <param name="played">Сыгранный ход.</param>
     /// <param name="best">Лучший ход политики или <c>null</c>.</param>
+    /// <param name="winProbability">Оценка позиции после хода (0..1) или <c>null</c>.</param>
     /// <returns>Цена хода без чисел — «оценка недоступна».</returns>
-    private ReviewCost Unavailable(int moveNumber, Move played, Move? best)
+    private ReviewCost Unavailable(int moveNumber, Move played, Move? best, double? winProbability = null)
     {
-        var cost = new ReviewCost(moveNumber, played, best, null, null);
+        var cost = new ReviewCost(moveNumber, played, best, null, null)
+        {
+            PositionWinProbability = winProbability
+        };
 
         RememberCost(cost);
 

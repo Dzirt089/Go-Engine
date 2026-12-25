@@ -26,6 +26,32 @@ public sealed class ProblemViewModelTests
     }
 
     [Fact]
+    public void Надзаголовок_И_Заголовок_Задачи_Русские_И_По_Макету()
+    {
+        var model = new ProblemViewModel();
+        string[] allowed = ["ЖИЗНЬ И СМЕРТЬ", "КО-БОРЬБА", "АТАРИ"];
+
+        for (var index = 0; index < model.Problems.Count; index++)
+        {
+            model.Select(index);
+
+            Assert.Equal($"ЗАДАЧА {index + 1} · {model.ProblemCategory.ToUpperInvariant()}", model.ProblemEyebrow);
+            Assert.Equal($"Задача {index + 1}", model.ProblemHeading);
+            Assert.Contains(model.ProblemCategory.ToUpperInvariant(), allowed);
+            Assert.DoesNotContain("REFERENCE", model.ProblemEyebrow, StringComparison.Ordinal);
+            Assert.DoesNotContain("CAPTURE", model.ProblemEyebrow, StringComparison.Ordinal);
+            Assert.DoesNotContain("DEAD", model.ProblemEyebrow, StringComparison.Ordinal);
+        }
+
+        model.Select(6);
+        Assert.Equal("ЗАДАЧА 7 · ЖИЗНЬ И СМЕРТЬ", model.ProblemEyebrow);
+        model.Select(7);
+        Assert.Equal("ЗАДАЧА 8 · КО-БОРЬБА", model.ProblemEyebrow);
+        model.Select(0);
+        Assert.Equal("ЗАДАЧА 1 · АТАРИ", model.ProblemEyebrow);
+    }
+
+    [Fact]
     public void Пустой_Список_Задач_Отвергается()
     {
         Assert.Throws<ArgumentException>(() => new ProblemViewModel([]));

@@ -17,34 +17,38 @@ namespace GoEngine.App.Tests;
 public sealed class StudyLayoutTests
 {
     [Fact]
-    public void Выбор_Урока_Стоит_В_Шапке_Панели()
+    public void Выбор_Урока_Остался_Без_Старой_Шапки()
     {
         var view = new LessonView(new LessonViewModel());
         var box = view.FindControl<ComboBox>("LessonBox")!;
 
-        Assert.Equal("PanelHeader", box.FindLogicalAncestorOfType<Grid>()!.Name);
-        Assert.Null(box.FindLogicalAncestorOfType<ScrollViewer>());
+        Assert.NotNull(box);
+        Assert.Null(view.FindControl<Grid>("PanelHeader"));
+        Assert.Null(view.FindControl<Button>("GlossaryButton"));
+        Assert.Null(view.FindControl<Button>("PreviousLessonButton"));
     }
 
     [Fact]
-    public void Выбор_Партии_Стоит_В_Шапке_Панели()
+    public void Выбор_Партии_Остался_Без_Старой_Шапки()
     {
         var view = new ReviewView(new ReviewViewModel());
         var box = view.FindControl<ComboBox>("GameBox")!;
 
-        Assert.Equal("PanelHeader", box.FindLogicalAncestorOfType<Grid>()!.Name);
-        Assert.Null(box.FindLogicalAncestorOfType<ScrollViewer>());
+        Assert.NotNull(box);
+        Assert.Null(view.FindControl<Grid>("PanelHeader"));
+        Assert.Null(view.FindControl<Button>("GlossaryButton"));
+        Assert.Null(view.FindControl<Button>("PreviousGameButton"));
     }
 
     [Fact]
-    public void Словарь_Терминов_Стоит_В_Шапке_Панели()
+    public void В_Разборе_Нет_Лишней_Строки_Подсказки_И_Заново()
     {
-        // Словарь — редкое действие: в шапке он не спорит за место с главной кнопкой «Далее».
-        var lesson = new LessonView(new LessonViewModel());
-        var review = new ReviewView(new ReviewViewModel());
+        var view = new ReviewView(new ReviewViewModel());
+        var hint = view.FindControl<Button>("HintButton")!;
+        var reset = view.FindControl<Button>("ResetButton")!;
 
-        Assert.Equal("PanelHeader", lesson.FindControl<Button>("GlossaryButton")!.FindLogicalAncestorOfType<Grid>()!.Name);
-        Assert.Equal("PanelHeader", review.FindControl<Button>("GlossaryButton")!.FindLogicalAncestorOfType<Grid>()!.Name);
+        Assert.Null(hint.FindLogicalAncestorOfType<ScrollViewer>());
+        Assert.Null(reset.FindLogicalAncestorOfType<ScrollViewer>());
     }
 
     [Fact]
@@ -87,6 +91,37 @@ public sealed class StudyLayoutTests
             Assert.True(button.Bounds.Width > 0, $"{name}: кнопка не измерена");
             Assert.True(button.Bounds.Right <= actions.Bounds.Width + 1, $"{name}: кнопка вылезла за строку");
         }
+    }
+
+    [Fact]
+    public void Урок_Показывает_Верхний_Eyebrow_И_Точки_Шагов()
+    {
+        var model = new LessonViewModel();
+        var view = new LessonView(model);
+
+        var eyebrow = view.FindControl<TextBlock>("LessonEyebrowText")!;
+        var dots = view.FindControl<StackPanel>("StepDots")!;
+
+        Assert.Equal(model.LessonEyebrow, eyebrow.Text);
+        Assert.Equal(model.LessonEyebrow.ToUpperInvariant(), eyebrow.Text);
+        Assert.StartsWith("УРОК ", eyebrow.Text);
+        Assert.Equal(model.StepCount, dots.Children.Count);
+        Assert.All(dots.Children.OfType<Border>(), dot => Assert.Contains("step-dot", dot.Classes));
+    }
+
+    [Fact]
+    public void Разбор_Показывает_Eyebrow_Заголовок_И_Форматы_Оценки()
+    {
+        var model = new ReviewViewModel();
+        var view = new ReviewView(model);
+
+        Assert.Equal("РАЗБОР ПАРТИИ", view.FindControl<TextBlock>("ReviewEyebrowText")!.Text);
+        Assert.Equal(model.ReviewHeading, view.FindControl<TextBlock>("Heading")!.Text);
+        Assert.StartsWith("Партия №1", model.ReviewHeading);
+
+        var bar = view.FindControl<ProgressBar>("CostProgress")!;
+        Assert.True(bar.IsVisible);
+        Assert.Null(bar.GetType().GetProperty("IsVisible")?.GetValue(bar) is false ? bar : null);
     }
 
     [Fact]

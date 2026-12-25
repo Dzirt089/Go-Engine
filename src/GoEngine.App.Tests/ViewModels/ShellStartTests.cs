@@ -501,6 +501,24 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Вкладки_Обучения_На_Телефоне_Растянуты_На_Всю_Ширину()
+    {
+        var (view, _) = Start();
+        OnPhone(view);
+        Click(view.FindControl<Button>("NavLessonButton")!);
+        OnPhone(view);
+
+        var tabs = view.FindControl<Border>("StudyTabs")!;
+        var grid = tabs.Child as Grid;
+
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, tabs.HorizontalAlignment);
+        Assert.NotNull(grid);
+        Assert.Equal(3, grid!.ColumnDefinitions.Count);
+        Assert.All(grid.ColumnDefinitions, column => Assert.Equal(Avalonia.Controls.GridUnitType.Star, column.Width.GridUnitType));
+        Assert.All(grid.Children.OfType<Button>(), button => Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, button.HorizontalAlignment));
+    }
+
+    [Fact]
     public void Кнопка_Назад_В_Шапке_Обучения_Возвращает_На_Главную()
     {
         var (view, shell) = Start();
@@ -515,17 +533,18 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Словарь_Терминов_Открывается_Из_Урока()
+    public void Карточки_Обучения_Открывают_Словарь_Через_Общее_Меню()
     {
-        // Словарь — вложенный экран раздела «Обучение»: открывается кнопкой панели урока,
-        // как «О программе» у раздела «Меню» (замечание пользователя 2026-10-07).
+        // Словарь — пункт общего меню; в карточках обучения старых кнопок словаря нет.
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
 
-        Click(view.LessonArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Assert.True(view.IsGlossaryShown);
+        Assert.Null(view.LessonArea!.FindControl<Button>("GlossaryButton"));
+        Assert.Null(view.ReviewArea!.FindControl<Button>("GlossaryButton"));
     }
 
     [Fact]
@@ -533,8 +552,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.LessonArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
 
@@ -546,8 +565,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.LessonArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         view.HandleBack();
 
@@ -561,9 +580,9 @@ public sealed class ShellStartTests
         // работа видна как рывки прокрутки словаря (замечание пользователя 2026-10-07).
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
 
-        Click(view.LessonArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Assert.False(view.FindControl<Panel>("ModeContent")!.IsVisible);
     }
@@ -573,8 +592,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.LessonArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
 
@@ -591,28 +610,16 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Словарь_Открывается_Из_Разбора_Партии()
+    public void Разбор_Партии_Прячется_Под_Полным_Экраном_Словаря()
     {
         var (view, _) = Start();
         OnPhone(view);
         Click(view.FindControl<Button>("NavLessonButton")!);
         Click(view.FindControl<Button>("ReviewsTab")!);
-
-        Click(view.ReviewArea!.FindControl<Button>("GlossaryButton")!);
+        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Assert.True(view.IsGlossaryShown);
-    }
-
-    [Fact]
-    public void Разбор_Партии_Прячется_Под_Полным_Экраном()
-    {
-        var (view, _) = Start();
-        OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.FindControl<Button>("ReviewsTab")!);
-
-        Click(view.ReviewArea!.FindControl<Button>("GlossaryButton")!);
-
         Assert.False(view.FindControl<Panel>("ModeContent")!.IsVisible);
     }
 

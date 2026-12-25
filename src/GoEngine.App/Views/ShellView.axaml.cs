@@ -894,6 +894,16 @@ public sealed partial class ShellView : UserControl
 
         _studyThemeCedarButton?.Classes.Set("active", !dark);
         _studyThemeObsidianButton?.Classes.Set("active", dark);
+
+        if (_studyThemeCedarButton is not null)
+        {
+            AutomationProperties.SetItemStatus(_studyThemeCedarButton, dark ? "не выбрано" : "выбрано");
+        }
+
+        if (_studyThemeObsidianButton is not null)
+        {
+            AutomationProperties.SetItemStatus(_studyThemeObsidianButton, dark ? "выбрано" : "не выбрано");
+        }
     }
 
     /// <summary>Слово выбранного подраздела обучения для экранного диктора.</summary>
@@ -976,6 +986,15 @@ public sealed partial class ShellView : UserControl
         _studyLessonsTab?.Classes.Set("compact", compact);
         _studyReviewsTab?.Classes.Set("compact", compact);
         _studyProblemsTab?.Classes.Set("compact", compact);
+
+        // На телефоне вкладки обучения растянуты равными сегментами на всю ширину
+        // (learn-tabs width:100%; flex:1), на столе — компактная группа по центру.
+        if (_studyTabs is not null)
+        {
+            _studyTabs.HorizontalAlignment = compact
+                ? Avalonia.Layout.HorizontalAlignment.Stretch
+                : Avalonia.Layout.HorizontalAlignment.Center;
+        }
 
         UpdateChrome();
 

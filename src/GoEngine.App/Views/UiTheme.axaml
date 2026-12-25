@@ -54,6 +54,8 @@
       <Color x:Key="AppChipColor">#EFE4D0</Color>
       <Color x:Key="AppChipTextColor">#4A3925</Color>
       <Color x:Key="AppOkColor">#2E6A43</Color>
+      <Color x:Key="AppOkSoftColor">#24588C56</Color>
+      <Color x:Key="AppDangerSoftColor">#1AB33A26</Color>
       <Color x:Key="AppSegmentedBgColor">#EADFCB</Color>
       <SolidColorBrush x:Key="AppSurfaceStrongBrush" Color="{StaticResource AppSurfaceStrongColor}" />
       <SolidColorBrush x:Key="AppLineBrush" Color="{StaticResource AppLineColor}" />
@@ -63,6 +65,8 @@
       <SolidColorBrush x:Key="AppChipBrush" Color="{StaticResource AppChipColor}" />
       <SolidColorBrush x:Key="AppChipTextBrush" Color="{StaticResource AppChipTextColor}" />
       <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
+      <SolidColorBrush x:Key="AppOkSoftBrush" Color="{StaticResource AppOkSoftColor}" />
+      <SolidColorBrush x:Key="AppDangerSoftBrush" Color="{StaticResource AppDangerSoftColor}" />
       <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
 
       <!-- Камни образцов в сегментах цвета: цвета палитры «Тёплый кедр» (графит и слоновая
@@ -230,6 +234,8 @@
       <Color x:Key="AppChipColor">#24221D</Color>
       <Color x:Key="AppChipTextColor">#E3D4B4</Color>
       <Color x:Key="AppOkColor">#7FC08C</Color>
+      <Color x:Key="AppOkSoftColor">#2478B478</Color>
+      <Color x:Key="AppDangerSoftColor">#1FFF7864</Color>
       <Color x:Key="AppSegmentedBgColor">#1A242D</Color>
       <SolidColorBrush x:Key="AppSurfaceStrongBrush" Color="{StaticResource AppSurfaceStrongColor}" />
       <SolidColorBrush x:Key="AppLineBrush" Color="{StaticResource AppLineColor}" />
@@ -239,6 +245,8 @@
       <SolidColorBrush x:Key="AppChipBrush" Color="{StaticResource AppChipColor}" />
       <SolidColorBrush x:Key="AppChipTextBrush" Color="{StaticResource AppChipTextColor}" />
       <SolidColorBrush x:Key="AppOkBrush" Color="{StaticResource AppOkColor}" />
+      <SolidColorBrush x:Key="AppOkSoftBrush" Color="{StaticResource AppOkSoftColor}" />
+      <SolidColorBrush x:Key="AppDangerSoftBrush" Color="{StaticResource AppDangerSoftColor}" />
       <SolidColorBrush x:Key="AppSegmentedBgBrush" Color="{StaticResource AppSegmentedBgColor}" />
 
       <!-- Камни образцов в тёмном скине «Обсидиан и нефрит»: белый — светлый нефрит с тёмной

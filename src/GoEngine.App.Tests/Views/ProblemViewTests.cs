@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using GoEngine.App.ViewModels;
@@ -36,15 +37,29 @@ public sealed class ProblemViewTests
     }
 
     [Fact]
-    public void Выбор_Задачи_Стоит_В_Шапке_Панели()
+    public void Выбор_Задачи_Остался_Без_Старой_Шапки()
     {
-        // Список стоит в шапке, рядом со стрелками перехода: подпись «Задача» убрана, потому что
-        // стрелки и сам список объясняют себя, а место в шапке дорого (замечание 2026-10-10).
         var view = new ProblemView(new ProblemViewModel());
         var box = view.FindControl<ComboBox>("ProblemBox")!;
 
-        Assert.NotNull(box.FindLogicalAncestorOfType<Grid>());
-        Assert.Equal("PanelHeader", box.FindLogicalAncestorOfType<Grid>()!.Name);
+        Assert.NotNull(box);
+        Assert.Null(view.FindControl<Grid>("PanelHeader"));
+        Assert.Null(view.FindControl<Button>("PreviousButton"));
+        Assert.Null(view.FindControl<Button>("NextButton"));
+    }
+
+    [Fact]
+    public void Заголовок_Задачи_Виден_На_Телефоне()
+    {
+        var model = new ProblemViewModel();
+        var view = new ProblemView(model);
+        Arrange(view);
+
+        var heading = view.FindControl<TextBlock>("Heading")!;
+        Assert.True(heading.IsVisible, "заголовок задачи скрыт на телефоне");
+        Assert.Equal("Задача 1", heading.Text);
+        Assert.Equal("ЗАДАЧА 1 · АТАРИ", model.ProblemEyebrow);
+        Assert.Equal("Задача 1", model.ProblemHeading);
     }
 
     [Fact]
@@ -137,6 +152,8 @@ public sealed class ProblemViewTests
         Assert.True(chip.IsVisible, "чип вердикта не показан после неверного хода");
         Assert.Equal("Пока не то", text.Text);
         Assert.Contains("bad", chip.Classes);
+        Assert.Equal(1, chip.BorderThickness.Left);
+        Assert.NotNull(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon"));
     }
 
     [Fact]
@@ -152,6 +169,8 @@ public sealed class ProblemViewTests
         Assert.True(chip.IsVisible, "чип вердикта не показан после верного хода");
         Assert.Equal("Верно!", text.Text);
         Assert.Contains("ok", chip.Classes);
+        Assert.Equal(1, chip.BorderThickness.Left);
+        Assert.NotNull(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon"));
     }
 
     [Fact]
@@ -179,6 +198,21 @@ public sealed class ProblemViewTests
 
         Assert.True(model.HasVerdict, "подсказка не дала строку вердикта");
         Assert.False(view.FindControl<Border>("VerdictChip")!.IsVisible, "подсказка не должна показывать чип вердикта");
+    }
+
+    [Fact]
+    public void Счётчик_Попыток_Растёт_И_Показывается_В_Панели()
+    {
+        var model = new ProblemViewModel();
+        var view = new ProblemView(model);
+        var attempts = view.FindControl<TextBlock>("AttemptsText")!;
+
+        Assert.Equal("Попыток: 0", attempts.Text);
+
+        model.Play(model.AcceptedMoves[0].Point);
+
+        Assert.Equal("Попыток: 1", attempts.Text);
+        Assert.Contains("Попыток: 1", attempts.Text);
     }
 
     [Fact]

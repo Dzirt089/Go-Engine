@@ -31,6 +31,21 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     /// <summary>Задача решена.</summary>
     public const string SolvedText = "Задача решена";
 
+    /// <summary>Текст чипа вердикта при верном ходе.</summary>
+    public const string ChipCorrectText = "Верно!";
+
+    /// <summary>Текст чипа вердикта при отклонённом ходе.</summary>
+    public const string ChipWrongText = "Пока не то";
+
+    /// <summary>Категория задач на жизнь и смерть по макету.</summary>
+    public const string LifeAndDeathCategory = "Жизнь и смерть";
+
+    /// <summary>Категория задач на ко-борьбу по макету.</summary>
+    public const string KoCategory = "Ко-борьба";
+
+    /// <summary>Категория задач на атари по макету.</summary>
+    public const string AtariCategory = "Атари";
+
     /// <remarks>
     /// Список ведётся руками, поэтому в нём обязаны быть <b>все</b> свойства, зависящие от задачи:
     /// пропущенное имя — это застывшая надпись на экране. Так уже было с текстом цели: после
@@ -43,7 +58,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
             nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsSolved), nameof(CanBack), nameof(CanHint), nameof(HintPoint), nameof(CanGoPrevious),
         nameof(CanGoNext), nameof(StatusText), nameof(SelectedIndex), nameof(LastCaptured),
-        nameof(LastCapturedColor), nameof(ProblemEyebrow), nameof(AttemptCount), nameof(AttemptCountText),
+        nameof(LastCapturedColor), nameof(ProblemCategory), nameof(ProblemHeading), nameof(ProblemEyebrow),
+        nameof(AttemptCount), nameof(AttemptCountText),
         nameof(HasAttempt), nameof(HasVerdictChip), nameof(IsVerdictCorrect), nameof(IsCorrect),
         nameof(VerdictChipText)
     ];
@@ -260,9 +276,21 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     public string StatusText =>
         string.Create(CultureInfo.InvariantCulture, $"Задача {_index + 1} из {_problems.Count}");
 
-    /// <summary>Надзаголовок задачи по макету: «Задача 7 · Жизнь и смерть».</summary>
+    /// <summary>Русская категория задачи для надзаголовка по макету.</summary>
+    /// <remarks>
+    /// Цель <see cref="ProblemGoal.Reference"/> не несёт жанра: встроенные задачи из источника
+    /// все помечены reference, поэтому категория выводится из названия и формулировки задачи.
+    /// Английские технические имена целей в русский интерфейс не попадают.
+    /// </remarks>
+    public string ProblemCategory => CategoryOf(Current);
+
+    /// <summary>Заголовок карточки задачи по макету: «Задача 7».</summary>
+    public string ProblemHeading =>
+        string.Create(CultureInfo.InvariantCulture, $"Задача {_index + 1}");
+
+    /// <summary>Надзаголовок задачи по макету: «ЗАДАЧА 7 · ЖИЗНЬ И СМЕРТЬ» (верхний регистр текстом).</summary>
     public string ProblemEyebrow =>
-        $"Задача {_index + 1} · {Current.Goal.Name}";
+        $"ЗАДАЧА {_index + 1} · {ProblemCategory}".ToUpperInvariant();
 
     /// <summary>Сколько ходов игрок уже попробовал в текущей задаче.</summary>
     /// <remarks>
@@ -294,8 +322,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     /// <summary>Текст вердикта-чипа по макету: «Верно!» или «Пока не то».</summary>
     public string VerdictChipText => _verdictChip switch
     {
-        VerdictChipState.Correct => "Верно!",
-        VerdictChipState.Wrong => "Пока не то",
+        VerdictChipState.Correct => ChipCorrectText,
+        VerdictChipState.Wrong => ChipWrongText,
         _ => string.Empty
     };
 
@@ -408,6 +436,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         _verdict = string.Create(
             CultureInfo.InvariantCulture,
             $"Подсказка: {BoardCoordinates.Label(hint.Point, Current.Size)}");
+        // Подсказка — не вердикт попытки: прежний чип «Пока не то» противоречил бы строке подсказки.
+        _verdictChip = VerdictChipState.None;
 
         NotifyAll();
     }
@@ -484,6 +514,36 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         ClearAnimation();
 
         NotifyAll();
+    }
+
+    /// <summary>Русская категория задачи по цели и формулировке.</summary>
+    /// <param name="problem">Задача.</param>
+    /// <returns>«Жизнь и смерть», «Ко-борьба» или «Атари».</returns>
+    private static string CategoryOf(Problem problem)
+    {
+        if (problem.Goal == ProblemGoal.Ko)
+        {
+            return KoCategory;
+        }
+
+        if (problem.Goal != ProblemGoal.Reference)
+        {
+            return LifeAndDeathCategory;
+        }
+
+        var text = $"{problem.Name} {problem.Description}";
+
+        if (text.Contains("ко-бор", StringComparison.OrdinalIgnoreCase))
+        {
+            return KoCategory;
+        }
+
+        if (text.Contains("атари", StringComparison.OrdinalIgnoreCase))
+        {
+            return AtariCategory;
+        }
+
+        return LifeAndDeathCategory;
     }
 
     /// <summary>Состояние вердикта-чипа: нет попытки, верный ход или отказ.</summary>

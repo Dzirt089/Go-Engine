@@ -6,18 +6,31 @@
              x:DataType="vm:ProblemViewModel">
 
   <UserControl.Styles>
-    <!-- Чип вердикта задачи: «Верно!» — зелёный, «Пока не то» — опасный. Цвета только из темы. -->
+    <!-- Чип вердикта по макету: мягкая ok/danger-подложка, рамка 1, галочка/крест и подпись. -->
+    <Style Selector="Border.verdict-chip">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
     <Style Selector="Border.verdict-chip.ok">
+      <Setter Property="Background" Value="{DynamicResource AppOkSoftBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppOkBrush}" />
     </Style>
     <Style Selector="Border.verdict-chip.ok TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource AppOkBrush}" />
     </Style>
+    <Style Selector="Border.verdict-chip.ok Path">
+      <Setter Property="Stroke" Value="{DynamicResource AppOkBrush}" />
+    </Style>
     <Style Selector="Border.verdict-chip.bad">
+      <Setter Property="Background" Value="{DynamicResource AppDangerSoftBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}" />
     </Style>
     <Style Selector="Border.verdict-chip.bad TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource AppDangerBrush}" />
+    </Style>
+    <Style Selector="Border.verdict-chip.bad Path">
+      <Setter Property="Stroke" Value="{DynamicResource AppDangerBrush}" />
     </Style>
     <Style Selector="Border.verdict-chip TextBlock">
       <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
@@ -52,34 +65,13 @@
             Padding="12">
       <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Шапка панели: стрелки перехода и выбор задачи. -->
-        <Grid x:Name="PanelHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-
-          <Button x:Name="PreviousButton"
-                  Classes="app-icon"
-                  AutomationProperties.Name="Предыдущая задача"
-                  ToolTip.Tip="Предыдущая задача"
-                  IsEnabled="{Binding CanGoPrevious}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M14.6,5.2 L7.8,12 L14.6,18.8 L16.7,16.7 L12,12 L16.7,7.3 Z" />
-          </Button>
-
-          <ComboBox x:Name="ProblemBox"
-                    Grid.Column="1"
-                    MinHeight="48"
-                    Margin="8,0"
-                    HorizontalAlignment="Stretch" />
-
-          <Button x:Name="NextButton"
-                  Grid.Column="2"
-                  Classes="app-icon"
-                  AutomationProperties.Name="Следующая задача"
-                  ToolTip.Tip="Следующая задача"
-                  IsEnabled="{Binding CanGoNext}">
-            <Path Width="22" Height="22" Stretch="Uniform"
-                  Data="M9.4,5.2 L16.2,12 L9.4,18.8 L7.3,16.7 L12,12 L7.3,7.3 Z" />
-          </Button>
-        </Grid>
+        <!-- Выбор задачи: компактный список без старых стрелок; переход вперёд — «Ещё задача». -->
+        <ComboBox x:Name="ProblemBox"
+                  Grid.Row="0"
+                  MinHeight="48"
+                  Margin="0,0,0,8"
+                  HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Выбор задачи" />
 
         <!-- Условие задачи и цель: то, что можно прочитать не спеша. -->
         <ScrollViewer x:Name="Conditions" Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -99,18 +91,31 @@
 
             <TextBlock x:Name="Heading"
                        Classes="app-heading"
-                       Text="{Binding Title}" />
+                       Text="{Binding ProblemHeading}" />
 
             <!-- Чип вердикта появляется только после настоящего хода: до попытки и после
                  смены задачи он скрыт (HasVerdictChip). Подсказка чип не показывает. -->
             <Border x:Name="VerdictChip"
-                    Classes="app-chip verdict-chip"
+                    Classes="verdict-chip"
+                    BorderThickness="1"
                     HorizontalAlignment="Left"
                     IsVisible="{Binding HasVerdictChip}"
                     AutomationProperties.Name="{Binding VerdictChipText}">
-              <TextBlock x:Name="VerdictChipText"
-                         Text="{Binding VerdictChipText}"
-                         TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path x:Name="VerdictChipIcon"
+                      Width="14"
+                      Height="14"
+                      Stretch="Uniform"
+                      StrokeThickness="2.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      VerticalAlignment="Center"
+                      Data="M5,12.5 L9.5,17 L19,7.5" />
+                <TextBlock x:Name="VerdictChipText"
+                           Text="{Binding VerdictChipText}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+              </StackPanel>
             </Border>
 
             <TextBlock x:Name="Goal"
