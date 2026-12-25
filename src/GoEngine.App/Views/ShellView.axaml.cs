@@ -137,6 +137,14 @@ public sealed partial class ShellView : UserControl
             // и несёт его в себе. Раньше здесь читался App.Evaluator, хотя при готовой модели
             // аргумент не использовался.
             GameArea = new BoardView(shell.Settings, viewModel: shell.Game);
+
+            // Тема в настройках партии применяется сразу, как и в настольном окне: подписка
+            // одна на оба хозяина вида и живёт в помощнике вида настроек.
+            if (GameArea.Settings is { } settings)
+            {
+                SettingsView.ApplyThemeOnChange(settings, shell);
+            }
+
             ProblemArea = new ProblemView(shell.Problems);
             LessonArea = new LessonView(shell.Lessons);
             ReviewArea = new ReviewView(shell.Reviews);

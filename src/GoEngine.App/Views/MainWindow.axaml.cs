@@ -228,7 +228,8 @@ public sealed partial class MainWindow : Window
         // Настройки для показа берутся у модели представления: она один источник правды,
         // и диалог не может разойтись с панелью партии (жалоба 2026-10-03).
         var openedWith = ViewModel.Settings;
-        var dialog = new SettingsWindow(openedWith, ViewModel.HasModelFor);
+        var openedWithTheme = Shell.Shell.Theme;
+        var dialog = new SettingsWindow(openedWith, ViewModel.HasModelFor, openedWithTheme);
 
         // Система подсчёта действует сразу, как и на телефоне: окно показывает свой экземпляр
         // вида настроек, поэтому подписку ставит хозяин окна — тем же общим способом, что и вид
@@ -236,15 +237,20 @@ public sealed partial class MainWindow : Window
         // победителя (H1).
         SettingsView.ApplyScoringRuleOnChange(dialog.Settings, ViewModel);
 
+        // Тема тоже применяется сразу: оболочка меняет скин и запоминает выбор. По «Отмене»
+        // и крестику вернём её к снимку на входе тем же путём.
+        SettingsView.ApplyThemeOnChange(dialog.Settings, Shell.Shell);
+
         var accepted = await dialog.ShowDialog<bool>(this);
 
         if (!accepted)
         {
-            // «Отмена» и крестик окна: правило подсчёта и звук действуют сразу, пока окно
+            // «Отмена» и крестик окна: правило подсчёта, звук и тема действуют сразу, пока окно
             // открыто, поэтому возвращаем их по снимку на входе — ни партия, ни файл не тронуты
             // (жалоба пользователя 2026-10-03 «не хватает кнопки отмена»).
             ViewModel.ScoringRule = openedWith.ToScoringRule();
             StoneSoundPlayer.SoundEnabled = openedWith.SoundEnabled;
+            Shell.Shell.SelectTheme(openedWithTheme);
 
             return;
         }

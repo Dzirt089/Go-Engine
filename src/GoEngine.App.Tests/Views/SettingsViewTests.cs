@@ -1,9 +1,10 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using GoEngine.AI;
+using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
@@ -11,7 +12,7 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты вида «Настройка партии»: два подраздела и никакой кнопки «Начать партию».</summary>
+/// <summary>Тесты вида «Настройки»: секции макета, сегменты и проводка темы.</summary>
 /// <remarks>
 /// <para>
 /// Жалоба пользователя 2026-10-03: настройки были одним длинным списком, а кнопка «Начать партию»
@@ -19,103 +20,364 @@ namespace GoEngine.App.Tests;
 /// партию тот, кто экран открыл.
 /// </para>
 /// <para>
-/// Подразделов теперь два — «Партия» и «Подсчёт»: «О программе» — не настройка партии, и сведения
-/// о сборке переехали на отдельный экран <see cref="AboutView"/> (замечание пользователя
-/// 2026-10-06). Проверки идут по разметке: окно в этой среде не открывается
-/// (<c>AGENTS.md</c>, п. 14).
+/// Макет `design/game-redesign-prototype.html` (модальное окно `settings`) заменил вкладки
+/// секциями «Оформление», «Партия» и «Материал доски» с сегментированными переключателями.
+/// Проверки идут по разметке: окно в этой среде не открывается (<c>AGENTS.md</c>, п. 14).
 /// </para>
 /// </remarks>
 public sealed class SettingsViewTests
 {
-    /// <summary>Заголовки подразделов настроек в порядке показа.</summary>
-    private static readonly string[] SectionHeaders = ["Партия", "Подсчёт"];
+    /// <summary>Заголовки секций настроек в порядке показа.</summary>
+    private static readonly string[] SectionHeaders = ["Оформление", "Партия", "Материал доски"];
 
-    /// <summary>Строки пояснений по системам подсчёта: обе системы и разница между ними.</summary>
-    private static readonly string[] ScoringTexts = ["JapaneseText", "ChineseText", "DifferenceText"];
-
-    /// <summary>Поля подраздела «Партия»: чем играем, как звучит ход и когда что вступает в силу.</summary>
+    /// <summary>Поля секции «Партия»: чем играем, как звучит ход и когда что вступает в силу.</summary>
     private static readonly string[] GameControls =
         ["SizeBox", "LevelBox", "ColorBox", "KomiBox", "SoundBox", "NewGameHintText"];
 
-    /// <summary>Поля подраздела «Подсчёт»: выбор системы и пояснения к обеим.</summary>
-    private static readonly string[] ScoringControls =
-        ["ScoringBox", "ScoringHintText", "JapaneseText", "ChineseText", "DifferenceText"];
+    /// <summary>Кнопки выбора темы.</summary>
+    private static readonly string[] ThemeButtons = ["ThemeSystemButton", "ThemeLightButton", "ThemeDarkButton"];
+
+    /// <summary>Кнопки выбора системы подсчёта.</summary>
+    private static readonly string[] ScoringButtons = ["ScoringJapaneseButton", "ScoringChineseButton"];
+
+    /// <summary>Кнопки выбора материала доски.</summary>
+    private static readonly string[] MaterialButtons =
+        ["MaterialAutoButton", "MaterialCedarButton", "MaterialObsidianButton"];
+
+    /// <summary>Подложки сегментированных переключателей.</summary>
+    private static readonly string[] SegmentBorders = ["ThemeSegments", "ScoringSegments", "MaterialSegments"];
+
+    /// <summary>Все кнопки сегментов: на телефоне им нужен класс compact.</summary>
+    private static readonly string[] AllSegmentButtons =
+        [.. ThemeButtons, .. ScoringButtons, .. MaterialButtons];
 
     [Fact]
-    public void Настройки_Состоят_Из_Двух_Подразделов()
+    public void Настройки_Не_Содержат_Вкладок()
     {
-        // «О программе» в настройках больше нет: сведения о сборке — не настройка партии.
         var view = new SettingsView(AppSettings.Default);
 
-        Assert.Equal(2, Tabs(view).Items.Count);
+        Assert.Null(view.FindControl<TabControl>("SettingsTabs"));
+        Assert.DoesNotContain(view.GetLogicalDescendants().OfType<TabItem>(), _ => true);
     }
 
     [Fact]
-    public void Подразделы_Называются_Партия_И_Подсчёт()
+    public void Секции_Называются_Оформление_Партия_Материал_доски()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var headings = view.GetLogicalDescendants()
+            .OfType<TextBlock>()
+            .Where(block => block.Classes.Contains("app-section"))
+            .Select(block => block.Text)
+            .ToArray();
+
+        Assert.Equal(SectionHeaders, headings);
+    }
+
+    [Fact]
+    public void В_Секции_Партия_Есть_Поля_Доски_Уровня_Цвета_Коми_И_Звука()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.All(
+            GameControls,
+            name => Assert.NotNull(view.FindControl<Control>(name)));
+    }
+
+    [Theory]
+    [InlineData("ThemeSystemButton", "Авто")]
+    [InlineData("ThemeLightButton", "Тёплый кедр")]
+    [InlineData("ThemeDarkButton", "Обсидиан")]
+    public void Кнопка_Темы_Подписана_По_Макету(string buttonName, string expected)
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(expected, view.FindControl<Button>(buttonName)!.Content);
+    }
+
+    [Fact]
+    public void Все_Кнопки_Темы_Входят_В_Сегментированный_Переключатель()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var block = view.FindControl<Border>("ThemeSegments")!;
+
+        Assert.All(
+            ThemeButtons,
+            name =>
+            {
+                var button = view.FindControl<Button>(name)!;
+                Assert.Contains("app-seg-btn", button.Classes);
+                Assert.Contains(button, block.GetLogicalDescendants().OfType<Button>());
+            });
+    }
+
+    [Fact]
+    public void Тема_По_Умолчанию_Системная()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(ThemeChoice.System, view.ThemeChoice);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeSystemButton")!.Classes);
+    }
+
+    [Theory]
+    [InlineData("ThemeSystemButton", "System")]
+    [InlineData("ThemeLightButton", "Light")]
+    [InlineData("ThemeDarkButton", "Dark")]
+    public void Клик_По_Кнопке_Темы_Сообщает_Выбор(string buttonName, string expectedName)
+    {
+        var view = new SettingsView(AppSettings.Default);
+        ThemeChoice? reported = null;
+        view.ThemeChanged += (_, theme) => reported = theme;
+
+        Click(view.FindControl<Button>(buttonName)!);
+
+        Assert.Equal(ThemeChoice.FromName<ThemeChoice>(expectedName), reported);
+    }
+
+    [Fact]
+    public void Клик_По_Кнопке_Темы_Меняет_Выбранный_Сегмент()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Click(view.FindControl<Button>("ThemeDarkButton")!);
+
+        Assert.Equal(ThemeChoice.Dark, view.ThemeChoice);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeDarkButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("ThemeSystemButton")!.Classes);
+    }
+
+    [Fact]
+    public void Подпись_Темы_Объясняет_Авто()
     {
         var view = new SettingsView(AppSettings.Default);
 
         Assert.Equal(
-            SectionHeaders,
-            Tabs(view).Items.OfType<TabItem>().Select(item => item.Header as string).ToArray());
+            "Авто: светлая тема — кедр, тёмная — обсидиан",
+            view.FindControl<TextBlock>("ThemeCaption")!.Text);
     }
 
     [Fact]
-    public void Подраздел_Партия_Содержит_Доску_Уровень_Цвет_Коми_И_Звук()
+    public void Инициализация_С_Темой_Показывает_Выбранный_Сегмент()
     {
         var view = new SettingsView(AppSettings.Default);
 
-        AssertInTab(view, 0, GameControls);
+        view.Initialize(AppSettings.Default, theme: ThemeChoice.Dark);
+
+        Assert.Equal(ThemeChoice.Dark, view.ThemeChoice);
+        Assert.Contains("selected", view.FindControl<Button>("ThemeDarkButton")!.Classes);
     }
 
     [Fact]
-    public void Подраздел_Подсчёт_Содержит_Системы_И_Пояснения()
+    public void Подписка_Применяет_Смену_Темы_К_Оболочке()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var shell = ShellViewModel.Create(
+            AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null));
+        SettingsView.ApplyThemeOnChange(view, shell);
+
+        Click(view.FindControl<Button>("ThemeDarkButton")!);
+
+        Assert.True(shell.IsDarkTheme);
+    }
+
+    [Theory]
+    [InlineData("ScoringJapaneseButton", "Японская")]
+    [InlineData("ScoringChineseButton", "Китайская")]
+    public void Кнопка_Подсчёта_Подписана_По_Макету(string buttonName, string expected)
     {
         var view = new SettingsView(AppSettings.Default);
 
-        AssertInTab(view, 1, ScoringControls);
+        Assert.Equal(expected, view.FindControl<Button>(buttonName)!.Content);
     }
 
     [Fact]
-    public void Нажатие_На_Вкладку_Подсчёт_Показывает_Её_Содержимое()
-    {
-        // Блокер B2 отчёта QA 2026-10-17: нажатие на «Подсчёт» ничего не меняло, и содержимое
-        // подраздела было недоступно вовсе. Проверяется именно нажатие: событие отпускания
-        // указателя на заголовке выбирает вкладку, и её содержимое становится выбранным.
-        var view = new SettingsView(AppSettings.Default);
-        var tabs = Tabs(view);
-        var scoring = tabs.Items.OfType<TabItem>().ElementAt(1);
-        SelectTab(view, scoring);
-        Assert.Equal(1, tabs.SelectedIndex);
-        Assert.Same(scoring, tabs.SelectedItem);
-        Assert.Contains(
-            view.FindControl<ComboBox>("ScoringBox")!,
-            scoring.GetLogicalDescendants().OfType<ComboBox>());
-    }
-
-    [Fact]
-    public void Возврат_С_Подсчёта_На_Вкладку_Партия_Работает()
+    public void Сегменты_Подсчёта_Входят_В_Сегментированный_Переключатель()
     {
         var view = new SettingsView(AppSettings.Default);
-        var tabs = Tabs(view);
-        var game = tabs.Items.OfType<TabItem>().ElementAt(0);
-        SelectTab(view, tabs.Items.OfType<TabItem>().ElementAt(1));
-        SelectTab(view, game);
-        Assert.Equal(0, tabs.SelectedIndex);
-        Assert.Same(game, tabs.SelectedItem);
-    }
-
-    [Fact]
-    public void Заголовки_Вкладок_Не_Ниже_Запаса_На_Смещение_Касаний()
-    {
-        // Высота 64, а не 48: на Android координаты касаний расходятся с картинкой на высоту
-        // статус-бара (D-107), и тап по видимому центру подписи высотой 48 приходился на нижнюю
-        // границу вкладки — «Подсчёт» не открывался (блокер B2). Меньшая высота вернёт дефект.
-        var view = new SettingsView(AppSettings.Default);
+        var block = view.FindControl<Border>("ScoringSegments")!;
 
         Assert.All(
-            Tabs(view).Items.OfType<TabItem>(),
-            tab => Assert.True(tab.MinHeight >= 64, $"{tab.Header}: высота {tab.MinHeight}"));
+            ScoringButtons,
+            name =>
+            {
+                var button = view.FindControl<Button>(name)!;
+                Assert.Contains("app-seg-btn", button.Classes);
+                Assert.Contains(button, block.GetLogicalDescendants().OfType<Button>());
+            });
+    }
+
+    [Theory]
+    [InlineData("ScoringJapaneseButton", "Japanese")]
+    [InlineData("ScoringChineseButton", "Chinese")]
+    public void Клик_По_Сегменту_Подсчёта_Меняет_Правило(string buttonName, string expectedName)
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Click(view.FindControl<Button>(buttonName)!);
+
+        Assert.Equal(ScoringRule.FromName<ScoringRule>(expectedName), view.SelectedScoringRule);
+    }
+
+    [Theory]
+    [InlineData("ScoringJapaneseButton", "Japanese")]
+    [InlineData("ScoringChineseButton", "Chinese")]
+    public void Сегмент_Подсчёта_Сообщает_О_Смене_Правила(string buttonName, string expectedName)
+    {
+        var view = new SettingsView(AppSettings.Default);
+        ScoringRule? reported = null;
+        view.ScoringRuleChanged += (_, rule) => reported = rule;
+
+        Click(view.FindControl<Button>(buttonName)!);
+
+        Assert.Equal(ScoringRule.FromName<ScoringRule>(expectedName), reported);
+    }
+
+    [Fact]
+    public void Подсказка_Подсчёта_Меняется_Вместе_С_Сегментом()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var hint = view.FindControl<TextBlock>("ScoringHintText")!;
+
+        Click(view.FindControl<Button>("ScoringChineseButton")!);
+
+        Assert.Equal(ScoringRule.Chinese.Descriptions, hint.Text);
+    }
+
+    [Fact]
+    public void Настройки_С_Китайской_Системой_Показывают_Её_Сегмент()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            ScoringRule.Chinese);
+
+        var view = new SettingsView(settings);
+
+        Assert.Equal(ScoringRule.Chinese, view.SelectedScoringRule);
+        Assert.Contains("selected", view.FindControl<Button>("ScoringChineseButton")!.Classes);
+    }
+
+    [Theory]
+    [InlineData("MaterialAutoButton", "Как в оформлении")]
+    [InlineData("MaterialCedarButton", "Кедр")]
+    [InlineData("MaterialObsidianButton", "Обсидиан")]
+    public void Кнопка_Материала_Подписана_По_Макету(string buttonName, string expected)
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.Equal(expected, view.FindControl<Button>(buttonName)!.Content);
+    }
+
+    [Fact]
+    public void Сегменты_Материала_Входят_В_Сегментированный_Переключатель()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var block = view.FindControl<Border>("MaterialSegments")!;
+
+        Assert.All(
+            MaterialButtons,
+            name =>
+            {
+                var button = view.FindControl<Button>(name)!;
+                Assert.Contains("app-seg-btn", button.Classes);
+                Assert.Contains(button, block.GetLogicalDescendants().OfType<Button>());
+            });
+    }
+
+    [Fact]
+    public void Выбор_Обсидиана_В_Сегменте_Материала_Попадает_В_Выбранные_Настройки()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Click(view.FindControl<Button>("MaterialObsidianButton")!);
+
+        Assert.Equal(BoardMaterial.Obsidian, view.Selected.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Collect_Сохраняет_Выбранный_Материал()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Click(view.FindControl<Button>("MaterialCedarButton")!);
+
+        Assert.Equal(BoardMaterial.Cedar, view.Collect().ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Согласие_Отдаёт_Выбранный_Материал()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        BoardMaterial? reported = null;
+        Click(view.FindControl<Button>("MaterialObsidianButton")!);
+        view.Accepted += (_, _) => reported = view.Selected.ToBoardMaterial();
+
+        view.Accept();
+
+        Assert.Equal(BoardMaterial.Obsidian, reported);
+    }
+
+    [Fact]
+    public void Настройки_С_Материалом_Показывают_Выбранный_Вариант()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            material: BoardMaterial.Obsidian);
+
+        var view = new SettingsView(settings);
+
+        Assert.Contains("selected", view.FindControl<Button>("MaterialObsidianButton")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("MaterialAutoButton")!.Classes);
+    }
+
+    [Fact]
+    public void SoundBox_ЭтоПереключатель_Пилюля()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        var sound = view.FindControl<ToggleButton>("SoundBox");
+
+        Assert.NotNull(sound);
+        Assert.Contains("app-switch", sound!.Classes);
+    }
+
+    [Fact]
+    public void SoundBox_Не_Ниже_Цели_Нажатия_48()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        Assert.True(view.FindControl<ToggleButton>("SoundBox")!.MinHeight >= 48);
+    }
+
+    [Fact]
+    public void SoundBox_Показывает_Сохранённый_Выбор()
+    {
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            soundEnabled: false);
+
+        var view = new SettingsView(settings);
+
+        Assert.False(view.FindControl<ToggleButton>("SoundBox")!.IsChecked);
+    }
+
+    [Fact]
+    public void Collect_Учитывает_Выключенный_Звук()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        view.FindControl<ToggleButton>("SoundBox")!.IsChecked = false;
+
+        Assert.False(view.Collect().SoundEnabled);
     }
 
     [Fact]
@@ -184,7 +446,7 @@ public sealed class SettingsViewTests
     [InlineData("LevelBox", "Уровень AI")]
     [InlineData("ColorBox", "Мой цвет")]
     [InlineData("KomiBox", "Коми")]
-    [InlineData("ScoringBox", "Система подсчёта")]
+    [InlineData("SoundBox", "Звук ходов")]
     public void Поле_Настроек_Имеет_Доступное_Имя(string controlName, string expectedName)
     {
         // G1#5: без доступного имени диктор называет только роль поля, а не «Размер доски»,
@@ -200,8 +462,8 @@ public sealed class SettingsViewTests
         var view = new SettingsView(AppSettings.Default);
 
         Assert.DoesNotContain(
-            Tabs(view).Items.OfType<TabItem>(),
-            item => string.Equals(item.Header as string, "О программе", StringComparison.Ordinal));
+            view.GetLogicalDescendants().OfType<TextBlock>(),
+            block => string.Equals(block.Text, "О программе", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -215,84 +477,20 @@ public sealed class SettingsViewTests
     }
 
     [Fact]
-    public void Пояснения_По_Системам_Подсчёта_Заполнены()
+    public void Пояснение_Подсчёта_Заполнено_Для_Обеих_Систем()
     {
         var view = new SettingsView(AppSettings.Default);
+        var hint = view.FindControl<TextBlock>("ScoringHintText")!;
 
-        Assert.Equal(
-            [false, false, false],
-            ScoringTexts.Select(name => string.IsNullOrWhiteSpace(view.FindControl<TextBlock>(name)!.Text)));
-    }
-
-    [Fact]
-    public void Поле_Материала_Есть_В_Подразделе_Партия()
-    {
-        var view = new SettingsView(AppSettings.Default);
-
-        AssertInTab(view, 0, ["BoardMaterialBox"]);
-    }
-
-    [Fact]
-    public void Поле_Материала_Имеет_Доступное_Имя()
-    {
-        var view = new SettingsView(AppSettings.Default);
-
-        Assert.Equal("Материал доски", AutomationProperties.GetName(view.FindControl<Control>("BoardMaterialBox")!));
-    }
-
-    [Fact]
-    public void Поле_Материала_Предлагает_Три_Варианта()
-    {
-        var view = new SettingsView(AppSettings.Default);
-        var box = view.FindControl<ComboBox>("BoardMaterialBox")!;
-
-        Assert.Equal(
-            ["Авто (по теме)", "Тёплый кедр", "Обсидиан и нефрит"],
-            box.ItemsSource!.Cast<string>().ToArray());
-    }
-
-    [Fact]
-    public void Выбор_Обсидиана_В_Списке_Материалов_Попадает_В_Выбранные_Настройки()
-    {
-        var view = new SettingsView(AppSettings.Default);
-
-        view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex = 2;
-
-        Assert.Equal(GoEngine.App.Rendering.BoardMaterial.Obsidian, view.Selected.ToBoardMaterial());
-    }
-
-    [Fact]
-    public void Согласие_Отдаёт_Выбранный_Материал()
-    {
-        var view = new SettingsView(AppSettings.Default);
-        GoEngine.App.Rendering.BoardMaterial? reported = null;
-        view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex = 2;
-        view.Accepted += (_, _) => reported = view.Selected.ToBoardMaterial();
-
-        view.Accept();
-
-        Assert.Equal(GoEngine.App.Rendering.BoardMaterial.Obsidian, reported);
-    }
-
-    [Fact]
-    public void Настройки_С_Материалом_Показывают_Выбранный_Вариант()
-    {
-        var settings = AppSettings.From(
-            BoardSize.Size9,
-            DifficultyLevel.Kyu20,
-            StoneColor.Black,
-            Komi.For9x9,
-            material: GoEngine.App.Rendering.BoardMaterial.Obsidian);
-
-        var view = new SettingsView(settings);
-
-        Assert.Equal(2, view.FindControl<ComboBox>("BoardMaterialBox")!.SelectedIndex);
+        Assert.False(string.IsNullOrWhiteSpace(hint.Text));
+        Click(view.FindControl<Button>("ScoringChineseButton")!);
+        Assert.False(string.IsNullOrWhiteSpace(hint.Text));
     }
 
     [Fact]
     public void Collect_Возвращает_Выбранные_Настройки()
     {
-        var current = AppSettings.From(BoardSize.Size13, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.White, Komi.For13x13);
+        var current = AppSettings.From(BoardSize.Size13, DifficultyLevel.Kyu20, StoneColor.White, Komi.For13x13);
         var view = new SettingsView(current);
 
         Assert.Equal(current, view.Collect());
@@ -334,23 +532,9 @@ public sealed class SettingsViewTests
         var changes = 0;
         view.ScoringRuleChanged += (_, _) => changes++;
 
-        view.FindControl<ComboBox>("ScoringBox")!.SelectedIndex = 1;
+        Click(view.FindControl<Button>("ScoringChineseButton")!);
 
         Assert.Equal(1, changes);
-    }
-
-    [Fact]
-    public void Событие_Смены_Системы_Несёт_Выбранное_Правило()
-    {
-        // Правило идёт в самом событии: у выбора одна точка правды, и хозяин вида не читает
-        // список повторно (H1: настольное окно показывает свой экземпляр вида).
-        var view = new SettingsView(AppSettings.Default);
-        ScoringRule? reported = null;
-        view.ScoringRuleChanged += (_, rule) => reported = rule;
-
-        view.FindControl<ComboBox>("ScoringBox")!.SelectedIndex = 1;
-
-        Assert.Equal(ScoringRule.Chinese, reported);
     }
 
     [Fact]
@@ -358,13 +542,13 @@ public sealed class SettingsViewTests
     {
         var view = new SettingsView(AppSettings.Default);
 
-        view.FindControl<ComboBox>("ScoringBox")!.SelectedIndex = 1;
+        Click(view.FindControl<Button>("ScoringChineseButton")!);
 
         Assert.Equal(ScoringRule.Chinese, view.Selected.ToScoringRule());
     }
 
     [Fact]
-    public void Подраздел_Партия_Подсказывает_Когда_Настройки_Вступают_В_Силу()
+    public void Секция_Партия_Подсказывает_Когда_Настройки_Вступают_В_Силу()
     {
         var view = new SettingsView(AppSettings.Default);
 
@@ -379,16 +563,20 @@ public sealed class SettingsViewTests
     {
         // Регрессия 2026-10-03: у экрана настроек не было ни сохранения, ни отмены.
         var view = new SettingsView(AppSettings.Default);
+        var save = view.FindControl<Button>("SaveButton")!;
 
-        Assert.Equal("Сохранить", view.FindControl<Button>("SaveButton")!.Content);
+        Assert.Equal("Сохранить", save.Content);
+        Assert.Contains("app-primary", save.Classes);
     }
 
     [Fact]
     public void Внизу_Экрана_Есть_Кнопка_Отмена()
     {
         var view = new SettingsView(AppSettings.Default);
+        var cancel = view.FindControl<Button>("CancelButton")!;
 
-        Assert.Equal("Отмена", view.FindControl<Button>("CancelButton")!.Content);
+        Assert.Equal("Отмена", cancel.Content);
+        Assert.Contains("app-ghost", cancel.Classes);
     }
 
     [Fact]
@@ -427,27 +615,9 @@ public sealed class SettingsViewTests
             new Random(TestViewModel.Seed));
         SettingsView.ApplyScoringRuleOnChange(view, game);
 
-        view.FindControl<ComboBox>("ScoringBox")!.SelectedIndex = 1;
+        Click(view.FindControl<Button>("ScoringChineseButton")!);
 
         Assert.Equal(ScoringRule.Chinese, game.ScoringRule);
-    }
-
-    [Fact]
-    public void Вкладка_Подсчёт_Показывает_Своё_Содержимое()
-    {
-        // Находка QA-новичка 2026-10-17: вкладка «Подсчёт» не открывалась. Проверяем сам выбор
-        // вкладки и её содержимое (события указателя в тестах без платформы не поднять).
-        var view = new SettingsView(AppSettings.Default);
-        var tabs = view.FindControl<TabControl>("SettingsTabs");
-
-        Assert.NotNull(tabs);
-        tabs!.SelectedIndex = 1;
-
-        var selected = tabs.SelectedItem as TabItem;
-        Assert.NotNull(selected);
-        Assert.True(
-            selected!.GetLogicalDescendants().OfType<Control>().Any(control => control.Name == "ScoringBox"),
-            "на вкладке «Подсчёт» нет выбора системы счёта");
     }
 
     [Fact]
@@ -462,51 +632,54 @@ public sealed class SettingsViewTests
         Assert.True(accepted);
     }
 
-    /// <summary>Выбирает вкладку настроек так же, как это делает вид при нажатии.</summary>
-    /// <param name="view">Вид настроек.</param>
-    /// <param name="tab">Вкладка.</param>
-    /// <remarks>
-    /// Указатель в тестах без платформы не поднять (у IPointer есть внутренний член), поэтому
-    /// проверяется сам выбор вкладки и её содержимое, а обработчик нажатия — общим тестом выше.
-    /// </remarks>
-    private static void SelectTab(SettingsView view, TabItem tab) =>
-        view.FindControl<TabControl>("SettingsTabs")!.SelectedItem = tab;
-
-    /// <summary>Проверяет, что все названные поля лежат в указанном подразделе.</summary>
-    /// <param name="view">Вид настроек.</param>
-    /// <param name="index">Номер подраздела.</param>
-    /// <param name="names">Имена полей подраздела.</param>
-    /// <remarks>Имя поля идёт сообщением проверки: по нему сразу видно, что потерялось.</remarks>
-    private static void AssertInTab(SettingsView view, int index, string[] names)
+    [Fact]
+    public void Cancel_Сообщает_Об_Отказе()
     {
-        var tab = TabAt(view, index);
-        var inside = tab.GetLogicalDescendants().ToHashSet();
+        var view = new SettingsView(AppSettings.Default);
+        var cancelled = false;
+        view.Cancelled += (_, _) => cancelled = true;
 
-        Assert.All(
-            names,
-            name => Assert.True(
-                view.FindControl<Control>(name) is { } control && inside.Contains(control),
-                name));
+        view.Cancel();
+
+        Assert.True(cancelled);
     }
 
-    /// <summary>Возвращает подраздел настроек по номеру.</summary>
-    /// <param name="view">Вид настроек.</param>
-    /// <param name="index">Номер подраздела.</param>
-    /// <returns>Вкладка настроек.</returns>
-    private static TabItem TabAt(SettingsView view, int index) => Tabs(view).Items.OfType<TabItem>().ElementAt(index);
+    [Fact]
+    public void На_Телефоне_Сегменты_Получают_Класс_Compact()
+    {
+        var view = new SettingsView(AppSettings.Default);
 
-    /// <summary>Список подразделов настроек.</summary>
-    /// <param name="view">Вид настроек.</param>
-    /// <returns>Переключатель подразделов.</returns>
-    private static TabControl Tabs(SettingsView view) => view.FindControl<TabControl>("SettingsTabs")!;
+        view.ApplyLayout(360);
+
+        Assert.All(
+            SegmentBorders,
+            name => Assert.Contains("compact", view.FindControl<Border>(name)!.Classes));
+    }
+
+    [Fact]
+    public void На_Телефоне_Кнопки_Сегментов_Получают_Класс_Compact()
+    {
+        var view = new SettingsView(AppSettings.Default);
+
+        view.ApplyLayout(360);
+
+        Assert.All(
+            AllSegmentButtons,
+            name => Assert.Contains("compact", view.FindControl<Button>(name)!.Classes));
+    }
+
+    [Fact]
+    public void На_Широком_Экране_Класс_Compact_Снимается()
+    {
+        var view = new SettingsView(AppSettings.Default);
+        view.ApplyLayout(360);
+
+        view.ApplyLayout(800);
+
+        Assert.DoesNotContain("compact", view.FindControl<Border>("ThemeSegments")!.Classes);
+    }
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-    /// <summary>Находит элемент управления настроек по имени.</summary>
-    /// <param name="view">Вид настроек.</param>
-    /// <param name="name">Имя элемента.</param>
-    /// <returns>Элемент разметки; отсутствие элемента — сломанная разметка, а не сценарий теста.</returns>
-    private static Control Control(SettingsView view, string name) => view.FindControl<Control>(name)!;
 }

@@ -743,11 +743,27 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Экран_Настроек_Называется_Настройкой_Партии()
+    public void Экран_Настроек_Называется_Настройками()
     {
         var (view, _) = Create();
 
-        Assert.Equal("Настройка партии", view.FindControl<TextBlock>("SettingsTitle")!.Text);
+        Assert.Equal("Настройки", view.FindControl<TextBlock>("SettingsTitle")!.Text);
+    }
+
+    [Fact]
+    public void Вид_Партии_Отдаёт_Вид_Настроек()
+    {
+        var (view, _) = Create();
+
+        Assert.Same(SettingsArea(view), view.Settings);
+    }
+
+    [Fact]
+    public void Окно_Настроек_Ограничено_Шириной_Макета()
+    {
+        var (view, _) = Create();
+
+        Assert.Equal(440, view.FindControl<Border>("SettingsDialog")!.MaxWidth);
     }
 
     [Fact]
@@ -842,13 +858,12 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Новая_Партия_Из_Меню_Открывает_Подраздел_Партия()
+    public void Экран_Настроек_Не_Использует_Вкладки()
     {
         var (view, _) = Create();
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
-
-        Assert.Equal(0, SettingsTabs(view).SelectedIndex);
+        Assert.Null(SettingsArea(view).FindControl<TabControl>("SettingsTabs"));
+        Assert.DoesNotContain(SettingsArea(view).GetLogicalDescendants().OfType<TabControl>(), _ => true);
     }
 
     [Fact]
@@ -947,7 +962,7 @@ public sealed class BoardViewTests
         // (жалоба 2026-10-03 «не хватает кнопки отмена»).
         var (view, model) = Create();
         view.ShowSettings();
-        ScoringBox(view).SelectedIndex = 1;
+        Click(SettingsButton(view, "ScoringChineseButton"));
 
         Click(SettingsButton(view, "CancelButton"));
 
@@ -962,7 +977,7 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         view.ShowSettings();
 
-        ScoringBox(view).SelectedIndex = 1;
+        Click(SettingsButton(view, "ScoringChineseButton"));
 
         Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
     }
@@ -975,7 +990,7 @@ public sealed class BoardViewTests
         view.ShowSettings();
         var before = view.FindControl<TextBlock>("DesktopScoreText")!.Text;
 
-        ScoringBox(view).SelectedIndex = 1;
+        Click(SettingsButton(view, "ScoringChineseButton"));
 
         Assert.NotEqual(before, view.FindControl<TextBlock>("DesktopScoreText")!.Text);
     }
@@ -1596,7 +1611,7 @@ public sealed class BoardViewTests
 
         Assert.True(view.IsSettingsShown);
         Assert.NotNull(view.FindControl<Border>("SettingsDialog"));
-        Assert.Equal("Настройка партии", view.FindControl<TextBlock>("SettingsTitle")!.Text);
+        Assert.Equal("Настройки", view.FindControl<TextBlock>("SettingsTitle")!.Text);
         Assert.Same(board, model.Board);
     }
 
@@ -1606,7 +1621,7 @@ public sealed class BoardViewTests
         var (view, model) = Create();
         var board = model.Board;
         Click(view.FindControl<Button>("DesktopSettingsButton")!);
-        ScoringBox(view).SelectedIndex = 1;
+        Click(SettingsButton(view, "ScoringChineseButton"));
 
         Click(view.FindControl<Button>("SettingsCloseButton")!);
 
@@ -1729,17 +1744,6 @@ public sealed class BoardViewTests
     /// <returns>Список разметки.</returns>
     private static ComboBox SettingsBox(BoardView view, string name) =>
         SettingsArea(view).FindControl<ComboBox>(name)!;
-
-    /// <summary>Список систем подсчёта внутри вида настроек.</summary>
-    /// <param name="view">Вид партии.</param>
-    /// <returns>Список выбора системы подсчёта.</returns>
-    private static ComboBox ScoringBox(BoardView view) => SettingsBox(view, "ScoringBox");
-
-    /// <summary>Список подразделов настроек внутри вида партии.</summary>
-    /// <param name="view">Вид партии.</param>
-    /// <returns>Переключатель подразделов.</returns>
-    private static TabControl SettingsTabs(BoardView view) =>
-        view.FindControl<SettingsView>("SettingsArea")!.FindControl<TabControl>("SettingsTabs")!;
 
     /// <summary>Карточка меню партии: слой затемнения.</summary>
     /// <param name="view">Вид партии.</param>

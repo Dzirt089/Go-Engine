@@ -523,6 +523,12 @@
     <Setter Property="BorderThickness" Value="2" />
   </Style>
 
+  <!-- Переключатель-пилюля: обычный фокус — акцентная рамка 2 DIP по строке целиком. -->
+  <Style Selector="ToggleButton.app-switch:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
   <!-- Акцентные кнопки: фон и рамка уже акцентные, поэтому фокус рисуется контрастным цветом
        «на акценте» (белый на тёмно-синем в светлой теме, почти чёрный на голубом в тёмной).
        Толщина та же — 2 DIP против 0/1 у кнопки. -->

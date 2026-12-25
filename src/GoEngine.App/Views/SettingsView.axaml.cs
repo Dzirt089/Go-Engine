@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Input;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using GoEngine.AI;
@@ -7,23 +7,27 @@ using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.Core;
+using ThemeOption = GoEngine.App.Services.ThemeChoice;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Настройка партии двумя подразделами: чем играем и как считаются очки.</summary>
+/// <summary>Настройки по макету: секции «Оформление», «Партия» и «Материал доски».</summary>
 /// <remarks>
 /// <para>
 /// Вид не хранит настройки сам: он собирает их из полей (<see cref="Collect"/>) и сообщает
 /// о согласии событием <see cref="Accepted"/>. Кто показывает этот вид — решает вызывающий:
-/// настольное окно <see cref="SettingsWindow"/> или мобильный экран во всю высоту
+/// настольное окно <see cref="SettingsWindow"/> или модальная карточка партии
 /// (<see cref="BoardView"/>). Логика выбора доски и уровня одна на всех.
+/// </para>
+/// <para>
+/// Тема, система подсчёта и звук действуют сразу: их изменение вид сообщает событиями
+/// <see cref="ThemeChanged"/>, <see cref="ScoringRuleChanged"/> и меняет звук. Откат к снимку
+/// на входе по «Отмене» делает хозяин вида — он один знает, что применять.
 /// </para>
 /// <para>
 /// Подраздела «О программе» здесь нет: сведения о программе — не настройка партии, и они
 /// переехали на отдельный экран <see cref="AboutView"/>, который на телефоне открывается
 /// из общего меню, а в окне — пунктом «Справка» (замечание пользователя 2026-10-06, D-075).
-/// Кнопки «Начать партию» здесь тоже нет (жалоба 2026-10-03): настройки применяются при закрытии
-/// экрана, а начинает партию тот, кто экран открыл, — на телефоне разницу держит <see cref="BoardView"/>.
 /// </para>
 /// </remarks>
 public sealed partial class SettingsView : UserControl
@@ -35,22 +39,28 @@ public sealed partial class SettingsView : UserControl
     /// </remarks>
     private static readonly ScoringRule[] ScoringRules = [ScoringRule.Japanese, ScoringRule.Chinese];
 
-    /// <summary>Подписи систем подсчёта для списка выбора: короткие названия, а не описания.</summary>
-    /// <remarks>
-    /// В списке должны читаться названия систем: длинное описание в поле выбора обрезалось
-    /// и вытесняло само название (N6 отчёта QA 2026-10-17). Описание выбранной системы
-    /// показывается отдельной строкой под полем (<see cref="ShowScoringHint"/>), поэтому
-    /// в списке ему места нет. Порядок совпадает с <see cref="ScoringRules"/>.
-    /// </remarks>
-    private static readonly IReadOnlyList<string> ScoringLabels = ["Японская", "Китайская"];
-
     /// <summary>Материалы доски в порядке показа: авто по теме, тёплый кедр, обсидиан и нефрит.</summary>
     private static readonly BoardMaterial[] BoardMaterials = [.. BoardMaterial.All];
 
-    /// <summary>Подписи материалов доски для списка выбора.</summary>
-    /// <remarks>Порядок совпадает с <see cref="BoardMaterials"/>: «Авто» первым, как в настройках по умолчанию.</remarks>
-    private static readonly IReadOnlyList<string> BoardMaterialLabels =
-        ["Авто (по теме)", "Тёплый кедр", "Обсидиан и нефрит"];
+    /// <summary>Кнопки темы для сегментированного переключателя.</summary>
+    private static readonly string[] ThemeButtons = ["ThemeSystemButton", "ThemeLightButton", "ThemeDarkButton"];
+
+    /// <summary>Кнопки системы подсчёта.</summary>
+    private static readonly string[] ScoringButtons = ["ScoringJapaneseButton", "ScoringChineseButton"];
+
+    /// <summary>Кнопки материала доски.</summary>
+    private static readonly string[] MaterialButtons =
+        ["MaterialAutoButton", "MaterialCedarButton", "MaterialObsidianButton"];
+
+    /// <summary>Подложки сегментированных переключателей.</summary>
+    private static readonly string[] SegmentBorders = ["ThemeSegments", "ScoringSegments", "MaterialSegments"];
+
+    /// <summary>Ширина, ниже которой сегменты получают телефонные размеры макета.</summary>
+    /// <remarks>
+    /// Настольная карточка настроек — 440 DIP, телефонная — уже 400: порог разделяет их по факту
+    /// ширины вида, как у <see cref="HomeView"/>, а не по платформе.
+    /// </remarks>
+    private const double CompactWidth = 400;
 
     /// <summary>Уровни, показанные сейчас: зависят от доски и наличия модели (D-038).</summary>
     private LevelListView _levels = LevelListView.ForSettings(BoardSize.Size9, false);
@@ -62,6 +72,15 @@ public sealed partial class SettingsView : UserControl
     /// ответ модели представления, чтобы наличие модели считалось в одном месте.
     /// </remarks>
     private Func<BoardSize, bool> _modelAvailable = DefaultModelAvailable;
+
+    /// <summary>Выбранная система подсчёта: сегменты вместо выпадающего списка.</summary>
+    private ScoringRule _scoringRule = ScoringRule.Japanese;
+
+    /// <summary>Выбранный материал доски.</summary>
+    private BoardMaterial _material = BoardMaterial.Auto;
+
+    /// <summary>Сегменты показаны в телефонном размере.</summary>
+    private bool _compact;
 
     /// <summary>Создаёт вид настроек со значениями по умолчанию.</summary>
     public SettingsView() : this(AppSettings.Default)
@@ -81,30 +100,16 @@ public sealed partial class SettingsView : UserControl
             sizeBox.SelectionChanged += OnSizeChanged;
         }
 
-        if (this.FindControl<ComboBox>("ScoringBox") is { } scoringBox)
-        {
-            scoringBox.SelectionChanged += OnScoringChanged;
-        }
+        WireButton("ThemeSystemButton", OnThemeSystemClick);
+        WireButton("ThemeLightButton", OnThemeLightClick);
+        WireButton("ThemeDarkButton", OnThemeDarkClick);
+        WireButton("ScoringJapaneseButton", OnScoringJapaneseClick);
+        WireButton("ScoringChineseButton", OnScoringChineseClick);
+        WireButton("MaterialAutoButton", OnMaterialAutoClick);
+        WireButton("MaterialCedarButton", OnMaterialCedarClick);
+        WireButton("MaterialObsidianButton", OnMaterialObsidianClick);
 
-        if (this.FindControl<ComboBox>("BoardMaterialBox") is { } boardMaterialBox)
-        {
-            boardMaterialBox.SelectionChanged += OnBoardMaterialChanged;
-        }
-
-        // Переключение подразделов — явное: отпускание пальца на заголовке вкладки выбирает её.
-        // Штатное переключение TabControl опирается на совпадение точки нажатия и точки
-        // отпускания, а на Android отрисовка и касания расходятся на высоту статус-бара (D-107):
-        // тап по видимой подписи приходился на границу вкладки, и «Подсчёт» не открывался
-        // (блокер B2 отчёта QA 2026-10-17). Своё действие не зависит от этой арифметики.
-        if (this.FindControl<TabControl>("SettingsTabs") is { } tabs)
-        {
-            foreach (var tab in tabs.Items.OfType<TabItem>())
-            {
-                tab.PointerReleased += OnTabPointerReleased;
-            }
-        }
-
-        if (this.FindControl<CheckBox>("SoundBox") is { } soundBox)
+        if (this.FindControl<ToggleButton>("SoundBox") is { } soundBox)
         {
             soundBox.IsCheckedChanged += OnSoundChanged;
         }
@@ -121,12 +126,23 @@ public sealed partial class SettingsView : UserControl
             cancelButton.Click += OnCancelClick;
         }
 
-        ShowScoringSystems();
+        SizeChanged += OnViewSizeChanged;
         Initialize(current);
+        ApplyLayout(0);
     }
 
     /// <summary>Настройки, выбранные в виде.</summary>
     public AppSettings Selected { get; private set; } = AppSettings.Default;
+
+    /// <summary>Выбранное оформление; по умолчанию системное.</summary>
+    public ThemeOption ThemeChoice { get; private set; } = ThemeOption.System;
+
+    /// <summary>Игрок выбрал другую тему: скин применяется сразу.</summary>
+    /// <remarks>
+    /// Событие несёт выбор в себе, как и <see cref="ScoringRuleChanged"/>: у выбора одна точка
+    /// правды, и хозяин вида не читает сегменты повторно.
+    /// </remarks>
+    public event EventHandler<ThemeOption>? ThemeChanged;
 
     /// <summary>Игрок закончил настройку: значения собраны, о согласии сообщено.</summary>
     /// <remarks>
@@ -176,28 +192,60 @@ public sealed partial class SettingsView : UserControl
         settings.ScoringRuleChanged += (_, rule) => game.ScoringRule = rule;
     }
 
-    /// <summary>Правило подсчёта, выбранное сейчас в списке.</summary>
+    /// <summary>Подписывает смену темы на оболочку: одно место для обоих хозяев вида.</summary>
+    /// <param name="settings">Вид настроек: источник выбора темы.</param>
+    /// <param name="shell">Оболочка: смена темы применяется ею сразу и запоминается.</param>
+    /// <remarks>
+    /// Оболочка сама применяет скин и пишет файл оформления, поэтому виду не нужно знать ни
+    /// о хранилище темы, ни об <c>App.ApplyTheme</c>: он лишь сообщает выбор.
+    /// </remarks>
+    public static void ApplyThemeOnChange(SettingsView settings, ShellViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(shell);
+
+        settings.ThemeChanged += (_, theme) => shell.SelectTheme(theme);
+    }
+
+    /// <summary>Правило подсчёта, выбранное сейчас в сегментах.</summary>
     /// <remarks>
     /// Нужно тому, кто показывает вид: правило вступает в силу сразу, а не с новой партией,
     /// поэтому о смене сообщается событием <see cref="ScoringRuleChanged"/>.
     /// </remarks>
-    public ScoringRule SelectedScoringRule => ScoringRules[SelectedIndex("ScoringBox")];
+    public ScoringRule SelectedScoringRule => _scoringRule;
+
+    /// <summary>Признак телефонной раскладки: сегменты получили класс <c>compact</c>.</summary>
+    public bool IsCompactLayout => _compact;
 
     /// <summary>Заполняет поля значениями настроек.</summary>
     /// <param name="current">Настройки партии.</param>
     /// <param name="modelAvailable">
     /// Ответ на вопрос «есть ли модель для доски»; <c>null</c> — оставить прежний источник.
     /// </param>
+    /// <param name="theme">
+    /// Текущее оформление; <c>null</c> — оставить выбранным то, что уже стоит в виде
+    /// (при первом открытии — системное).
+    /// </param>
     /// <remarks>
     /// Нужен и конструктору, и тому, кто показывает уже созданный вид повторно: XAML создаёт
     /// <see cref="SettingsView"/> без аргументов, поэтому настройки передаются отдельно.
     /// </remarks>
-    public void Initialize(AppSettings current, Func<BoardSize, bool>? modelAvailable = null)
+    public void Initialize(
+        AppSettings current,
+        Func<BoardSize, bool>? modelAvailable = null,
+        ThemeOption? theme = null)
     {
         ArgumentNullException.ThrowIfNull(current);
 
         _modelAvailable = modelAvailable ?? _modelAvailable;
         Selected = current;
+
+        if (theme is not null)
+        {
+            ThemeChoice = theme;
+        }
+
+        UpdateThemeSelection();
 
         if (this.FindControl<ComboBox>("SizeBox") is { } sizeBox)
         {
@@ -218,24 +266,47 @@ public sealed partial class SettingsView : UserControl
             komiBox.Value = (decimal)current.Komi;
         }
 
-        if (this.FindControl<ComboBox>("ScoringBox") is { } scoringBox)
-        {
-            scoringBox.ItemsSource = ScoringLabels;
-            scoringBox.SelectedIndex = Math.Max(0, Array.IndexOf(ScoringRules, current.ToScoringRule()));
-        }
+        var rule = current.ToScoringRule();
+        _scoringRule = Array.IndexOf(ScoringRules, rule) >= 0 ? rule : ScoringRules[0];
+        UpdateScoringSelection();
+        ShowScoringHint();
 
-        if (this.FindControl<ComboBox>("BoardMaterialBox") is { } boardMaterialBox)
-        {
-            boardMaterialBox.ItemsSource = BoardMaterialLabels;
-            boardMaterialBox.SelectedIndex = Math.Max(0, Array.IndexOf(BoardMaterials, current.ToBoardMaterial()));
-        }
+        var material = current.ToBoardMaterial();
+        _material = Array.IndexOf(BoardMaterials, material) >= 0 ? material : BoardMaterial.Auto;
+        UpdateMaterialSelection();
 
-        if (this.FindControl<CheckBox>("SoundBox") is { } soundBox)
+        if (this.FindControl<ToggleButton>("SoundBox") is { } soundBox)
         {
             soundBox.IsChecked = current.SoundEnabled;
         }
+    }
 
-        ShowScoringHint();
+    /// <summary>Применяет телефонные размеры сегментов по ширине вида.</summary>
+    /// <param name="width">Ширина вида; 0 — размер ещё не известен.</param>
+    /// <remarks>
+    /// Класс <c>compact</c> включает телефонные значения UiStyles.Mobile.axaml: радиус 12,
+    /// отступ 3 и кегль 12. Порог — по ширине карточки настроек, а не по платформе.
+    /// </remarks>
+    public void ApplyLayout(double width)
+    {
+        var compact = width > 0 && width < CompactWidth;
+
+        if (compact == _compact && width > 0)
+        {
+            return;
+        }
+
+        _compact = compact;
+
+        foreach (var name in SegmentBorders)
+        {
+            this.FindControl<Border>(name)?.Classes.Set("compact", compact);
+        }
+
+        foreach (var name in ThemeButtons.Concat(ScoringButtons).Concat(MaterialButtons))
+        {
+            this.FindControl<Button>(name)?.Classes.Set("compact", compact);
+        }
     }
 
     /// <summary>Применяет выбор звука сразу: игрок щёлкает переключатель, чтобы стало тихо.</summary>
@@ -243,44 +314,14 @@ public sealed partial class SettingsView : UserControl
     /// <param name="e">Событие смены состояния.</param>
     /// <remarks>
     /// Звук — не свойство партии, а выбор игрока, и действует он сразу, не дожидаясь «Сохранить».
-    /// В файл выбор попадает при сохранении настроек, а «Отмена» возвращает прежний: у экрана
-    /// теперь два явных выхода, и терять выбор при закрытии негде (жалоба пользователя 2026-10-03).
+    /// В файл выбор попадает при сохранении настроек, а «Отмена» возвращает прежний.
     /// </remarks>
     private void OnSoundChanged(object? sender, RoutedEventArgs e)
     {
-        var enabled = this.FindControl<CheckBox>("SoundBox")?.IsChecked != false;
+        var enabled = this.FindControl<ToggleButton>("SoundBox")?.IsChecked != false;
 
         Selected = Selected with { SoundEnabled = enabled };
         StoneSoundPlayer.SoundEnabled = enabled;
-    }
-
-    /// <summary>Показывает пояснения по обеим системам подсчёта и чем они отличаются.</summary>
-    /// <remarks>
-    /// Формулировки берутся у самих правил (<c>ScoringRule.Descriptions</c>) и из подсказки
-    /// модели представления (<c>MainViewModel.ScoringHint</c>), которая опирается на
-    /// <c>GO_RULES.md</c>, пп. 7–9: своих правил вид не придумывает — иначе объяснение разошлось бы
-    /// с подсчётом.
-    /// </remarks>
-    private void ShowScoringSystems()
-    {
-        if (this.FindControl<TextBlock>("JapaneseText") is { } japanese)
-        {
-            japanese.Text = ScoringRule.Japanese.Descriptions ?? ScoringRule.Japanese.Name;
-        }
-
-        if (this.FindControl<TextBlock>("ChineseText") is { } chinese)
-        {
-            chinese.Text = ScoringRule.Chinese.Descriptions ?? ScoringRule.Chinese.Name;
-        }
-
-        if (this.FindControl<TextBlock>("DifferenceText") is { } difference)
-        {
-            difference.Text =
-                "Территория в обеих системах считается по доске без мёртвых камней. "
-                + "Китайская считает площадь: свои камни на доске плюс территория, пленные в очках "
-                + "не участвуют. Японская считает территорию и пленные, а камень, снятый как мёртвый, "
-                + "приносит очко как пленный. Коми в обеих системах добавляется белым.";
-        }
     }
 
     /// <summary>Показывает пояснение к выбранной системе подсчёта.</summary>
@@ -288,54 +329,126 @@ public sealed partial class SettingsView : UserControl
     {
         if (this.FindControl<TextBlock>("ScoringHintText") is { } hint)
         {
-            hint.Text = ScoringRules[SelectedIndex("ScoringBox")].Descriptions ?? string.Empty;
+            hint.Text = _scoringRule.Descriptions ?? string.Empty;
         }
     }
 
-    /// <summary>Обновляет пояснение и сразу применяет смену системы подсчёта.</summary>
-    /// <param name="sender">Список систем.</param>
-    /// <param name="e">Событие смены выбора.</param>
-    /// <remarks>
-    /// Правило подсчёта действует немедленно: игрок переключает систему и ждёт, что счёт
-    /// и победитель назовутся по новой. Как и звук, выбор сохраняется сразу; партия при этом
-    /// не пересоздаётся — правило лишь выбирает, по какой из двух посчитанных величин называется
-    /// победитель. Заполнение списка при открытии экрана сменой не считается.
-    /// </remarks>
-    private void OnScoringChanged(object? sender, SelectionChangedEventArgs e)
+    /// <summary>Выбирает системную тему.</summary>
+    /// <param name="sender">Кнопка «Авто».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnThemeSystemClick(object? sender, RoutedEventArgs e) => SelectTheme(ThemeOption.System);
+
+    /// <summary>Выбирает светлую тему.</summary>
+    /// <param name="sender">Кнопка «Тёплый кедр».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnThemeLightClick(object? sender, RoutedEventArgs e) => SelectTheme(ThemeOption.Light);
+
+    /// <summary>Выбирает тёмную тему.</summary>
+    /// <param name="sender">Кнопка «Обсидиан».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnThemeDarkClick(object? sender, RoutedEventArgs e) => SelectTheme(ThemeOption.Dark);
+
+    /// <summary>Запоминает выбранную тему и сообщает её хозяину вида.</summary>
+    /// <param name="theme">Новое оформление.</param>
+    private void SelectTheme(ThemeOption theme)
     {
-        ShowScoringHint();
+        ThemeChoice = theme;
+        UpdateThemeSelection();
+        ThemeChanged?.Invoke(this, theme);
+    }
 
-        var rule = SelectedScoringRule;
+    /// <summary>Отмечает выбранную кнопку темы.</summary>
+    private void UpdateThemeSelection()
+    {
+        SetSelected("ThemeSystemButton", ThemeChoice == ThemeOption.System);
+        SetSelected("ThemeLightButton", ThemeChoice == ThemeOption.Light);
+        SetSelected("ThemeDarkButton", ThemeChoice == ThemeOption.Dark);
+    }
 
-        if (rule == Selected.ToScoringRule())
-        {
-            return;
-        }
+    /// <summary>Выбирает японскую систему подсчёта.</summary>
+    /// <param name="sender">Кнопка «Японская».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnScoringJapaneseClick(object? sender, RoutedEventArgs e) => SelectScoringRule(ScoringRule.Japanese);
 
+    /// <summary>Выбирает китайскую систему подсчёта.</summary>
+    /// <param name="sender">Кнопка «Китайская».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnScoringChineseClick(object? sender, RoutedEventArgs e) => SelectScoringRule(ScoringRule.Chinese);
+
+    /// <summary>Запоминает систему подсчёта, показывает подсказку и сообщает о смене.</summary>
+    /// <param name="rule">Выбранное правило.</param>
+    /// <remarks>
+    /// Правило подсчёта действует немедленно: игрок переключает сегмент и ждёт, что счёт
+    /// и победитель назовутся по новой. В файл выбор попадёт при закрытии экрана: там его
+    /// сохраняют и остальные настройки, а тест не должен переписывать настройки игрока.
+    /// </remarks>
+    private void SelectScoringRule(ScoringRule rule)
+    {
+        _scoringRule = rule;
         Selected = Selected with { ScoringRule = rule.Name };
-
-        // В файл выбор попадёт при закрытии экрана: там его сохраняют и остальные настройки,
-        // а тест не должен переписывать настройки игрока на каждой смене списка.
+        UpdateScoringSelection();
+        ShowScoringHint();
         ScoringRuleChanged?.Invoke(this, rule);
     }
 
+    /// <summary>Отмечает выбранную кнопку системы подсчёта.</summary>
+    private void UpdateScoringSelection()
+    {
+        SetSelected("ScoringJapaneseButton", _scoringRule == ScoringRule.Japanese);
+        SetSelected("ScoringChineseButton", _scoringRule == ScoringRule.Chinese);
+    }
+
+    /// <summary>Выбирает материал «как в оформлении».</summary>
+    /// <param name="sender">Кнопка «Как в оформлении».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnMaterialAutoClick(object? sender, RoutedEventArgs e) => SelectMaterial(BoardMaterial.Auto);
+
+    /// <summary>Выбирает кедровый материал доски.</summary>
+    /// <param name="sender">Кнопка «Кедр».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnMaterialCedarClick(object? sender, RoutedEventArgs e) => SelectMaterial(BoardMaterial.Cedar);
+
+    /// <summary>Выбирает обсидиановый материал доски.</summary>
+    /// <param name="sender">Кнопка «Обсидиан».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnMaterialObsidianClick(object? sender, RoutedEventArgs e) => SelectMaterial(BoardMaterial.Obsidian);
+
     /// <summary>Запоминает выбранный материал доски в собранных настройках.</summary>
-    /// <param name="sender">Список материалов.</param>
-    /// <param name="e">Событие смены выбора.</param>
+    /// <param name="material">Выбранный материал.</param>
     /// <remarks>
     /// Материал — оформление доски: он не действует, пока игрок не нажал «Сохранить», в отличие
     /// от правила подсчёта и звука. Поэтому вид лишь запоминает выбор, а партия и доска не меняются.
     /// </remarks>
-    private void OnBoardMaterialChanged(object? sender, SelectionChangedEventArgs e)
+    private void SelectMaterial(BoardMaterial material)
     {
-        var material = BoardMaterials[SelectedIndex("BoardMaterialBox")];
-
-        if (material == Selected.ToBoardMaterial())
-        {
-            return;
-        }
-
+        _material = material;
         Selected = Selected with { BoardMaterial = material.Name };
+        UpdateMaterialSelection();
+    }
+
+    /// <summary>Отмечает выбранную кнопку материала доски.</summary>
+    private void UpdateMaterialSelection()
+    {
+        SetSelected("MaterialAutoButton", _material == BoardMaterial.Auto);
+        SetSelected("MaterialCedarButton", _material == BoardMaterial.Cedar);
+        SetSelected("MaterialObsidianButton", _material == BoardMaterial.Obsidian);
+    }
+
+    /// <summary>Ставит или снимает отметку выбранного сегмента.</summary>
+    /// <param name="name">Имя кнопки-сегмента.</param>
+    /// <param name="selected">Сегмент выбран.</param>
+    private void SetSelected(string name, bool selected) =>
+        this.FindControl<Button>(name)?.Classes.Set("selected", selected);
+
+    /// <summary>Подписывает кнопку разметки на нажатие.</summary>
+    /// <param name="name">Имя кнопки.</param>
+    /// <param name="handler">Обработчик нажатия.</param>
+    private void WireButton(string name, EventHandler<RoutedEventArgs> handler)
+    {
+        if (this.FindControl<Button>(name) is { } button)
+        {
+            button.Click += handler;
+        }
     }
 
     /// <summary>Нажимает «Сохранить»: значения собраны, о согласии сообщено.</summary>
@@ -347,6 +460,11 @@ public sealed partial class SettingsView : UserControl
     /// <param name="sender">Кнопка «Отмена».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Cancel();
+
+    /// <summary>Пересчитывает телефонную раскладку при изменении ширины вида.</summary>
+    /// <param name="sender">Вид настроек.</param>
+    /// <param name="e">Новый размер вида.</param>
+    private void OnViewSizeChanged(object? sender, SizeChangedEventArgs e) => ApplyLayout(e.NewSize.Width);
 
     /// <summary>Наличие модели по статическим данным приложения: запасной источник ответа.</summary>
     /// <param name="size">Размер доски.</param>
@@ -426,17 +544,16 @@ public sealed partial class SettingsView : UserControl
         var level = LevelChooser.Resolve(CurrentLevel(), size, _modelAvailable(size));
         var color = StoneColorLabels.At(SelectedIndex("ColorBox"));
         var komi = this.FindControl<NumericUpDown>("KomiBox")?.Value ?? (decimal)Selected.Komi;
-        var sound = this.FindControl<CheckBox>("SoundBox")?.IsChecked != false;
-        var material = BoardMaterials[SelectedIndex("BoardMaterialBox")];
+        var sound = this.FindControl<ToggleButton>("SoundBox")?.IsChecked != false;
 
         Selected = AppSettings.From(
             size,
             level,
             color,
             new Komi((double)komi),
-            ScoringRules[SelectedIndex("ScoringBox")],
+            SelectedScoringRule,
             sound,
-            material);
+            _material);
 
         return Selected;
     }
@@ -450,47 +567,6 @@ public sealed partial class SettingsView : UserControl
 
     /// <summary>Сообщает об отказе: так работает кнопка «Отмена».</summary>
     public void Cancel() => Cancelled?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Выбирает вкладку, на которой отпустили палец.</summary>
-    /// <param name="sender">Заголовок вкладки.</param>
-    /// <param name="e">Событие указателя.</param>
-    /// <remarks>
-    /// Событие помечается обработанным: выбор делает этот обработчик, и второму (штатному)
-    /// переключению TabControl делать уже нечего. Так подраздел открывается одним касанием,
-    /// даже если платформа сдвинула координату касания относительно картинки (D-107).
-    /// </remarks>
-    private void OnTabPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (sender is not TabItem tab || this.FindControl<TabControl>("SettingsTabs") is not { } tabs)
-        {
-            return;
-        }
-
-        tabs.SelectedItem = tab;
-        e.Handled = true;
-    }
-
-    /// <summary>Показывает подраздел «Партия».</summary>
-    /// <remarks>С него начинается выбор перед новой партией: «Новая партия» в меню открывает
-    /// настройки именно на нём.</remarks>
-    public void SelectGameTab() => SelectTab(0);
-
-    /// <summary>Показывает подраздел «Подсчёт».</summary>
-    /// <remarks>
-    /// Нужен проверкам и оболочке: подраздел открывается тем же выбором вкладки, что и касанием,
-    /// поэтому тест может проверить его содержимое без живого окна (<c>AGENTS.md</c>, п. 14).
-    /// </remarks>
-    public void SelectScoringTab() => SelectTab(1);
-
-    /// <summary>Выбирает подраздел по номеру.</summary>
-    /// <param name="index">Номер подраздела: 0 — «Партия», 1 — «Подсчёт».</param>
-    private void SelectTab(int index)
-    {
-        if (this.FindControl<TabControl>("SettingsTabs") is { } tabs)
-        {
-            tabs.SelectedIndex = index;
-        }
-    }
 
     /// <summary>Возвращает выбранный индекс списка.</summary>
     /// <param name="name">Имя элемента управления.</param>

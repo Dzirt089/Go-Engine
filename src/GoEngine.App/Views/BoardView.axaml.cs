@@ -292,6 +292,14 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private bool _startGameAfterSettings;
 
+    /// <summary>Вид настроек внутри модальной карточки: нужен оболочке для проводки темы.</summary>
+    /// <remarks>
+    /// Внутренний, а не публичный: вид партии не обязан отдавать своё содержимое наружу.
+    /// Нужен <see cref="ShellView"/>, чтобы подписать смену темы в настройках на модель оболочки
+    /// тем же помощником <see cref="SettingsView.ApplyThemeOnChange"/>, что и настольное окно.
+    /// </remarks>
+    internal SettingsView? Settings => _settingsView;
+
     /// <summary>Создаёт вид с готовыми настройками и моделью партии.</summary>
     /// <param name="settings">Настройки партии.</param>
     /// <param name="viewModel">Готовая модель партии.</param>
@@ -929,7 +937,8 @@ public sealed partial class BoardView : UserControl
     /// <remarks>
     /// Так действует «Новая партия» в меню: игрок сначала выбирает, чем играть, и только потом
     /// партия начинается (жалоба пользователя 2026-10-03). В настольной раскладке настройки
-    /// показывает окно, и о закрытии решает оно — там признак не нужен.
+    /// показывает окно, и о закрытии решает оно — там признак не нужен. Вкладок у вида настроек
+    /// больше нет: все секции видны сразу, выбирать подраздел не нужно.
     /// </remarks>
     public void ShowSettingsForNewGame()
     {
@@ -940,8 +949,6 @@ public sealed partial class BoardView : UserControl
         {
             _startGameAfterSettings = false;
         }
-
-        _settingsView?.SelectGameTab();
     }
 
     /// <summary>Закрывает экран настроек без изменений: переход в другой раздел — это отмена.</summary>

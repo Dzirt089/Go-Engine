@@ -24,7 +24,13 @@ public sealed partial class SettingsWindow : Window
     /// <param name="modelAvailable">
     /// Ответ на вопрос «есть ли модель для доски»; <c>null</c> — вид берёт статические данные.
     /// </param>
-    public SettingsWindow(AppSettings current, Func<BoardSize, bool>? modelAvailable = null)
+    /// <param name="theme">
+    /// Текущее оформление для сегментов темы; <c>null</c> — вид оставляет системное.
+    /// </param>
+    public SettingsWindow(
+        AppSettings current,
+        Func<BoardSize, bool>? modelAvailable = null,
+        ThemeChoice? theme = null)
     {
         ArgumentNullException.ThrowIfNull(current);
 
@@ -33,7 +39,7 @@ public sealed partial class SettingsWindow : Window
         _view = this.FindControl<SettingsView>("SettingsArea")
             ?? throw new DomainException("В окне настроек нет вида настроек: разметка повреждена.");
 
-        _view.Initialize(current, modelAvailable);
+        _view.Initialize(current, modelAvailable, theme);
 
         // Два выхода из окна, как у любого диалога настроек: «Сохранить» закрывает с согласием,
         // «Отмена» — без него. Крестик окна значит «Отмена»: по умолчанию ShowDialog<bool>

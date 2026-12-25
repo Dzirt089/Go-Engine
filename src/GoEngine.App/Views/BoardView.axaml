@@ -1104,7 +1104,7 @@
             Classes="app-overlay">
       <Border x:Name="SettingsDialog"
               Classes="modal-card"
-              MaxWidth="520"
+              MaxWidth="440"
               MaxHeight="680"
               Margin="12"
               Padding="0"
@@ -1123,7 +1123,7 @@
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="SettingsTitle"
                            Classes="app-subtitle"
-                           Text="Настройка партии"
+                           Text="Настройки"
                            VerticalAlignment="Center" />
                 <Button x:Name="SettingsCloseButton"
                         Grid.Column="1"

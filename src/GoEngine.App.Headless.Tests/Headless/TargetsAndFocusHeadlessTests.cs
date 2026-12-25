@@ -25,8 +25,14 @@ namespace GoEngine.App.Headless.Tests;
 /// </remarks>
 public sealed class TargetsAndFocusHeadlessTests
 {
-    /// <summary>Поля вкладки «Партия» настроек, у которых проверяется высота цели.</summary>
-    private static readonly string[] SettingsControlNames = ["SizeBox", "LevelBox", "ColorBox", "KomiBox", "SoundBox"];
+    /// <summary>Поля и сегменты настроек, у которых проверяется высота цели.</summary>
+    private static readonly string[] SettingsControlNames =
+    [
+        "SizeBox", "LevelBox", "ColorBox", "KomiBox", "SoundBox",
+        "ThemeSystemButton", "ThemeLightButton", "ThemeDarkButton",
+        "ScoringJapaneseButton", "ScoringChineseButton",
+        "MaterialAutoButton", "MaterialCedarButton", "MaterialObsidianButton"
+    ];
 
     /// <summary>Кнопки нижней навигации телефона.</summary>
     private static readonly string[] NavigationButtonNames =
@@ -195,7 +201,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Флажок_Показывает_Фокус_Рамкой_Два()
+    public void Переключатель_Звука_Показывает_Фокус_Рамкой_Два()
     {
         var view = new SettingsView(AppSettings.Default);
 
@@ -207,16 +213,16 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var box = view.FindControl<CheckBox>("SoundBox")!;
-                var rectangle = box.GetVisualDescendants()
-                    .OfType<Border>()
-                    .First(border => border.Name == "NormalRectangle");
+                var toggle = view.FindControl<ToggleButton>("SoundBox")!;
+                var face = Face(toggle);
 
-                box.Focus(NavigationMethod.Tab);
+                Assert.Equal(0d, face.BorderThickness.Left);
+
+                toggle.Focus(NavigationMethod.Tab);
                 HeadlessScreen.Pump();
 
-                Assert.True(box.IsFocused, "флажок не получил фокус");
-                Assert.Equal(2d, rectangle.BorderThickness.Left);
+                Assert.True(toggle.IsFocused, "переключатель звука не получил фокус");
+                Assert.Equal(2d, face.BorderThickness.Left);
             }
             finally
             {
@@ -226,7 +232,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Вкладка_Показывает_Фокус_Рамкой_Два()
+    public void Сегмент_Показывает_Фокус_Рамкой_Два()
     {
         var view = new SettingsView(AppSettings.Default);
 
@@ -238,16 +244,16 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var tab = view.FindControl<TabItem>("GameTab")!;
-                var root = tab.GetVisualDescendants()
-                    .OfType<Border>()
-                    .First(border => border.Name == "PART_LayoutRoot");
+                var segment = view.FindControl<Button>("ThemeDarkButton")!;
+                var face = Face(segment);
 
-                tab.Focus(NavigationMethod.Tab);
+                Assert.Equal(0d, face.BorderThickness.Left);
+
+                segment.Focus(NavigationMethod.Tab);
                 HeadlessScreen.Pump();
 
-                Assert.True(tab.IsFocused, "вкладка не получила фокус");
-                Assert.Equal(2d, root.BorderThickness.Left);
+                Assert.True(segment.IsFocused, "сегмент настроек не получил фокус");
+                Assert.Equal(2d, face.BorderThickness.Left);
             }
             finally
             {
@@ -600,7 +606,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Поля_И_Флажок_Настроек_Имеют_Цель_48()
+    public void Поля_И_Переключатели_Настроек_Имеют_Цель_48()
     {
         var view = new SettingsView(AppSettings.Default);
 
@@ -620,10 +626,6 @@ public sealed class TargetsAndFocusHeadlessTests
                         control.Bounds.Height >= 48,
                         $"{name}: высота {control.Bounds.Height:F0} меньше 48");
                 }
-
-                Assert.True(
-                    view.FindControl<TabItem>("GameTab")!.Bounds.Height >= 48,
-                    "вкладка настроек ниже 48");
             }
             finally
             {
@@ -743,7 +745,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Зазор_Между_Вкладками_Настроек_Не_Меньше_8()
+    public void Зазор_Между_Кнопками_Настроек_Не_Меньше_8()
     {
         using var session = HeadlessSession.Start();
 
@@ -754,18 +756,11 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var tabs = view.FindControl<TabControl>("SettingsTabs")!;
-                var game = view.FindControl<TabItem>("GameTab")!;
-                var scoring = view.FindControl<TabItem>("ScoringTab")!;
-                var gamePoint = game.TranslatePoint(new Avalonia.Point(0, 0), tabs);
-                var scoringPoint = scoring.TranslatePoint(new Avalonia.Point(0, 0), tabs);
+                var cancel = view.FindControl<Button>("CancelButton")!;
+                var save = view.FindControl<Button>("SaveButton")!;
+                var gap = save.Bounds.Left - cancel.Bounds.Right;
 
-                Assert.NotNull(gamePoint);
-                Assert.NotNull(scoringPoint);
-
-                var gap = scoringPoint!.Value.X - (gamePoint!.Value.X + game.Bounds.Width);
-
-                Assert.True(gap >= 8 - 0.5, $"вкладки настроек: зазор {gap:F1} меньше 8");
+                Assert.True(gap >= 8 - 0.5, $"кнопки настроек: зазор {gap:F1} меньше 8");
             }
             finally
             {
