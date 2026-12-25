@@ -453,13 +453,13 @@ rulings), `docs/superpowers/specs/2026-12-24-whole-game-visual-redesign-design.m
 - Список: `VirtualizingStackPanel` сохранить; строки — карточки с разделителями (`app-card`
   или строка с линией), термин 16 SemiBold + оригинал, пояснение, чип «Урок N» (`Border.app-chip`).
 
-- [ ] **Step 1: Написать падающие тесты.** `GlossaryViewTests`: есть `SearchBox` с Watermark
+- [x] **Step 1: Написать падающие тесты.** `GlossaryViewTests`: есть `SearchBox` с Watermark
   «Поиск термина»; ввод текста фильтрует список; у строки есть чип «Урок N»; виртуализация
   сохранена; заголовок «Словарь терминов» присутствует.
-- [ ] **Step 2: Запустить RED:** фильтр `GlossaryView`.
-- [ ] **Step 3: Реализовать разметку/фильтрацию** по макету `glossary`.
-- [ ] **Step 4: Запустить GREEN:** `GlossaryViewTests`, build 0 предупреждений.
-- [ ] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): словарь терминов по макету glossary"`.
+- [x] **Step 2: Запустить RED:** фильтр `GlossaryView`.
+- [x] **Step 3: Реализовать разметку/фильтрацию** по макету `glossary`.
+- [x] **Step 4: Запустить GREEN:** `GlossaryViewTests`, build 0 предупреждений.
+- [x] **Step 5: Коммит:** `git add -A src && git commit -m "feat(redesign): словарь терминов по макету glossary"`.
 
 ---
 
