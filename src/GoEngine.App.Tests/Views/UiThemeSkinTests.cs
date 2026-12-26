@@ -247,6 +247,18 @@ public sealed class UiThemeSkinTests
     }
 
     [Fact]
+    public void Системный_Квадратный_Адорнер_Фокуса_Отключён_В_Общих_Стилях()
+    {
+        var controls = ReadMarkup("UiStyles.Controls.axaml");
+        var rule = StyleBlock(controls, "AdornerLayer");
+
+        // Регрессия задачи 4: Fluent рисует фокус с клавиатуры прямоугольной рамкой в AdornerLayer
+        // (DefaultFocusAdorner) поверх скруглённых кнопок. Свой фокус приложения — рамка 2 DIP
+        // на лице контрола с его радиусом, поэтому системный квадратный адорнер выключен.
+        Assert.Equal("{x:Null}", Value(rule, "DefaultFocusAdorner"));
+    }
+
+    [Fact]
     public void Мобильные_Радиусы_Только_В_Скоупленных_Правилах()
     {
         var mobile = ReadMarkup("UiStyles.Mobile.axaml");

@@ -346,6 +346,226 @@ public sealed class ButtonShapeHeadlessTests
         });
     }
 
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Кнопки_В_Клавиатурном_Фокусе_Не_Получают_Системный_Квадратный_Адорнер(string themeName)
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var application = Application.Current!;
+            var previousTheme = application.RequestedThemeVariant;
+            application.RequestedThemeVariant = themeName == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+            HeadlessScreen.Pump();
+
+            try
+            {
+                var primary = MakeButton("app-primary", "Сохранить");
+                var action = MakeButton("app-action", "Действие");
+                var ghost = MakeButton("app-ghost", "Отмена");
+                var iconButton = MakeButton("app-icon-btn", "×");
+                var toggle = MakeToggle("app-action", "Переключатель");
+                var stack = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
+                foreach (var control in new Control[] { primary, action, ghost, iconButton, toggle })
+                {
+                    stack.Children.Add(control);
+                }
+
+                var window = HeadlessScreen.Show(stack, 920, 720);
+
+                try
+                {
+                    // Normal и наведение/нажатие: квадратного адорнера быть не должно ни в одном состоянии.
+                    AssertShape(iconButton, 999);
+                    AssertNoFocusAdorner(iconButton);
+
+                    HeadlessScreen.MoveTo(window, iconButton, new Point(iconButton.Bounds.Width / 2, iconButton.Bounds.Height / 2));
+                    Assert.True(iconButton.IsPointerOver, "наведение не попало в круглую кнопку");
+                    AssertShape(iconButton, 999);
+                    AssertNoFocusAdorner(iconButton);
+
+                    HeadlessScreen.PressAt(window, iconButton, new Point(iconButton.Bounds.Width / 2, iconButton.Bounds.Height / 2));
+                    AssertShape(iconButton, 999);
+                    AssertNoFocusAdorner(iconButton);
+                    HeadlessScreen.ReleaseAt(window, iconButton, new Point(iconButton.Bounds.Width + 60, 0));
+
+                    // Регрессия задачи 4: Fluent при фокусе с клавиатуры (NavigationMethod.Tab) добавлял
+                    // в AdornerLayer прямоугольную рамку Border без скругления — круглый крестик
+                    // оказывался в чёрном (светлая тема) или белом (тёмная) квадрате, а кнопки
+                    // диалогов получали лишний квадрат поверх своей рамки фокуса 2 DIP.
+                    foreach (var (button, radius) in new (Button Button, double Radius)[]
+                    {
+                        (primary, 12),
+                        (ghost, 12),
+                        (iconButton, 999),
+                        (action, 12),
+                        (toggle, 12)
+                    })
+                    {
+                        button.Focus(NavigationMethod.Tab);
+                        HeadlessScreen.Pump();
+
+                        Assert.True(button.IsFocused, $"кнопка «{button.Content}» не получила фокус с клавиатуры");
+                        AssertShape(button, radius);
+                        AssertNoFocusAdorner(button);
+                        Assert.Equal(new Thickness(2), Face(button).BorderThickness);
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                application.RequestedThemeVariant = previousTheme;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Крестик_Подробностей_В_Фокусе_Круглый_И_Без_Квадратного_Адорнера(string themeName)
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var application = Application.Current!;
+            var previousTheme = application.RequestedThemeVariant;
+            application.RequestedThemeVariant = themeName == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+            HeadlessScreen.Pump();
+
+            try
+            {
+                var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+                var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+                var view = new BoardView(settings, viewModel: model);
+                var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+                try
+                {
+                    model.StartGame();
+                    HeadlessScreen.Pump();
+                    view.ShowDetails();
+                    HeadlessScreen.Pump();
+
+                    var close = view.FindControl<Button>("DetailsCloseIconButton")!;
+
+                    Assert.True(close.IsFocused, "фокус не перешёл на крестик подробностей");
+                    AssertShape(close, 999);
+                    AssertNoFocusAdorner(close);
+                    Assert.Equal(new Thickness(2), Face(close).BorderThickness);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                application.RequestedThemeVariant = previousTheme;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("Light", 920d, 720d)]
+    [InlineData("Light", 380d, 780d)]
+    [InlineData("Dark", 920d, 720d)]
+    [InlineData("Dark", 380d, 780d)]
+    public void Кнопки_Настроек_Не_Получают_Лишний_Квадрат_В_Фокусе(string themeName, double width, double height)
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var application = Application.Current!;
+            var previousTheme = application.RequestedThemeVariant;
+            application.RequestedThemeVariant = themeName == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+            HeadlessScreen.Pump();
+
+            try
+            {
+                var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+                var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+                var view = new BoardView(settings, viewModel: model);
+                var window = HeadlessScreen.Show(view, width, height);
+
+                try
+                {
+                    model.StartGame();
+                    HeadlessScreen.Pump();
+                    view.ShowSettingsModal();
+                    HeadlessScreen.Pump();
+
+                    var area = view.FindControl<SettingsView>("SettingsArea")!;
+                    var save = area.FindControl<Button>("SaveButton")!;
+                    var cancel = area.FindControl<Button>("CancelButton")!;
+
+                    Assert.True(view.IsSettingsShown, "настройки не открылись");
+
+                    foreach (var button in new[] { save, cancel })
+                    {
+                        // Обычное состояние: радиус 12, квадратной подложки и адорнера нет.
+                        AssertShape(button, 12);
+                        AssertNoFocusAdorner(button);
+
+                        // Фокус с клавиатуры: раньше здесь поверх кнопки появлялась системная
+                        // квадратная рамка Fluent, и «Сохранить»/«Отмена» выглядели в лишнем квадрате.
+                        button.Focus(NavigationMethod.Tab);
+                        HeadlessScreen.Pump();
+
+                        Assert.True(button.IsFocused, $"кнопка «{button.Content}» не получила фокус с клавиатуры");
+                        AssertShape(button, 12);
+                        AssertNoFocusAdorner(button);
+                        Assert.Equal(new Thickness(2), Face(button).BorderThickness);
+
+                        // Наведение и нажатие: форма та же, квадратного артефакта нет.
+                        var center = new Point(button.Bounds.Width / 2, button.Bounds.Height / 2);
+                        HeadlessScreen.MoveTo(window, button, center);
+                        AssertShape(button, 12);
+                        AssertNoFocusAdorner(button);
+
+                        HeadlessScreen.PressAt(window, button, center);
+                        AssertShape(button, 12);
+                        AssertNoFocusAdorner(button);
+                        HeadlessScreen.ReleaseAt(window, button, new Point(button.Bounds.Width + 80, center.Y));
+                        Assert.True(view.IsSettingsShown, "отпускание вне кнопки не должно закрывать настройки");
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                application.RequestedThemeVariant = previousTheme;
+            }
+        });
+    }
+
+    /// <summary>Проверяет, что в AdornerLayer нет видимой системной рамки фокуса вокруг элемента.</summary>
+    /// <param name="control">Элемент в фокусе.</param>
+    private static void AssertNoFocusAdorner(Control control)
+    {
+        var layer = AdornerLayer.GetAdornerLayer(control);
+
+        Assert.NotNull(layer);
+        var visible = layer!.Children
+            .OfType<Control>()
+            .Where(child => child.IsVisible && child.Bounds.Width > 0 && child.Bounds.Height > 0)
+            .ToArray();
+
+        Assert.True(
+            visible.Length == 0,
+            $"«{control.Name ?? control.GetType().Name}» в фокусе получил системную квадратную рамку: {string.Join(", ", visible.Select(child => child.GetType().Name))}");
+    }
+
     /// <summary>Строит набор кнопок всех ролей и проверяет радиус и его неизменность в состояниях.</summary>
     /// <param name="width">Ширина окна.</param>
     /// <param name="height">Высота окна.</param>
