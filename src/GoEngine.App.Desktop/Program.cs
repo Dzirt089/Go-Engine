@@ -3,6 +3,7 @@ using GoEngine.AI.Onnx;
 using GoEngine.App.Composition;
 using GoEngine.App.Diagnostics;
 using GoEngine.App.Services.Logging;
+using GoEngine.App.Services.Reporting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoEngine.App;
@@ -30,6 +31,12 @@ internal static class Program
         AppLog.Initialize();
         CrashReporter.Install();
         App.OpenLogsDirectory = OpenLogsDirectory;
+
+        // Настольный канал отчёта о проблеме: mailto системным почтовым клиентом и показ
+        // архива в проводнике. Голова регистрирует его до запуска окна, чтобы «О программе»
+        // работала на обеих платформах одинаково.
+        var reportChannel = new DesktopReportChannel();
+        ProblemReportChannel.Register(reportChannel.SendReport, reportChannel.ShareLog);
 
         var exitCode = 0;
 

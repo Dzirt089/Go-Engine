@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using GoEngine.AI;
 using GoEngine.App.Composition;
 using GoEngine.App.Services;
+using GoEngine.App.Services.Reporting;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.Tests;
 using GoEngine.App.ViewModels;
@@ -22,6 +23,9 @@ namespace GoEngine.App.Headless.Tests;
 /// </remarks>
 public sealed class AboutWindowHeadlessTests
 {
+    /// <summary>Кнопки отчёта, которые всегда видны на карточке «О программе».</summary>
+    private static readonly string[] ReportButtons = ["SendReportButton", "CopyReportButton", "ShareLogButton"];
+
     [Fact]
     public async Task Окно_О_Программе_Из_Контейнера_Показывает_Модель_Обновления()
     {
@@ -184,6 +188,108 @@ public sealed class AboutWindowHeadlessTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Кнопки_Отчёта_И_Статус_Видны_И_Кликабельны_На_380x780()
+    {
+        // Задача 3: на узком экране все три кнопки отчёта и статус под ними видны целиком,
+        // не обрезаны и нажимаются; статус обновляется после действия.
+        var directory = Path.Combine(Path.GetTempPath(), "goengine-headless-report", Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(directory);
+        var logPath = Path.Combine(directory, "goengine-20261227.log");
+        File.WriteAllText(logPath, "строка лога");
+        ProblemReportChannel.Register(null, null);
+
+        try
+        {
+            using var session = HeadlessSession.Start();
+
+            session.Run(() =>
+            {
+                var view = new AboutView
+                {
+                    ReportBuilder = new ProblemReportBuilder(
+                        context: new ProblemReportContext
+                        {
+                            LogDirectory = directory,
+                            CurrentLogFile = logPath,
+                            Settings = AppSettings.Default,
+                            Theme = "светлая"
+                        })
+                };
+                view.ClipboardWriter = _ => Task.CompletedTask;
+                view.Attach(new UpdateViewModel(null));
+                view.ApplyLayout(380, 780);
+                var window = HeadlessScreen.Show(view, 380, 780);
+
+                try
+                {
+                    var card = view.FindControl<Border>("AboutCard")!;
+                    var cardRect = ToWindow(card, window);
+
+                    foreach (var name in ReportButtons)
+                    {
+                        var button = view.FindControl<Button>(name)!;
+                        var rect = ToWindow(button, window);
+
+                        Assert.True(button.IsVisible, name);
+                        Assert.True(button.IsEffectivelyEnabled, name);
+                        Assert.True(button.Bounds.Height >= 47.5, $"{name}: высота {button.Bounds.Height} меньше 48");
+                        Assert.True(
+                            rect.Left >= cardRect.Left - 0.5
+                            && rect.Right <= cardRect.Right + 0.5
+                            && rect.Top >= cardRect.Top - 0.5
+                            && rect.Bottom <= cardRect.Bottom + 0.5,
+                            $"{name} {rect} вне карточки {cardRect}");
+                        Assert.True(
+                            rect.Left >= -0.5 && rect.Right <= 380.5 && rect.Top >= -0.5 && rect.Bottom <= 780.5,
+                            $"{name} {rect} вне экрана 380×780");
+                    }
+
+                    var copy = view.FindControl<Button>("CopyReportButton")!;
+                    copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    HeadlessScreen.Pump();
+
+                    var status = view.FindControl<TextBlock>("ReportStatusText")!;
+                    var statusRect = ToWindow(status, window);
+
+                    Assert.True(status.IsVisible);
+                    Assert.Equal(ProblemReportTexts.CopyStatus, status.Text);
+                    Assert.True(status.Bounds.Width > 0 && status.Bounds.Height > 0, "статус не измерен");
+                    Assert.True(
+                        statusRect.Left >= cardRect.Left - 0.5
+                        && statusRect.Right <= cardRect.Right + 0.5
+                        && statusRect.Top >= cardRect.Top - 0.5
+                        && statusRect.Bottom <= cardRect.Bottom + 0.5,
+                        $"статус {statusRect} вне карточки {cardRect}");
+                    Assert.True(
+                        statusRect.Left >= -0.5 && statusRect.Right <= 380.5
+                        && statusRect.Top >= -0.5 && statusRect.Bottom <= 780.5,
+                        $"статус {statusRect} вне экрана 380×780");
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            ProblemReportChannel.Register(null, null);
+
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Временный каталог мог остаться занятым: уборка теста не влияет на результат.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     /// <summary>Границы элемента в координатах окна.</summary>

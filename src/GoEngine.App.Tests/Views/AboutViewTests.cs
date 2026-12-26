@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using GoEngine.AI;
 using GoEngine.App.Services;
+using GoEngine.App.Services.Logging;
+using GoEngine.App.Services.Reporting;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
@@ -22,11 +24,12 @@ namespace GoEngine.App.Tests;
 [Collection("Логирование")]
 public sealed class AboutViewTests
 {
-    /// <summary>Поля карточки: заголовок, сведения, сбой, логи и обновление.</summary>
+    /// <summary>Поля карточки: заголовок, сведения, сбой, логи, отчёт и обновление.</summary>
     private static readonly string[] Controls =
     [
         "AboutCard", "AboutTitle", "AboutSubtitle", "ModelsText", "LogsText",
-        "CrashChip", "CrashText", "OpenLogsButton", "CheckUpdatesButton", "CloseButton"
+        "CrashChip", "CrashText", "OpenLogsButton", "CheckUpdatesButton",
+        "SendReportButton", "CopyReportButton", "ShareLogButton", "ReportStatusText", "CloseButton"
     ];
 
     [Fact]
@@ -166,15 +169,54 @@ public sealed class AboutViewTests
     [Fact]
     public void Экран_Позволяет_Скопировать_Сведения_О_Проблеме()
     {
-        // G1#10: в продукте не было пользовательского канала «как сообщить о проблеме».
-        // По макету about на карточке остаётся кнопка копирования, а инструкция уходит в текст отчёта.
+        // G1#10, задача 3: на карточке три кнопки отчёта, и копирование берёт полный текст
+        // из построителя, включая сведения о сбое и хвост лога.
         var view = new AboutView();
         var copy = view.FindControl<Button>("CopyReportButton");
 
         Assert.NotNull(copy);
         Assert.Equal("Скопировать сведения о проблеме", copy!.Content);
-        Assert.Contains("версию", view.ProblemReportText(), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("лог", view.ProblemReportText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Кнопки_Отчёта_Всегда_Видны_И_Оформлены_Кнопками()
+    {
+        // Требование владельца: все три кнопки рабочие, видимые и похожи на кнопки,
+        // без скрытия через IsVisible и без «призрачного» стиля.
+        ProblemReportChannel.Register(null, null);
+
+        var view = new AboutView();
+        var send = view.FindControl<Button>("SendReportButton");
+        var copy = view.FindControl<Button>("CopyReportButton");
+        var share = view.FindControl<Button>("ShareLogButton");
+
+        Assert.NotNull(send);
+        Assert.Equal("Отправить отчёт на почту", send!.Content);
+        Assert.True(send.IsVisible);
+        Assert.Contains(send.Classes, name => name is "app-primary" or "app-action");
+
+        Assert.NotNull(copy);
+        Assert.Equal("Скопировать сведения о проблеме", copy!.Content);
+        Assert.True(copy.IsVisible);
+        Assert.Contains("app-action", copy.Classes);
+
+        Assert.NotNull(share);
+        Assert.Equal("Поделиться логом", share!.Content);
+        Assert.True(share.IsVisible);
+        Assert.Contains("app-action", share.Classes);
+        Assert.DoesNotContain("app-ghost", share.Classes);
+    }
+
+    [Fact]
+    public void Статус_Отчёта_Изначально_Скрыт_И_Переносится()
+    {
+        var view = new AboutView();
+        var status = view.FindControl<TextBlock>("ReportStatusText");
+
+        Assert.NotNull(status);
+        Assert.False(status!.IsVisible);
+        Assert.True(string.IsNullOrEmpty(status.Text));
+        Assert.Equal(Avalonia.Media.TextWrapping.Wrap, status.TextWrapping);
     }
 
     [Fact]
@@ -239,105 +281,192 @@ public sealed class AboutViewTests
     }
 
     [Fact]
-    public void Кнопка_Поделиться_Логом_Есть_И_Скрыта_Без_Платформы()
+    public async Task Копирование_Сведений_Кладёт_Полный_Отчёт_В_Буфер_Обмена()
     {
-        // F9: на настольных системах шаринг не зарегистрирован — кнопка не показывается.
-        // Сброс в finally: состояние LogSharing статическое на процесс, и соседний тест,
-        // зарегистрировавший делегат, не должен влиять на результат (порядок тестов не задан).
-        try
+        using var workspace = new ReportWorkspace();
+        var view = new AboutView { ReportBuilder = workspace.Builder() };
+        var copied = string.Empty;
+        view.ClipboardWriter = text =>
         {
-            LogSharing.Register(null);
-            var view = new AboutView();
-            var button = view.FindControl<Button>("ShareLogButton");
+            copied = text;
+            return Task.CompletedTask;
+        };
 
-            Assert.NotNull(button);
-            Assert.Equal("Поделиться логом", button!.Content);
-            Assert.False(button.IsVisible);
-        }
-        finally
-        {
-            LogSharing.Register(null);
-        }
+        await view.CopyReportAsync();
+
+        Assert.Contains($"{AppIdentity.Name} {AppVersion.Display}", copied, StringComparison.Ordinal);
+        Assert.Contains("ОС: ", copied, StringComparison.Ordinal);
+        Assert.Contains("строка лога", copied, StringComparison.Ordinal);
+        var status = view.FindControl<TextBlock>("ReportStatusText")!;
+        Assert.True(status.IsVisible);
+        Assert.Equal(ProblemReportTexts.CopyStatus, status.Text);
     }
 
     [Fact]
-    public void Кнопка_Поделиться_Логом_Видна_При_Зарегистрированном_Делегате()
+    public async Task Копирование_При_Отказе_Буфера_Показывает_Статус()
     {
-        // F9: Android-голова регистрирует шаринг при старте, и кнопка становится видимой.
-        try
-        {
-            LogSharing.Register(() => Result.Ok());
-            var view = new AboutView();
-            var button = view.FindControl<Button>("ShareLogButton");
+        using var workspace = new ReportWorkspace();
+        var view = new AboutView { ReportBuilder = workspace.Builder() };
+        view.ClipboardWriter = _ => throw new InvalidOperationException("буфер недоступен");
 
-            Assert.NotNull(button);
-            Assert.True(button!.IsVisible);
-        }
-        finally
-        {
-            LogSharing.Register(null);
-        }
+        await view.CopyReportAsync();
+
+        var status = view.FindControl<TextBlock>("ReportStatusText")!;
+        Assert.True(status.IsVisible);
+        Assert.Equal(ProblemReportTexts.CopyFailedStatus, status.Text);
     }
 
     [Fact]
-    public void LogSharing_Без_Делегата_Недоступен()
+    public async Task Отправка_Отчёта_Вызывает_Канал_И_Показывает_Статус()
     {
-        try
-        {
-            LogSharing.Register(null);
-            Assert.False(LogSharing.IsAvailable);
-            Assert.False(LogSharing.Share().IsSuccess);
-        }
-        finally
-        {
-            LogSharing.Register(null);
-        }
-    }
+        using var workspace = new ReportWorkspace();
+        ProblemReport? sent = null;
+        var copied = string.Empty;
 
-    [Fact]
-    public void LogSharing_Вызывает_Зарегистрированный_Делегат()
-    {
-        var called = false;
         try
         {
-            LogSharing.Register(() =>
+            ProblemReportChannel.Register(
+                report =>
+                {
+                    sent = report;
+                    return Result<string>.Ok(ProblemReportTexts.SendOpened(report));
+                },
+                null);
+
+            var view = new AboutView { ReportBuilder = workspace.Builder() };
+            view.ClipboardWriter = text =>
             {
-                called = true;
-                return Result.Ok();
-            });
+                copied = text;
+                return Task.CompletedTask;
+            };
 
-            var result = LogSharing.Share();
+            await view.SendReportAsync();
 
-            Assert.True(called);
-            Assert.True(result.IsSuccess);
+            Assert.NotNull(sent);
+            Assert.Equal(ProblemReportTexts.Recipient, sent!.Recipient);
+            Assert.Equal(sent.Body, copied);
+            var status = view.FindControl<TextBlock>("ReportStatusText")!;
+            Assert.True(status.IsVisible);
+            Assert.Equal(ProblemReportTexts.SendOpened(sent), status.Text);
+            Assert.Contains(ProblemReportTexts.Recipient, status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains(sent.ArchivePath, status.Text ?? string.Empty, StringComparison.Ordinal);
         }
         finally
         {
-            LogSharing.Register(null);
+            ProblemReportChannel.Register(null, null);
         }
     }
 
     [Fact]
-    public async Task Кнопка_Поделиться_Логом_Вызывает_Делегат()
+    public async Task Отправка_Отчёта_При_Отказе_Канала_Оставляет_Сведения_В_Буфере()
     {
-        var called = false;
+        using var workspace = new ReportWorkspace();
+        var copied = string.Empty;
+
         try
         {
-            LogSharing.Register(() =>
+            ProblemReportChannel.Register(null, null);
+
+            var view = new AboutView { ReportBuilder = workspace.Builder() };
+            view.ClipboardWriter = text =>
             {
-                called = true;
-                return Result.Ok();
-            });
-            var view = new AboutView();
+                copied = text;
+                return Task.CompletedTask;
+            };
+
+            await view.SendReportAsync();
+
+            var status = view.FindControl<TextBlock>("ReportStatusText")!;
+            var archive = workspace.ExpectedArchivePath;
+            Assert.True(status.IsVisible);
+            Assert.Contains("Почтовое приложение недоступно", status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains(ProblemReportTexts.Recipient, status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains(archive, status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains("ОС: ", copied, StringComparison.Ordinal);
+        }
+        finally
+        {
+            ProblemReportChannel.Register(null, null);
+        }
+    }
+
+    [Fact]
+    public async Task Поделиться_Логом_Вызывает_Канал_И_Показывает_Статус()
+    {
+        using var workspace = new ReportWorkspace();
+        string? sharedPath = null;
+
+        try
+        {
+            ProblemReportChannel.Register(
+                null,
+                (logPath, _) =>
+                {
+                    sharedPath = logPath;
+                    return Result<string>.Ok(ProblemReportTexts.ShareLogOpened(logPath));
+                });
+
+            var view = new AboutView { ReportBuilder = workspace.Builder() };
 
             await view.ShareLogAsync();
 
-            Assert.True(called);
+            Assert.Equal(workspace.LogFile, sharedPath);
+            var status = view.FindControl<TextBlock>("ReportStatusText")!;
+            Assert.True(status.IsVisible);
+            Assert.Equal(ProblemReportTexts.ShareLogOpened(workspace.LogFile), status.Text);
         }
         finally
         {
-            LogSharing.Register(null);
+            ProblemReportChannel.Register(null, null);
         }
+    }
+
+    [Fact]
+    public async Task Поделиться_Логом_При_Отказе_Канала_Копирует_Хвост_Лога_В_Буфер()
+    {
+        using var workspace = new ReportWorkspace("первая строка\nпоследняя строка");
+        var copied = string.Empty;
+
+        try
+        {
+            ProblemReportChannel.Register(
+                null,
+                (_, _) => Result<string>.Fail(ProblemReportTexts.MailUnavailable));
+
+            var view = new AboutView { ReportBuilder = workspace.Builder() };
+            view.ClipboardWriter = text =>
+            {
+                copied = text;
+                return Task.CompletedTask;
+            };
+
+            await view.ShareLogAsync();
+
+            Assert.Contains("последняя строка", copied, StringComparison.Ordinal);
+            var status = view.FindControl<TextBlock>("ReportStatusText")!;
+            Assert.True(status.IsVisible);
+            Assert.Contains("Почтовое приложение недоступно", status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains("Хвост лога скопирован", status.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains(workspace.LogFile, status.Text ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            ProblemReportChannel.Register(null, null);
+        }
+    }
+
+    [Fact]
+    public async Task Поделиться_Логом_Без_Файла_Лога_Показывает_Статус()
+    {
+        using var workspace = new ReportWorkspace();
+        File.Delete(workspace.LogFile);
+
+        var view = new AboutView { ReportBuilder = workspace.Builder() };
+        await view.ShareLogAsync();
+
+        var status = view.FindControl<TextBlock>("ReportStatusText")!;
+        Assert.True(status.IsVisible);
+        Assert.Equal(ProblemReportTexts.LogNotFound, status.Text);
     }
 
     [Fact]
@@ -447,5 +576,63 @@ public sealed class AboutViewTests
         var directory = Path.GetDirectoryName(typeof(AboutViewTests).Assembly.Location)!;
 
         return File.ReadAllText(Path.Combine(directory, "Views", name));
+    }
+
+    /// <summary>Временный каталог с логом и сборщиком отчёта на поддельных часах.</summary>
+    private sealed class ReportWorkspace : IDisposable
+    {
+        /// <summary>Момент сборки для имени архива.</summary>
+        private static readonly DateTimeOffset Moment = new(2026, 12, 27, 10, 11, 12, TimeSpan.Zero);
+
+        /// <summary>Создаёт каталог и файл текущего лога.</summary>
+        /// <param name="logText">Содержимое лога.</param>
+        public ReportWorkspace(string logText = "строка лога")
+        {
+            Directory = Path.Combine(Path.GetTempPath(), "goengine-report-tests", Guid.NewGuid().ToString("N"));
+            _ = System.IO.Directory.CreateDirectory(Directory);
+            LogFile = Path.Combine(Directory, FileLogWriter.FilePrefix + "20261227" + FileLogWriter.FileExtension);
+            File.WriteAllText(LogFile, logText);
+        }
+
+        /// <summary>Каталог логов теста.</summary>
+        public string Directory { get; }
+
+        /// <summary>Файл текущего лога теста.</summary>
+        public string LogFile { get; }
+
+        /// <summary>Ожидаемое имя архива по поддельным часам.</summary>
+        public string ExpectedArchivePath =>
+            Path.Combine(Directory, ProblemReportTexts.ArchivePrefix + "20261227-101112.zip");
+
+        /// <summary>Сборщик отчёта с явным контекстом теста.</summary>
+        /// <returns>Построитель отчёта.</returns>
+        public ProblemReportBuilder Builder() => new(
+            new TestClock(Moment),
+            new ProblemReportContext
+            {
+                LogDirectory = Directory,
+                CurrentLogFile = LogFile,
+                Settings = AppSettings.Default,
+                Theme = "светлая"
+            });
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            try
+            {
+                if (System.IO.Directory.Exists(Directory))
+                {
+                    System.IO.Directory.Delete(Directory, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+                // Временный каталог мог остаться занятым: уборка теста не влияет на результат.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 }

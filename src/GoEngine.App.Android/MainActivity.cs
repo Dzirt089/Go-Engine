@@ -140,7 +140,7 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         _exitRequestedHandler = ExitGame;
         global::GoEngine.App.App.ExitRequested = _exitRequestedHandler;
 
-        global::GoEngine.App.Services.LogSharing.Register(ShareLog);
+        global::GoEngine.App.Services.Reporting.ProblemReportChannel.Register(SendReport, ShareLog);
     }
 
     /// <summary>Создаёт звук активности и освобождает прежний проигрыватель приложения.</summary>
@@ -500,19 +500,78 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         global::GoEngine.App.App.UpdateDownloadDirectory = Path.Combine(root, "updates");
     }
 
+    /// <summary>Открывает системный выбор почтового приложения с архивом отчёта во вложении.</summary>
+    /// <param name="package">Пакет отчёта с zip-архивом в каталоге логов.</param>
+    /// <returns>Текст статуса для игрока или причина отказа словами.</returns>
+    /// <remarks>
+    /// Архив лежит в каталоге логов приложения на внешнем носителе, поэтому прямой
+    /// <c>file://</c> запрещён с Android 7: ссылку отдаёт <c>FileProvider</c>, чей путь
+    /// <c>logs/</c> объявлен в <c>Resources/xml/file_paths.xml</c>. Адрес и тема кладутся
+    /// в <c>EXTRA_EMAIL</c>/<c>EXTRA_SUBJECT</c>, краткий отчёт — в <c>EXTRA_TEXT</c>.
+    /// </remarks>
+    private static global::GoEngine.Core.Result<string> SendReport(
+        global::GoEngine.App.Services.Reporting.ProblemReport package)
+    {
+        try
+        {
+            var context = global::Android.App.Application.Context;
+            var file = new Java.IO.File(package.ArchivePath);
+            var authority = context.PackageName + ".fileprovider";
+            var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(context, authority, file);
+            var intent = new Intent(Intent.ActionSend);
+            intent.SetType("application/zip");
+            intent.PutExtra(Intent.ExtraEmail, new[] { package.Recipient });
+            intent.PutExtra(Intent.ExtraSubject, package.Subject);
+            intent.PutExtra(Intent.ExtraText, package.BriefBody);
+            intent.PutExtra(Intent.ExtraStream, uri);
+            // ClipData нужен получателям на Android 10+: без него часть почтовых клиентов
+            // и системное меню не видят вложение и не получают grant на чтение URI (F9).
+            intent.ClipData = ClipData.NewUri(context.ContentResolver, "report", uri);
+            intent.AddFlags(ActivityFlags.GrantReadUriPermission);
+            intent.AddFlags(ActivityFlags.NewTask);
+            context.StartActivity(Intent.CreateChooser(
+                intent,
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.ReportChooserTitle));
+
+            return global::GoEngine.Core.Result<string>.Ok(
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.AndroidSendOpened(package));
+        }
+        catch (ActivityNotFoundException)
+        {
+            const string failure = "Нет приложения, чтобы отправить отчёт.";
+            LogReportFailure("Отправка отчёта", failure);
+            return global::GoEngine.Core.Result<string>.Fail(failure);
+        }
+        catch (Java.Lang.Exception exception)
+        {
+            var failure = $"Не удалось отправить отчёт: {exception.Message}";
+            LogReportFailure("Отправка отчёта", failure);
+            return global::GoEngine.Core.Result<string>.Fail(failure);
+        }
+    }
+
     /// <summary>Отдаёт лог системному меню «Поделиться» через <c>Intent.ActionSend</c>.</summary>
-    /// <returns>Успех или причина отказа словами.</returns>
+    /// <param name="logPath">Путь к файлу лога; пусто — найти текущий или последний.</param>
+    /// <param name="package">Пакет отчёта, если уже собран; на Android не используется.</param>
+    /// <returns>Текст статуса для игрока или причина отказа словами.</returns>
     /// <remarks>
     /// Файл лога лежит в каталоге приложения на внешнем носителе, поэтому прямой
     /// <c>file://</c> запрещён с Android 7: ссылку отдаёт <c>FileProvider</c>, чей путь
     /// <c>logs/</c> объявлен в <c>Resources/xml/file_paths.xml</c>.
     /// </remarks>
-    private static global::GoEngine.Core.Result ShareLog()
+    private static global::GoEngine.Core.Result<string> ShareLog(
+        string logPath,
+        global::GoEngine.App.Services.Reporting.ProblemReport? package)
     {
-        var path = CurrentLogFile();
-        if (path is null)
+        _ = package;
+        var path = !string.IsNullOrWhiteSpace(logPath)
+            ? logPath
+            : global::GoEngine.App.Services.Reporting.ProblemReportBuilder.FindCurrentLogFile();
+
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            return global::GoEngine.Core.Result.Fail("Файл лога не найден.");
+            const string missing = "Файл лога не найден.";
+            return global::GoEngine.Core.Result<string>.Fail(missing);
         }
 
         try
@@ -527,43 +586,36 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
             // ClipData нужен получателям на Android 10+: без него часть почтовых клиентов
             // и системное меню не видят вложение и не получают grant на чтение URI (F9).
             intent.ClipData = ClipData.NewUri(context.ContentResolver, "log", uri);
-            intent.PutExtra(Intent.ExtraSubject, $"Лог {global::GoEngine.App.Services.AppIdentity.Name}");
+            intent.PutExtra(Intent.ExtraSubject, global::GoEngine.App.Services.Reporting.ProblemReportTexts.LogSubject);
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
             intent.AddFlags(ActivityFlags.NewTask);
-            context.StartActivity(Intent.CreateChooser(intent, "Поделиться логом"));
+            context.StartActivity(Intent.CreateChooser(
+                intent,
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.LogChooserTitle));
 
-            return global::GoEngine.Core.Result.Ok();
+            return global::GoEngine.Core.Result<string>.Ok(
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.AndroidShareLogOpened());
         }
         catch (ActivityNotFoundException)
         {
-            return global::GoEngine.Core.Result.Fail("Нет приложения, чтобы поделиться логом.");
+            const string failure = "Нет приложения, чтобы поделиться логом.";
+            LogReportFailure("Отправка лога", failure);
+            return global::GoEngine.Core.Result<string>.Fail(failure);
         }
         catch (Java.Lang.Exception exception)
         {
-            return global::GoEngine.Core.Result.Fail($"Не удалось поделиться логом: {exception.Message}");
+            var failure = $"Не удалось поделиться логом: {exception.Message}";
+            LogReportFailure("Отправка лога", failure);
+            return global::GoEngine.Core.Result<string>.Fail(failure);
         }
     }
 
-    /// <summary>Находит текущий или последний файл лога.</summary>
-    /// <returns>Полный путь к файлу или <c>null</c>, если логов нет.</returns>
-    private static string? CurrentLogFile()
-    {
-        var current = global::GoEngine.App.Services.Logging.AppLog.CurrentFile;
-        if (!string.IsNullOrWhiteSpace(current) && File.Exists(current))
-        {
-            return current;
-        }
-
-        var directory = global::GoEngine.App.Services.Logging.AppLog.Directory;
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
-        {
-            return null;
-        }
-
-        return new DirectoryInfo(directory)
-            .GetFiles("*.log")
-            .OrderByDescending(file => file.LastWriteTimeUtc)
-            .FirstOrDefault()
-            ?.FullName;
-    }
+    /// <summary>Пишет отказ канала отчёта в лог приложения.</summary>
+    /// <param name="operation">Что выполнялось.</param>
+    /// <param name="reason">Причина отказа словами.</param>
+    private static void LogReportFailure(string operation, string reason) =>
+        global::GoEngine.App.Services.Logging.AppLogMessages.ReportChannelFailed(
+            global::GoEngine.App.Services.Logging.AppLog.For("MainActivity"),
+            operation,
+            reason);
 }

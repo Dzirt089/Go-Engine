@@ -175,6 +175,26 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1053, Level = LogLevel.Information, Message = "Обновление {Version} скачано: {Path}")]
     public static partial void UpdateDownloaded(ILogger logger, string version, string path);
 
+    /// <summary>Не удалось собрать отчёт о проблеме.</summary>
+    [LoggerMessage(EventId = 1060, Level = LogLevel.Warning, Message = "Отчёт о проблеме не собран: {Reason}")]
+    public static partial void ReportBuildFailed(ILogger logger, string reason);
+
+    /// <summary>Платформенный канал отчёта о проблеме вернул отказ или исключение.</summary>
+    [LoggerMessage(EventId = 1061, Level = LogLevel.Warning, Message = "Канал отчёта о проблеме ({Operation}) не сработал: {Reason}")]
+    public static partial void ReportChannelFailed(ILogger logger, string operation, string reason);
+
+    /// <summary>Отчёт о проблеме сохранён в архив.</summary>
+    [LoggerMessage(EventId = 1062, Level = LogLevel.Information, Message = "Отчёт о проблеме сохранён: {Archive}, логов {LogCount}")]
+    public static partial void ReportSaved(ILogger logger, string archive, int logCount);
+
+    /// <summary>Файл лога не добавлен в архив отчёта (занят или недоступен).</summary>
+    [LoggerMessage(EventId = 1063, Level = LogLevel.Warning, Message = "Лог {LogFile} не добавлен в отчёт: {Reason}")]
+    public static partial void ReportLogSkipped(ILogger logger, string logFile, string reason);
+
+    /// <summary>Хвост лога не прочитан для отчёта.</summary>
+    [LoggerMessage(EventId = 1064, Level = LogLevel.Warning, Message = "Хвост лога {LogFile} не прочитан: {Reason}")]
+    public static partial void ReportTailSkipped(ILogger logger, string logFile, string reason);
+
     /// <summary>Сбой в приложении.</summary>
     [LoggerMessage(EventId = 1090, Level = LogLevel.Critical, Message = "СБОЙ ({Source})")]
     public static partial void Crash(ILogger logger, string source, Exception exception);

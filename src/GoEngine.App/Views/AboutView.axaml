@@ -102,6 +102,13 @@
       <Setter Property="LineHeight" Value="15" />
     </Style>
 
+    <!-- Статус действий с отчётом: под кнопками, читаем в обеих темах, переносится по ширине. -->
+    <Style Selector="TextBlock.about-status">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
   </UserControl.Styles>
 
   <ScrollViewer x:Name="AboutScroller"
@@ -206,8 +213,9 @@
                      Text="Проверка обновлений — по нажатию, без фоновой сети." />
         </StackPanel>
 
-        <!-- Действия карточки: проверка обновления — основная кнопка макета, копирование
-             сведений и логи — второстепенные; на телефоне они переносятся по ширине. -->
+        <!-- Действия карточки: проверка обновления и отправка отчёта — основные кнопки,
+             копирование сведений, шаринг лога и логи — второстепенные; на телефоне они
+             переносятся по ширине. -->
         <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
           <Button x:Name="CheckUpdatesButton"
                   Content="Проверить обновления"
@@ -223,8 +231,19 @@
                   Classes="app-action"
                   IsVisible="False"
                   Margin="0,0,8,8" />
+          <!-- Три кнопки отчёта всегда видимы и выглядят кнопками: отправка на почту,
+               копирование сведений и шаринг лога. Канал выбирает платформа, а при отказе
+               вид оставляет сведения в буфере и показывает статус ниже. -->
+          <Button x:Name="SendReportButton"
+                  Content="Отправить отчёт на почту"
+                  Classes="app-primary"
+                  Margin="0,0,8,8" />
           <Button x:Name="CopyReportButton"
                   Content="Скопировать сведения о проблеме"
+                  Classes="app-action"
+                  Margin="0,0,8,8" />
+          <Button x:Name="ShareLogButton"
+                  Content="Поделиться логом"
                   Classes="app-action"
                   Margin="0,0,8,8" />
           <Button x:Name="OpenLogsButton"
@@ -232,13 +251,14 @@
                   Classes="app-ghost"
                   IsVisible="False"
                   Margin="0,0,8,8" />
-          <!-- Шаринг лога через системное меню Android; без зарегистрированного действия скрыт. -->
-          <Button x:Name="ShareLogButton"
-                  Content="Поделиться логом"
-                  Classes="app-ghost"
-                  IsVisible="False"
-                  Margin="0,0,8,8" />
         </WrapPanel>
+
+        <!-- Статус последнего действия с отчётом: что произошло и куда сохранён архив. -->
+        <TextBlock x:Name="ReportStatusText"
+                   Classes="about-status"
+                   TextWrapping="Wrap"
+                   IsVisible="False"
+                   AutomationProperties.LiveSetting="Polite" />
 
         <Button x:Name="CloseButton"
                 Content="Закрыть"
