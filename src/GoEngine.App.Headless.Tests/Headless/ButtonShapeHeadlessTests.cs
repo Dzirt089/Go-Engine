@@ -507,6 +507,7 @@ public sealed class ButtonShapeHeadlessTests
                     var cancel = area.FindControl<Button>("CancelButton")!;
 
                     Assert.True(view.IsSettingsShown, "настройки не открылись");
+                    Assert.True(save.IsFocused, "при открытии «Настроек» фокус не перешёл на «Сохранить»");
 
                     foreach (var button in new[] { save, cancel })
                     {

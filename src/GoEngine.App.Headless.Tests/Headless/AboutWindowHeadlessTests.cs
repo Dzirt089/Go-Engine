@@ -145,6 +145,32 @@ public sealed class AboutWindowHeadlessTests
         });
     }
 
+    [Fact]
+    public void Окно_О_Программе_Ставит_Фокус_На_Крестик_При_Открытии()
+    {
+        var updates = new UpdateViewModel(null);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = new AboutWindow(updates);
+
+            try
+            {
+                window.Show();
+                HeadlessScreen.Pump();
+
+                var close = window.FindControl<AboutView>("AboutArea")!.FindControl<Button>("AboutCloseIconButton")!;
+                Assert.True(close.IsFocused, "при открытии окна фокус не встал на крестик «О программе»");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     [Theory]
     [InlineData(920, 720)]
     [InlineData(380, 780)]

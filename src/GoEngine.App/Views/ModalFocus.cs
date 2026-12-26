@@ -32,6 +32,16 @@ internal sealed class ModalFocus
 
         if (first is not null)
         {
+            // Вложенные UserControl (SettingsView, AboutView) получают визуальное дерево только
+            // после первого прохода раскладки видимого слоя: до него кнопка ещё не привязана
+            // к TopLevel, Focus() молча возвращает false, и фокус остаётся на фоне (на 920×720
+            // «Настройки» оставляли фокус на шестерёнке, в «О программе» фокус терялся и Esc
+            // не срабатывал). Синхронная раскладка делает фокус детерминированным.
+            if (overlay.IsAttachedToVisualTree())
+            {
+                overlay.UpdateLayout();
+            }
+
             first.Focus(NavigationMethod.Tab);
         }
     }

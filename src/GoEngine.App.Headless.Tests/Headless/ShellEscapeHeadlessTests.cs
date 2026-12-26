@@ -82,6 +82,53 @@ public sealed class ShellEscapeHeadlessTests
         });
     }
 
+    [Fact]
+    public void Escape_Сразу_Закрывает_О_Программе_Из_Меню()
+    {
+        // Регрессия UI/UX задачи 4: после клика по строке «О программе» фокус терялся на окне,
+        // и Esc не доходил до ShellView.OnKeyDown — карточка закрывалась только после Tab.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var shell = new ShellViewModel(
+            settings,
+            new MainViewModel(settings, new Random(TestViewModel.Seed)),
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            shell.ShowMenu();
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var aboutRow = view.MenuArea!.FindControl<Button>("AboutRow")!;
+                HeadlessScreen.Click(window, aboutRow);
+                HeadlessScreen.Pump();
+
+                Assert.True(view.IsAboutShown, "«О программе» не открылось кликом по строке меню");
+
+                var close = view.FindControl<AboutView>("AboutArea")!.FindControl<Button>("AboutCloseIconButton")!;
+                Assert.True(close.IsFocused, "фокус не встал на крестик «О программе» сразу после открытия");
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+                window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+                HeadlessScreen.Pump();
+
+                Assert.False(view.IsAboutShown, "Esc сразу после открытия не закрыл «О программе»");
+                Assert.True(aboutRow.IsFocused, "фокус не вернулся на строку «О программе»");
+            }
+            finally
+            {
+                global::GoEngine.App.App.KeepScreenOn = false;
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Карточка главного экрана по имени из разметки.</summary>
     private static Button Card(ShellView view, string name)
     {

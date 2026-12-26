@@ -251,6 +251,48 @@ public sealed class ModalFocusHeadlessTests
     }
 
     [Fact]
+    public void Окно_О_Программе_Захватывает_Фокус_На_Крестике_И_Возвращает_Его()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var shell = CreateShell(settings);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            shell.ShowMenu();
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var close = view.FindControl<AboutView>("AboutArea")!.FindControl<Button>("AboutCloseIconButton")!;
+                var initiator = view.MenuArea!.FindControl<Button>("AboutRow")!;
+
+                initiator.Focus(NavigationMethod.Tab);
+                HeadlessScreen.Pump();
+                Assert.True(initiator.IsFocused, "строка «О программе» не получила фокус");
+
+                view.ShowAbout();
+                HeadlessScreen.Pump();
+
+                Assert.True(view.IsAboutShown, "«О программе» не открылось");
+                Assert.True(close.IsFocused, "фокус не перешёл на крестик «О программе»");
+
+                view.HideAbout();
+                HeadlessScreen.Pump();
+
+                Assert.False(view.IsAboutShown, "«О программе» не закрылось");
+                Assert.True(initiator.IsFocused, "фокус не вернулся к строке «О программе»");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Подтверждение_Выхода_Из_Сети_Захватывает_Фокус_И_Возвращает_Его()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);

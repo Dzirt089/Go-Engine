@@ -73,6 +73,9 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Фокус подтверждения выхода из сети: захват, удержание и возврат.</summary>
     private readonly ModalFocus _networkLeaveFocus = new();
+
+    /// <summary>Фокус экрана «О программе»: захват на крестике, удержание и возврат в меню.</summary>
+    private readonly ModalFocus _aboutFocus = new();
     private readonly AboutView? _aboutArea;
     private readonly UpdateBanner? _updateBanner;
 
@@ -430,11 +433,24 @@ public sealed partial class ShellView : UserControl
     {
         _aboutArea?.Refresh();
 
-        ShowOverlay(_aboutOverlay);
+        // Слой показываем до захвата фокуса, а содержимое под ним прячем после: иначе строка
+        // меню с фокусом исчезает из кадра раньше, чем ModalFocus запомнит её для возврата.
+        if (_aboutOverlay is not null)
+        {
+            _aboutOverlay.IsVisible = true;
+        }
+
+        _aboutFocus.Show(_aboutOverlay, _aboutArea?.FindControl<Button>("AboutCloseIconButton"));
+        UpdateContentVisibility();
     }
 
     /// <summary>Закрывает экран «О программе»: игрок возвращается в раздел «Меню».</summary>
-    public void HideAbout() => HideOverlay(_aboutOverlay);
+    public void HideAbout()
+    {
+        // Сначала возвращаем содержимое раздела в кадр, потом фокус — строке «О программе».
+        HideOverlay(_aboutOverlay);
+        _aboutFocus.Hide(_aboutOverlay);
+    }
 
     /// <summary>Показывает словарь терминов вложенным экраном раздела «Обучение».</summary>
     public void ShowGlossary() => ShowOverlay(_glossaryOverlay);

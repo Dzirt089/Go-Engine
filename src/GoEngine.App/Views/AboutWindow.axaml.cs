@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using GoEngine.App.ViewModels;
 using GoEngine.Core;
@@ -13,6 +14,9 @@ namespace GoEngine.App.Views;
 /// </remarks>
 public sealed partial class AboutWindow : Window
 {
+    /// <summary>Общий экран сведений внутри окна.</summary>
+    private readonly AboutView _about;
+
     /// <summary>Создаёт окно «О программе» с готовой моделью обновления.</summary>
     /// <param name="updates">Модель обновления, которую показывают общий вид и кнопки обновления.</param>
     /// <exception cref="ArgumentNullException">Модель обновления не задана.</exception>
@@ -27,6 +31,7 @@ public sealed partial class AboutWindow : Window
             throw new DomainException("В окне «О программе» нет экрана сведений: разметка повреждена.");
         }
 
+        _about = about;
         about.Attach(updates);
         about.CloseRequested += OnCloseRequested;
 
@@ -37,6 +42,24 @@ public sealed partial class AboutWindow : Window
         {
             closeButton.IsDefault = true;
             closeButton.IsCancel = true;
+        }
+    }
+
+    /// <summary>При открытии переводит фокус на крестик карточки — как в оверлее «О программе».</summary>
+    /// <param name="e">Признак события открытия; не используется.</param>
+    /// <remarks>
+    /// Вложенный AboutView получает визуальное дерево только после первого прохода раскладки
+    /// окна, поэтому раскладка вызывается синхронно до Focus(): иначе клавиатурный фокус
+    /// оставался бы на окне, а не на открытой карточке.
+    /// </remarks>
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+
+        if (_about.FindControl<Button>("AboutCloseIconButton") is { } close)
+        {
+            UpdateLayout();
+            close.Focus(NavigationMethod.Tab);
         }
     }
 
