@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using GoEngine.AI;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
@@ -292,7 +293,7 @@ public sealed class AboutViewTests
             return Task.CompletedTask;
         };
 
-        await view.CopyReportAsync();
+        await CompleteReportActionAsync(view, view.CopyReportAsync);
 
         Assert.Contains($"{AppIdentity.Name} {AppVersion.Display}", copied, StringComparison.Ordinal);
         Assert.Contains("ОС: ", copied, StringComparison.Ordinal);
@@ -309,7 +310,7 @@ public sealed class AboutViewTests
         var view = new AboutView { ReportBuilder = workspace.Builder() };
         view.ClipboardWriter = _ => throw new InvalidOperationException("буфер недоступен");
 
-        await view.CopyReportAsync();
+        await CompleteReportActionAsync(view, view.CopyReportAsync);
 
         var status = view.FindControl<TextBlock>("ReportStatusText")!;
         Assert.True(status.IsVisible);
@@ -340,7 +341,7 @@ public sealed class AboutViewTests
                 return Task.CompletedTask;
             };
 
-            await view.SendReportAsync();
+            await CompleteReportActionAsync(view, view.SendReportAsync);
 
             Assert.NotNull(sent);
             Assert.Equal(ProblemReportTexts.Recipient, sent!.Recipient);
@@ -374,7 +375,7 @@ public sealed class AboutViewTests
                 return Task.CompletedTask;
             };
 
-            await view.SendReportAsync();
+            await CompleteReportActionAsync(view, view.SendReportAsync);
 
             var status = view.FindControl<TextBlock>("ReportStatusText")!;
             var archive = workspace.ExpectedArchivePath;
@@ -408,7 +409,7 @@ public sealed class AboutViewTests
 
             var view = new AboutView { ReportBuilder = workspace.Builder() };
 
-            await view.ShareLogAsync();
+            await CompleteReportActionAsync(view, view.ShareLogAsync);
 
             Assert.Equal(workspace.LogFile, sharedPath);
             var status = view.FindControl<TextBlock>("ReportStatusText")!;
@@ -440,7 +441,7 @@ public sealed class AboutViewTests
                 return Task.CompletedTask;
             };
 
-            await view.ShareLogAsync();
+            await CompleteReportActionAsync(view, view.ShareLogAsync);
 
             Assert.Contains("последняя строка", copied, StringComparison.Ordinal);
             var status = view.FindControl<TextBlock>("ReportStatusText")!;
@@ -462,7 +463,7 @@ public sealed class AboutViewTests
         File.Delete(workspace.LogFile);
 
         var view = new AboutView { ReportBuilder = workspace.Builder() };
-        await view.ShareLogAsync();
+        await CompleteReportActionAsync(view, view.ShareLogAsync);
 
         var status = view.FindControl<TextBlock>("ReportStatusText")!;
         Assert.True(status.IsVisible);
@@ -566,6 +567,35 @@ public sealed class AboutViewTests
         Assert.Contains("ColumnSpacing=\"12\"", header.Value, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AboutTitle\"", header.Groups["body"].Value, StringComparison.Ordinal);
         Assert.DoesNotContain("Orientation=\"Horizontal\"", header.Groups["body"].Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>Ждёт фоновую сборку отчёта и публикацию статуса в UI-потоке.</summary>
+    /// <param name="view">Экран «О программе».</param>
+    /// <param name="action">Действие вида.</param>
+    /// <returns>Задача ожидания.</returns>
+    /// <remarks>
+    /// Сборка отчёта уходит в <c>Task.Run</c>, а буфер и статус публикуются через
+    /// <c>Dispatcher.UIThread.Post</c>; у отказа общего доступа к логу хвост читается
+    /// отдельным фоновым шагом. Проверка без окна ждёт задачу и прокручивает очередь
+    /// диспетчера, пока статус не появится, — с конечным сроком, как в headless-тестах.
+    /// </remarks>
+    private static async Task CompleteReportActionAsync(AboutView view, Func<Task> action)
+    {
+        await action();
+
+        for (var attempt = 0; attempt < 400; attempt++)
+        {
+            Dispatcher.UIThread.RunJobs();
+
+            if (view.FindControl<TextBlock>("ReportStatusText") is { IsVisible: true, Text.Length: > 0 })
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail("статус отчёта о проблеме не появился за отведённое время");
     }
 
     /// <summary>Читает разметку экрана из каталога тестовой сборки.</summary>

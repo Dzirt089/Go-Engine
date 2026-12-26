@@ -191,7 +191,7 @@ public sealed class AboutWindowHeadlessTests
     }
 
     [Fact]
-    public void Кнопки_Отчёта_И_Статус_Видны_И_Кликабельны_На_380x780()
+    public async Task Кнопки_Отчёта_И_Статус_Видны_И_Кликабельны_На_380x780()
     {
         // Задача 3: на узком экране все три кнопки отчёта и статус под ними видны целиком,
         // не обрезаны и нажимаются; статус обновляется после действия.
@@ -205,7 +205,7 @@ public sealed class AboutWindowHeadlessTests
         {
             using var session = HeadlessSession.Start();
 
-            session.Run(() =>
+            session.Run(async () =>
             {
                 var view = new AboutView
                 {
@@ -249,9 +249,11 @@ public sealed class AboutWindowHeadlessTests
 
                     var copy = view.FindControl<Button>("CopyReportButton")!;
                     copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    HeadlessScreen.Pump();
 
                     var status = view.FindControl<TextBlock>("ReportStatusText")!;
+                    await HeadlessScreen.WaitAsync(
+                        () => status.IsVisible && status.Text == ProblemReportTexts.CopyStatus,
+                        "статус копирования отчёта не появился");
                     var statusRect = ToWindow(status, window);
 
                     Assert.True(status.IsVisible);

@@ -77,17 +77,20 @@ public sealed class ProblemReportBuilder
                     + now.ToString(ArchiveStampFormat, CultureInfo.InvariantCulture)
                     + ".zip");
 
-            var included = WriteArchive(archivePath, context, now, currentLog, candidates);
-            var brief = ComposeBrief(now, archivePath, included);
+            // Хвост читается один раз, и текст отчёта собирается один раз: он же уходит
+            // в report.txt архива и в буфер обмена, поэтому разойтись они не могут.
+            var tail = currentLog is null ? [] : ReadTail(currentLog);
+            var written = WriteArchive(archivePath, context, now, currentLog, candidates, tail);
+            var brief = ComposeBrief(now, archivePath, written.Included);
             var report = new ProblemReport(
                 ProblemReportTexts.Recipient,
                 ProblemReportTexts.ReportSubject,
-                ComposeBody(context, now, currentLog, included, currentLog is null ? [] : ReadTail(currentLog)),
+                written.Body,
                 brief,
                 archivePath,
-                included);
+                written.Included);
 
-            AppLogMessages.ReportSaved(_log, archivePath, included.Count);
+            AppLogMessages.ReportSaved(_log, archivePath, written.Included.Count);
 
             return Result<ProblemReport>.Ok(report);
         }
@@ -265,13 +268,15 @@ public sealed class ProblemReportBuilder
     /// <param name="now">Момент сборки.</param>
     /// <param name="currentLog">Текущий лог для хвоста.</param>
     /// <param name="candidates">Файлы логов-кандидатов.</param>
-    /// <returns>Фактически попавшие в архив файлы логов.</returns>
-    private IReadOnlyList<string> WriteArchive(
+    /// <param name="tail">Уже прочитанный хвост текущего лога.</param>
+    /// <returns>Фактически попавшие в архив файлы логов и текст <c>report.txt</c>.</returns>
+    private (IReadOnlyList<string> Included, string Body) WriteArchive(
         string archivePath,
         ProblemReportContext context,
         DateTimeOffset now,
         string? currentLog,
-        IReadOnlyList<string> candidates)
+        IReadOnlyList<string> candidates,
+        IReadOnlyList<string> tail)
     {
         List<string> included = [];
 
@@ -283,8 +288,10 @@ public sealed class ProblemReportBuilder
                 {
                     try
                     {
-                        var entry = archive.CreateEntry(Path.GetFileName(file));
+                        // Файл открывается до создания записи: при отказе чтения в архиве
+                        // не останется пустого файла с именем лога.
                         using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        var entry = archive.CreateEntry(Path.GetFileName(file));
                         using var output = entry.Open();
                         input.CopyTo(output);
                         included.Add(file);
@@ -295,14 +302,13 @@ public sealed class ProblemReportBuilder
                     }
                 }
 
-                var tail = currentLog is null ? [] : ReadTail(currentLog);
                 var body = ComposeBody(context, now, currentLog, included, tail);
                 var reportEntry = archive.CreateEntry(ProblemReportTexts.ReportEntryName);
                 using var writer = new StreamWriter(reportEntry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 writer.Write(body);
-            }
 
-            return included.AsReadOnly();
+                return (included.AsReadOnly(), body);
+            }
         }
         catch
         {
@@ -454,7 +460,8 @@ public sealed class ProblemReportBuilder
             $"Файл архива: {archivePath}"
         ];
 
-        return string.Join(Environment.NewLine, lines);
+        // Тело письма, как и report.txt, не должно нести домашний путь пользователя.
+        return LogSanitizer.RedactUserProfile(string.Join(Environment.NewLine, lines));
     }
 
     /// <summary>Удаляет недописанный архив, не мешая исходной ошибке.</summary>

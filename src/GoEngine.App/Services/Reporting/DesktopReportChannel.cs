@@ -92,7 +92,9 @@ public sealed class DesktopReportChannel
         }
 
         lines.Add("Приложите этот файл к письму.");
-        return string.Join(Environment.NewLine, lines);
+
+        // В письмо не должен уходить домашний каталог пользователя (как и в report.txt).
+        return LogSanitizer.RedactUserProfile(string.Join(Environment.NewLine, lines));
     }
 
     /// <summary>Запускает ссылку через системную оболочку.</summary>

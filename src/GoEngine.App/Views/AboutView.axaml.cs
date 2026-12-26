@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
@@ -209,20 +210,33 @@ public sealed partial class AboutView : UserControl
         _ = ViewTasks.RunAsync(CopyReportAsync, _log, "Копирование сведений о проблеме");
     }
 
-    /// <summary>Собирает полный отчёт и кладёт его в буфер обмена.</summary>
+    /// <summary>Собирает полный отчёт в фоне и кладёт его в буфер обмена в UI-потоке.</summary>
     /// <returns>Задача действия.</returns>
+    /// <remarks>
+    /// Чтение логов и сжатие архива уходят в <see cref="Task.Run(Action)"/>: на Android сборка
+    /// отчёта занимает заметное время, и синхронный вызов замораживал бы интерфейс
+    /// (<c>backend.md</c>, п. 6). Публикация результата — через <c>Dispatcher.UIThread.Post</c>:
+    /// продолжение после <c>await</c> в UI-контексте гарантией не считается (D-129).
+    /// </remarks>
     internal async Task CopyReportAsync()
     {
-        var built = ReportBuilder.Build();
+        var built = await Task.Run(() => ReportBuilder.Build()).ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() => FinishCopyReport(built));
+    }
 
+    /// <summary>Доводит копирование до конца в UI-потоке: текст в буфер и статус.</summary>
+    /// <param name="built">Результат фоновой сборки отчёта.</param>
+    private void FinishCopyReport(Result<ProblemReport> built)
+    {
         if (!built.IsSuccess || built.Value is not { } report)
         {
             SetStatus(built.Error ?? ProblemReportTexts.BuildFailed);
             return;
         }
 
-        var copied = await TryCopyToClipboardAsync(report.Body).ConfigureAwait(true);
-        SetStatus(copied ? ProblemReportTexts.CopyStatus : ProblemReportTexts.CopyFailedStatus);
+        StartCopyToClipboard(
+            report.Body,
+            copied => SetStatus(copied ? ProblemReportTexts.CopyStatus : ProblemReportTexts.CopyFailedStatus));
     }
 
     /// <summary>Собирает отчёт и открывает почтовую программу для отправки на адрес поддержки.</summary>
@@ -237,10 +251,20 @@ public sealed partial class AboutView : UserControl
 
     /// <summary>Отправляет отчёт через платформенный канал; при отказе оставляет сведения в буфере.</summary>
     /// <returns>Задача действия.</returns>
+    /// <remarks>
+    /// Сборка отчёта идёт в фоне одним вызовом <see cref="ProblemReportBuilder.Build()"/>; результат,
+    /// буфер обмена и статус публикуются в UI-потоке через <c>Dispatcher.UIThread.Post</c>.
+    /// </remarks>
     internal async Task SendReportAsync()
     {
-        var built = ReportBuilder.Build();
+        var built = await Task.Run(() => ReportBuilder.Build()).ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() => FinishSendReport(built));
+    }
 
+    /// <summary>Доводит отправку отчёта до конца в UI-потоке: буфер, канал и статус.</summary>
+    /// <param name="built">Результат фоновой сборки отчёта.</param>
+    private void FinishSendReport(Result<ProblemReport> built)
+    {
         if (!built.IsSuccess || built.Value is not { } report)
         {
             SetStatus(built.Error ?? ProblemReportTexts.BuildFailed);
@@ -249,21 +273,23 @@ public sealed partial class AboutView : UserControl
 
         // Текст копируется заранее: на Desktop почтовый клиент может не открыть вложение сам,
         // и буфер обмена — запасной путь отправить сведения даже без почтовой программы.
-        var copied = await TryCopyToClipboardAsync(report.Body).ConfigureAwait(true);
-        var result = InvokeChannel(() => ProblemReportChannel.SendReport(report), "Отправка отчёта о проблеме");
-
-        if (result.IsSuccess)
+        StartCopyToClipboard(report.Body, copied =>
         {
-            SetStatus(string.IsNullOrWhiteSpace(result.Value) ? ProblemReportTexts.SendOpened(report) : result.Value!);
-            return;
-        }
+            var result = InvokeChannel(() => ProblemReportChannel.SendReport(report), "Отправка отчёта о проблеме");
 
-        if (!string.IsNullOrWhiteSpace(result.Error))
-        {
-            ViewLogMessages.BackgroundOperationFailed(_log, "Отправка отчёта о проблеме", result.Error!);
-        }
+            if (result.IsSuccess)
+            {
+                SetStatus(string.IsNullOrWhiteSpace(result.Value) ? ProblemReportTexts.SendOpened(report) : result.Value!);
+                return;
+            }
 
-        SetStatus(copied ? ProblemReportTexts.SendFallback(report) : ProblemReportTexts.SendFallbackNoClipboard(report));
+            if (!string.IsNullOrWhiteSpace(result.Error))
+            {
+                ViewLogMessages.BackgroundOperationFailed(_log, "Отправка отчёта о проблеме", result.Error!);
+            }
+
+            SetStatus(copied ? ProblemReportTexts.SendFallback(report) : ProblemReportTexts.SendFallbackNoClipboard(report));
+        });
     }
 
     /// <summary>Отправляет лог через зарегистрированное платформенное действие.</summary>
@@ -280,16 +306,36 @@ public sealed partial class AboutView : UserControl
     /// <returns>Задача действия.</returns>
     internal async Task ShareLogAsync()
     {
+        var prepared = await Task.Run(PrepareShareLog).ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() => FinishShareLog(prepared.LogPath, prepared.Package));
+    }
+
+    /// <summary>Находит текущий лог и собирает пакет отчёта в фоне.</summary>
+    /// <returns>Путь к логу и пакет отчёта, если он собрался.</returns>
+    private (string? LogPath, ProblemReport? Package) PrepareShareLog()
+    {
         var logPath = ReportBuilder.FindLogFile();
 
+        if (logPath is null)
+        {
+            return (null, null);
+        }
+
+        var built = ReportBuilder.Build();
+        return (logPath, built.IsSuccess ? built.Value : null);
+    }
+
+    /// <summary>Вызывает канал отправки лога в UI-потоке; при отказе уводит чтение хвоста в фон.</summary>
+    /// <param name="logPath">Путь к файлу лога.</param>
+    /// <param name="package">Пакет отчёта, если он собран.</param>
+    private void FinishShareLog(string? logPath, ProblemReport? package)
+    {
         if (logPath is null)
         {
             SetStatus(ProblemReportTexts.LogNotFound);
             return;
         }
 
-        var built = ReportBuilder.Build();
-        var package = built.IsSuccess ? built.Value : null;
         var result = InvokeChannel(() => ProblemReportChannel.ShareLog(logPath, package), "Отправка лога");
 
         if (result.IsSuccess)
@@ -300,16 +346,35 @@ public sealed partial class AboutView : UserControl
 
         var error = result.Error ?? ProblemReportTexts.MailUnavailable;
         ViewLogMessages.BackgroundOperationFailed(_log, "Отправка лога", error);
+        _ = ViewTasks.RunAsync(
+            async () =>
+            {
+                // Запасной путь: хвост лога в буфер обмена, чтобы игрок мог вставить его в письмо
+                // даже без почтовой программы, открывающей файл. Чтение лога — тоже в фоне.
+                var tail = await Task.Run(() => ProblemReportBuilder.ReadTailLines(logPath)).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() => ApplyShareLogFallback(logPath, error, tail));
+            },
+            _log,
+            "Отправка лога");
+    }
 
-        // Запасной путь: хвост лога в буфер обмена, чтобы игрок мог вставить его в письмо
-        // даже без почтовой программы, открывающей файл.
-        var tail = ProblemReportBuilder.ReadTailLines(logPath);
-        var copied = tail.IsSuccess
-            && await TryCopyToClipboardAsync(string.Join(Environment.NewLine, tail.Value!)).ConfigureAwait(true);
+    /// <summary>Показывает отказ отправки лога и кладёт его хвост в буфер обмена в UI-потоке.</summary>
+    /// <param name="logPath">Путь к файлу лога.</param>
+    /// <param name="error">Причина отказа канала.</param>
+    /// <param name="tail">Прочитанный хвост лога или причина отказа чтения.</param>
+    private void ApplyShareLogFallback(string logPath, string error, Result<IReadOnlyList<string>> tail)
+    {
+        if (!tail.IsSuccess)
+        {
+            SetStatus(ProblemReportTexts.ShareLogFallback(logPath, error));
+            return;
+        }
 
-        SetStatus(copied
-            ? ProblemReportTexts.ShareLogFallbackWithClipboard(logPath, error)
-            : ProblemReportTexts.ShareLogFallback(logPath, error));
+        StartCopyToClipboard(
+            string.Join(Environment.NewLine, tail.Value!),
+            copied => SetStatus(copied
+                ? ProblemReportTexts.ShareLogFallbackWithClipboard(logPath, error)
+                : ProblemReportTexts.ShareLogFallback(logPath, error)));
     }
 
     /// <summary>Вызывает канал, ловя непредвиденное исключение в лог и статус.</summary>
@@ -329,32 +394,57 @@ public sealed partial class AboutView : UserControl
         }
     }
 
-    /// <summary>Пишет текст в буфер обмена выбранным способом.</summary>
+    /// <summary>Начинает копирование текста в буфер обмена и сообщает итог в UI-потоке.</summary>
     /// <param name="text">Текст для буфера.</param>
-    /// <returns><c>true</c>, если текст скопирован.</returns>
-    internal async Task<bool> TryCopyToClipboardAsync(string text)
+    /// <param name="onCompleted">Что сделать с итогом в UI-потоке.</param>
+    /// <remarks>
+    /// Вызывается в UI-потоке: только там доступны верхний уровень и буфер обмена. Продолжение
+    /// после ожидания записи публикуется обратно в UI-поток явно (D-129), поэтому обработчик
+    /// <paramref name="onCompleted"/> может трогать контролы.
+    /// </remarks>
+    private void StartCopyToClipboard(string text, Action<bool> onCompleted)
     {
+        ArgumentNullException.ThrowIfNull(onCompleted);
+
+        Task copy;
+
         try
         {
-            if (ClipboardWriter is { } writer)
-            {
-                await writer(text).ConfigureAwait(true);
-                return true;
-            }
-
-            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
-            {
-                throw new InvalidOperationException("буфер обмена недоступен");
-            }
-
-            await clipboard.SetTextAsync(text).ConfigureAwait(true);
-            return true;
+            copy = ClipboardWriter is { } writer
+                ? writer(text)
+                : TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
+                    ? clipboard.SetTextAsync(text)
+                    : throw new InvalidOperationException("буфер обмена недоступен");
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ViewLogMessages.BackgroundOperationFailed(_log, "Копирование в буфер обмена", exception.Message);
-            return false;
+            onCompleted(false);
+            return;
         }
+
+        _ = CompleteClipboardAsync(copy, onCompleted);
+    }
+
+    /// <summary>Дожидается записи в буфер обмена и возвращает итог в UI-поток.</summary>
+    /// <param name="copy">Задача записи в буфер.</param>
+    /// <param name="onCompleted">Что сделать с итогом в UI-потоке.</param>
+    /// <returns>Задача наблюдения.</returns>
+    private async Task CompleteClipboardAsync(Task copy, Action<bool> onCompleted)
+    {
+        var copied = true;
+
+        try
+        {
+            await copy.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ViewLogMessages.BackgroundOperationFailed(_log, "Копирование в буфер обмена", exception.Message);
+            copied = false;
+        }
+
+        Dispatcher.UIThread.Post(() => onCompleted(copied));
     }
 
     /// <summary>Показывает статус последнего действия под кнопками отчёта.</summary>
