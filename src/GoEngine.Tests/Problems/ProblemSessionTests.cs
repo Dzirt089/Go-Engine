@@ -94,6 +94,36 @@ public sealed class ProblemSessionTests
     }
 
     [Fact]
+    public void Повтор_ПослеОтмены_НеДублируетОтветыСоперника()
+    {
+        // Регрессия аудита режимов обучения: Back() снимал ход решающего, но не ответ соперника
+        // из списка _replies; повторное решение дописывало тот же ответ второй раз.
+        var problem = ProblemLibrary.ById("ts-008")!;
+        var session = new ProblemSession(problem);
+
+        Solve(session, problem);
+
+        var line = session.Replies.ToArray();
+        Assert.Equal(3, line.Length);
+
+        // Две отмены: вторая снимает ход решающего вместе с его ответом соперника.
+        Assert.True(session.Back());
+        Assert.True(session.Back());
+        Assert.Equal(2, session.Replies.Count);
+        Assert.Equal(line[..2], session.Replies);
+
+        var guard = 0;
+
+        while (session.State != ProblemState.Solved && guard++ < 10 && session.AcceptedMoves.Count > 0)
+        {
+            _ = session.Play(session.AcceptedMoves[0]);
+        }
+
+        Assert.Equal(ProblemState.Solved, session.State);
+        Assert.Equal(line, session.Replies);
+    }
+
+    [Fact]
     public void Перезапуск_ВозвращаетНачальнуюПозицию()
     {
         var problem = EngineFixtures.Get("bent-four");

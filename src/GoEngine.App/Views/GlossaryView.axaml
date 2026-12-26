@@ -138,24 +138,27 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
 
                     <StackPanel Grid.Column="0" Spacing="3">
-                      <!-- Название и оригинал в одну строку: русское слово первым, оригинал — справкой. -->
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="{Binding Name}"
+                      <!-- Название и оригинал рядом: русское слово первым, оригинал — справкой.
+                           Название переносится, чтобы длинный термин не выталкивал оригинал
+                           и не обрезался на 360 DIP. -->
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Name}"
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource AppTextBrush}"
+                                   TextWrapping="Wrap"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Original}"
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Original}"
                                    Classes="app-label"
                                    FontSize="11"
                                    VerticalAlignment="Center" />
-                      </StackPanel>
+                      </Grid>
 
                       <TextBlock Text="{Binding Text}"
                                  Classes="app-label"
-                                 TextWrapping="Wrap"
-                                 MaxLines="2"
-                                 TextTrimming="CharacterEllipsis" />
+                                 TextWrapping="Wrap" />
                     </StackPanel>
 
                     <Border Grid.Column="1"

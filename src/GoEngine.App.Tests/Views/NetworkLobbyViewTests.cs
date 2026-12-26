@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -33,7 +35,7 @@ public sealed class NetworkLobbyViewTests
     }
 
     [Fact]
-    public async Task Шапка_Показывает_Возврат_Заголовок_И_Переключатель_Скина()
+    public async Task Шапка_Показывает_Возврат_И_Заголовок_Без_Переключателя_Скина()
     {
         var time = new FakeTimeProvider();
         using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
@@ -43,15 +45,14 @@ public sealed class NetworkLobbyViewTests
         var bar = view.FindControl<Border>("NetworkTopBar")!;
         var back = view.FindControl<Button>("NetworkBackButton")!;
         var title = view.FindControl<TextBlock>("NetworkShellTitle")!;
-        var cedar = view.FindControl<Button>("SkinCedarButton")!;
-        var obsidian = view.FindControl<Button>("SkinObsidianButton")!;
 
         Assert.Contains("network-topbar", bar.Classes);
         Assert.Contains("app-icon-btn", back.Classes);
         Assert.Equal("Назад", AutomationProperties.GetName(back));
         Assert.Equal("Партия с другом", title.Text);
-        Assert.Equal("Тёплый кедр", AutomationProperties.GetName(cedar));
-        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian));
+        Assert.Null(view.FindControl<Button>("SkinCedarButton"));
+        Assert.Null(view.FindControl<Button>("SkinObsidianButton"));
+        Assert.Null(view.FindControl<StackPanel>("SkinSwitchButtons"));
     }
 
     [Fact]
@@ -67,50 +68,6 @@ public sealed class NetworkLobbyViewTests
         Click(view.FindControl<Button>("NetworkBackButton")!);
 
         Assert.True(requested);
-    }
-
-    [Fact]
-    public async Task Клик_По_Кедру_Просит_Светлую_Тему()
-    {
-        var time = new FakeTimeProvider();
-        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
-        await using var lobby = CreateLobby(game, time);
-        var view = new NetworkLobbyView(lobby);
-        ThemeChoice? reported = null;
-        view.ThemeRequested += (_, choice) => reported = choice;
-
-        Click(view.FindControl<Button>("SkinCedarButton")!);
-
-        Assert.Equal(ThemeChoice.Light, reported);
-    }
-
-    [Fact]
-    public async Task Клик_По_Обсидиану_Просит_Тёмную_Тему()
-    {
-        var time = new FakeTimeProvider();
-        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
-        await using var lobby = CreateLobby(game, time);
-        var view = new NetworkLobbyView(lobby);
-        ThemeChoice? reported = null;
-        view.ThemeRequested += (_, choice) => reported = choice;
-
-        Click(view.FindControl<Button>("SkinObsidianButton")!);
-
-        Assert.Equal(ThemeChoice.Dark, reported);
-    }
-
-    [Fact]
-    public async Task Тёмная_Тема_Отмечает_Обсидиан_В_Шапке_Лобби()
-    {
-        var time = new FakeTimeProvider();
-        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
-        await using var lobby = CreateLobby(game, time);
-        var view = new NetworkLobbyView(lobby);
-
-        view.SetTheme(ThemeChoice.Dark);
-
-        Assert.Contains("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
-        Assert.DoesNotContain("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
     }
 
     [Theory]
@@ -283,7 +240,7 @@ public sealed class NetworkLobbyViewTests
     }
 
     [Fact]
-    public async Task Зазор_Между_Кнопками_Скина_И_Сегментами_Не_Меньше_8()
+    public async Task Зазор_Между_Сегментами_И_Полем_Ручного_Ввода_Не_Меньше_8()
     {
         var time = new FakeTimeProvider();
         using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
@@ -291,7 +248,7 @@ public sealed class NetworkLobbyViewTests
 
         var view = new NetworkLobbyView(lobby);
 
-        Assert.True(view.FindControl<StackPanel>("SkinSwitchButtons")!.Spacing >= 8);
+        Assert.Null(view.FindControl<StackPanel>("SkinSwitchButtons"));
         Assert.True(view.FindControl<Grid>("BoardSizeGrid")!.ColumnSpacing >= 8);
         Assert.True(view.FindControl<StackPanel>("ManualPanel")!.Margin.Top >= 8);
     }
@@ -334,6 +291,45 @@ public sealed class NetworkLobbyViewTests
         Assert.Contains("app-primary", accept.Classes);
         Assert.Equal("Не сейчас", ButtonText(reject));
         Assert.Contains("app-ghost", reject.Classes);
+    }
+
+    [Fact]
+    public async Task Кнопки_Заявки_Гостя_Растянуты_И_Центрированы()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(AppSettings.Default, new Random(TestViewModel.Seed), time: time);
+        await using var lobby = CreateHostingLobby(game, time);
+        var view = new NetworkLobbyView(lobby);
+        var request = view.FindControl<TextBlock>("GuestRequestText")!;
+
+        foreach (var name in new[] { "AcceptGuestButton", "RejectGuestButton" })
+        {
+            var button = view.FindControl<Button>(name)!;
+
+            Assert.Equal(HorizontalAlignment.Stretch, button.HorizontalAlignment);
+            Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment);
+            Assert.NotSame(request.Parent, button.Parent);
+        }
+    }
+
+    [Fact]
+    public void Кнопки_Заявки_И_Списка_Имеют_Согласованный_Отступ()
+    {
+        var directory = Path.GetDirectoryName(typeof(NetworkLobbyViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "NetworkLobbyView.axaml"));
+
+        foreach (var selector in new[] { "Button.network-guest-btn", "Button.network-join-btn" })
+        {
+            var match = Regex.Match(
+                markup,
+                "<Style\\s+Selector=\"" + Regex.Escape(selector) + "\"\\s*>(?<body>.*?)</Style>",
+                RegexOptions.Singleline,
+                TimeSpan.FromSeconds(2));
+
+            Assert.True(match.Success, $"нет стиля {selector}");
+            Assert.Contains("Property=\"Padding\" Value=\"12,0\"", match.Groups["body"].Value, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

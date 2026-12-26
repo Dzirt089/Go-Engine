@@ -56,15 +56,17 @@ public sealed class LoadingViewTests
     }
 
     [Fact]
-    public void Экран_Загрузки_Показывает_Подсказку_В_Одну_Строку()
+    public void Экран_Загрузки_Показывает_Подсказку_С_Переносом_По_Центру()
     {
+        // На телефоне подсказка не помещается в одну строку: NoWrap с многоточием обрезал её.
         var view = new LoadingView();
 
         var hint = view.FindControl<TextBlock>("HintText");
 
         Assert.NotNull(hint);
         Assert.Equal("Первый запуск может занять немного времени.", hint!.Text);
-        Assert.Equal(TextWrapping.NoWrap, hint.TextWrapping);
+        Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
+        Assert.Equal(TextAlignment.Center, hint.TextAlignment);
     }
 
     [Fact]

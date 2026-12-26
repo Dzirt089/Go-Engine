@@ -14,13 +14,39 @@ namespace GoEngine.App.Tests;
 /// </remarks>
 public sealed class AiSetupViewModelTests
 {
-    /// <summary>Подсказки уровней из макета настройки партии.</summary>
+    /// <summary>Подсказки всех ступеней лестницы от 30 кю до 5 дана.</summary>
     public static IEnumerable<object[]> LevelHintCases =>
     [
+        [DifficultyLevel.Kyu30, "Совсем новичок"],
+        [DifficultyLevel.Kyu25, "Уверенный новичок"],
+        [DifficultyLevel.Kyu20, "Для первых партий"],
+        [DifficultyLevel.Kyu15, "Начинающий игрок"],
         [DifficultyLevel.Kyu10, "Спокойная игра для начала"],
+        [DifficultyLevel.Kyu8, "Чуть сильнее 10 кю"],
         [DifficultyLevel.Kyu5, "Ровный соперник для практики"],
         [DifficultyLevel.Kyu1, "Сильная игра, нужен опыт"],
-        [DifficultyLevel.Dan1, "Максимальная сложность"]
+        [DifficultyLevel.Dan1, "Максимальная сложность"],
+        [DifficultyLevel.Dan5, "Предельная сложность"]
+    ];
+
+    /// <summary>Подписи ступеней: кю и дан.</summary>
+    public static IEnumerable<object[]> LevelLabelCases =>
+    [
+        [DifficultyLevel.Kyu30, "30 кю"],
+        [DifficultyLevel.Kyu8, "8 кю"],
+        [DifficultyLevel.Dan1, "1 дан"],
+        [DifficultyLevel.Dan5, "5 дан"]
+    ];
+
+    /// <summary>Ранг в настройках для ступеней кю и дан.</summary>
+    public static IEnumerable<object[]> LevelRankCases =>
+    [
+        [DifficultyLevel.Kyu30, 30],
+        [DifficultyLevel.Kyu10, 10],
+        [DifficultyLevel.Kyu5, 5],
+        [DifficultyLevel.Kyu1, 1],
+        [DifficultyLevel.Dan1, -1],
+        [DifficultyLevel.Dan5, -5]
     ];
 
     [Fact]
@@ -98,10 +124,175 @@ public sealed class AiSetupViewModelTests
 
         Assert.Equal(DifficultyLevel.Kyu1, model.Level);
         Assert.Equal("Сильная игра, нужен опыт", model.LevelHint);
+        Assert.Equal(7, model.SelectedLevelIndex);
         Assert.Contains(nameof(AiSetupViewModel.Level), changed);
-        Assert.Contains(nameof(AiSetupViewModel.IsLevel1), changed);
+        Assert.Contains(nameof(AiSetupViewModel.SelectedLevelIndex), changed);
         Assert.Contains(nameof(AiSetupViewModel.LevelLabel), changed);
         Assert.Contains(nameof(AiSetupViewModel.LevelHint), changed);
+    }
+
+    [Fact]
+    public void Доступные_Уровни_С_Моделью_Идут_По_Лестнице_От_30_Кю_До_5_Дан()
+    {
+        var model = CreateModel();
+
+        Assert.Equal(RankCalibration.Ladder, model.AvailableLevels);
+        Assert.Equal(
+            ["30 кю", "25 кю", "20 кю", "15 кю", "10 кю", "8 кю", "5 кю", "1 кю", "1 дан", "5 дан"],
+            model.LevelItems);
+        Assert.True(model.IsModelAvailable);
+    }
+
+    [Fact]
+    public void Без_Модели_Доступны_Уровни_LevelChooser_И_Подсказка_Об_Ограничении()
+    {
+        var model = CreateModel(modelAvailable: false);
+
+        Assert.Equal(LevelChooser.Available(BoardSize.Size9, false), model.AvailableLevels);
+        Assert.Equal(7, model.AvailableLevels.Count);
+        Assert.DoesNotContain("5 кю", model.LevelItems);
+        Assert.DoesNotContain("1 кю", model.LevelItems);
+        Assert.DoesNotContain("5 дан", model.LevelItems);
+        Assert.False(model.IsModelAvailable);
+        Assert.True(model.HasLevelAvailabilityHint);
+        Assert.Contains("кю 30–8", model.LevelAvailabilityHint);
+        Assert.Contains("1 дан", model.LevelAvailabilityHint);
+    }
+
+    [Fact]
+    public void Без_Модели_Смена_Размера_Обновляет_Подсказку_Об_Отсутствии_Нейросети()
+    {
+        var model = CreateModel(modelAvailable: false);
+        model.BoardSize = BoardSize.Size13;
+
+        Assert.Contains("13×13", model.LevelAvailabilityHint);
+
+        var changed = Changed(model);
+        model.BoardSize = BoardSize.Size19;
+
+        Assert.Contains("19×19", model.LevelAvailabilityHint);
+        Assert.DoesNotContain("13×13", model.LevelAvailabilityHint);
+        Assert.Contains(nameof(AiSetupViewModel.LevelAvailabilityHint), changed);
+    }
+
+    [Fact]
+    public void С_Моделью_Подсказки_Об_Ограничении_Нет()
+    {
+        var model = CreateModel();
+
+        Assert.False(model.HasLevelAvailabilityHint);
+        Assert.Equal(string.Empty, model.LevelAvailabilityHint);
+    }
+
+    [Fact]
+    public void Без_Модели_Недоступный_Уровень_Заменяется_Доступным()
+    {
+        var settings = Settings(BoardSize.Size9, DifficultyLevel.Kyu5, StoneColor.Black, 5.5, ScoringRule.Japanese);
+        var model = CreateModel(settings, modelAvailable: false);
+
+        Assert.Equal(DifficultyLevel.Kyu10, model.Level);
+        Assert.Equal(LevelChooser.Fallback, model.Level);
+        Assert.Equal(10, model.BuildSettings().AiRankKyu);
+
+        model.Level = DifficultyLevel.Dan5;
+
+        Assert.Equal(DifficultyLevel.Kyu10, model.Level);
+    }
+
+    [Fact]
+    public void Смена_Размера_Пересчитывает_Доступность_Уровней()
+    {
+        var settings = Settings(BoardSize.Size13, DifficultyLevel.Kyu5, StoneColor.Black, 5.5, ScoringRule.Japanese);
+        var model = new AiSetupViewModel(
+            settings,
+            new Random(TestViewModel.Seed),
+            size => size == BoardSize.Size13);
+
+        Assert.Equal(10, model.AvailableLevels.Count);
+        Assert.Equal(DifficultyLevel.Kyu5, model.Level);
+
+        model.BoardSize = BoardSize.Size9;
+
+        Assert.Equal(LevelChooser.Available(BoardSize.Size9, false), model.AvailableLevels);
+        Assert.Equal(DifficultyLevel.Kyu10, model.Level);
+        Assert.Equal(4, model.SelectedLevelIndex);
+        Assert.True(model.HasLevelAvailabilityHint);
+        Assert.Equal("10 кю", model.LevelItems[model.SelectedLevelIndex]);
+
+        model.BoardSize = BoardSize.Size13;
+
+        Assert.Equal(10, model.AvailableLevels.Count);
+        Assert.Equal(DifficultyLevel.Kyu10, model.Level);
+    }
+
+    [Fact]
+    public void Выбор_Индекса_Колеса_Меняет_Уровень_И_Уведомляет()
+    {
+        var model = CreateModel();
+        var changed = Changed(model);
+
+        model.SelectedLevelIndex = 9;
+
+        Assert.Equal(DifficultyLevel.Dan5, model.Level);
+        Assert.Equal("5 дан", model.LevelLabel);
+        Assert.Equal("Предельная сложность", model.LevelHint);
+        Assert.Equal(9, model.SelectedLevelIndex);
+        Assert.Contains(nameof(AiSetupViewModel.SelectedLevelIndex), changed);
+        Assert.Contains(nameof(AiSetupViewModel.Level), changed);
+        Assert.Contains(nameof(AiSetupViewModel.LevelLabel), changed);
+        Assert.Contains(nameof(AiSetupViewModel.LevelHint), changed);
+    }
+
+    [Fact]
+    public void Выбор_Уровня_Меняет_Индекс_Колеса()
+    {
+        var model = CreateModel();
+
+        model.Level = DifficultyLevel.Dan5;
+        Assert.Equal(9, model.SelectedLevelIndex);
+
+        model.Level = DifficultyLevel.Kyu30;
+        Assert.Equal(0, model.SelectedLevelIndex);
+    }
+
+    [Theory]
+    [MemberData(nameof(LevelLabelCases))]
+    public void Подпись_Уровня_Показывает_Кю_И_Дан(DifficultyLevel level, string expected)
+    {
+        var model = CreateModel();
+
+        model.Level = level;
+
+        Assert.Equal(expected, model.LevelLabel);
+    }
+
+    [Theory]
+    [MemberData(nameof(LevelRankCases))]
+    public void Собранные_Настройки_Хранят_Ранг_Кю_И_Дан(DifficultyLevel level, int expected)
+    {
+        var model = CreateModel();
+
+        model.Level = level;
+
+        Assert.Equal(expected, model.BuildSettings().AiRankKyu);
+    }
+
+    [Fact]
+    public void Сброс_Синхронизирует_Индекс_Колеса()
+    {
+        var model = CreateModel();
+        model.Level = DifficultyLevel.Dan5;
+        var next = Settings(BoardSize.Size9, DifficultyLevel.Kyu1, StoneColor.Black, 5.5, ScoringRule.Japanese);
+
+        model.Reset(next);
+
+        Assert.Equal(DifficultyLevel.Kyu1, model.Level);
+        Assert.Equal(7, model.SelectedLevelIndex);
+
+        model.Reset(Settings(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.Black, 5.5, ScoringRule.Japanese));
+
+        Assert.Equal(DifficultyLevel.Dan5, model.Level);
+        Assert.Equal(9, model.SelectedLevelIndex);
     }
 
     [Theory]
@@ -282,7 +473,7 @@ public sealed class AiSetupViewModelTests
             ScoringRule.Japanese,
             soundEnabled: false,
             material: BoardMaterial.Cedar);
-        var model = new AiSetupViewModel(source, new Random(TestViewModel.Seed))
+        var model = new AiSetupViewModel(source, new Random(TestViewModel.Seed), _ => true)
         {
             BoardSize = BoardSize.Size19,
             Level = DifficultyLevel.Kyu5,
@@ -333,12 +524,54 @@ public sealed class AiSetupViewModelTests
         Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
     }
 
+    [Fact]
+    public void Сброс_После_Случайного_Цвета_Возвращает_Цвет_Из_Настроек()
+    {
+        var model = CreateModel();
+        model.PlayerColorChoice = PlayerColorOption.Random;
+        model.Start();
+        var next = Settings(BoardSize.Size13, DifficultyLevel.Kyu5, StoneColor.White, 7.5, ScoringRule.Chinese);
+
+        model.Reset(next);
+
+        Assert.Equal(StoneColor.White, model.PlayerColor);
+        Assert.Equal(PlayerColorOption.White, model.PlayerColorChoice);
+        Assert.False(model.IsRandom);
+        Assert.True(model.IsWhite);
+        Assert.Equal("7,5", model.KomiLabel);
+        Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
+    }
+
+    [Fact]
+    public void Сброс_После_Изменений_Возвращает_Исходные_Значения()
+    {
+        var model = CreateModel();
+        model.BoardSize = BoardSize.Size19;
+        model.Level = DifficultyLevel.Dan1;
+        model.PlayerColorChoice = PlayerColorOption.Random;
+        model.Komi = 12;
+        model.ScoringRule = ScoringRule.Chinese;
+
+        model.Reset(Settings());
+
+        Assert.Equal(BoardSize.Size9, model.BoardSize);
+        Assert.Equal(DifficultyLevel.Kyu10, model.Level);
+        Assert.Equal(StoneColor.Black, model.PlayerColor);
+        Assert.Equal(PlayerColorOption.Black, model.PlayerColorChoice);
+        Assert.Equal(5.5, model.Komi);
+        Assert.Equal(ScoringRule.Japanese, model.ScoringRule);
+    }
+
     /// <summary>Создаёт модель с детерминированным генератором случайности.</summary>
     /// <param name="settings">Настройки партии; <c>null</c> — значения по умолчанию.</param>
     /// <param name="seed">Зерно генератора случайности.</param>
+    /// <param name="modelAvailable">Есть ли нейросеть для любого размера доски.</param>
     /// <returns>Модель экрана настройки партии с ИИ.</returns>
-    private static AiSetupViewModel CreateModel(AppSettings? settings = null, int seed = TestViewModel.Seed) =>
-        new(settings ?? Settings(), new Random(seed));
+    private static AiSetupViewModel CreateModel(
+        AppSettings? settings = null,
+        int seed = TestViewModel.Seed,
+        bool modelAvailable = true) =>
+        new(settings ?? Settings(), new Random(seed), _ => modelAvailable);
 
     /// <summary>Настройки партии для проверок со значениями по умолчанию.</summary>
     /// <returns>Настройки 9×9, 10 кю, чёрные, коми 5.5, японская система.</returns>

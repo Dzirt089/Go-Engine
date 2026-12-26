@@ -5,7 +5,7 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Окно настроек партии: общий вид настроек в настольном окне.</summary>
+/// <summary>Окно настроек партии: вид «Звук ходов» и «Материал доски» в настольном окне.</summary>
 /// <remarks>
 /// Вся логика выбора — в <see cref="SettingsView"/>; здесь только оконная обвязка: показать
 /// и закрыться с результатом. Так один и тот же код работает и в окне, и на телефоне.
@@ -21,16 +21,7 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>Создаёт окно настроек с текущими значениями.</summary>
     /// <param name="current">Текущие настройки партии.</param>
-    /// <param name="modelAvailable">
-    /// Ответ на вопрос «есть ли модель для доски»; <c>null</c> — вид берёт статические данные.
-    /// </param>
-    /// <param name="theme">
-    /// Текущее оформление для сегментов темы; <c>null</c> — вид оставляет системное.
-    /// </param>
-    public SettingsWindow(
-        AppSettings current,
-        Func<BoardSize, bool>? modelAvailable = null,
-        ThemeChoice? theme = null)
+    public SettingsWindow(AppSettings current)
     {
         ArgumentNullException.ThrowIfNull(current);
 
@@ -39,7 +30,7 @@ public sealed partial class SettingsWindow : Window
         _view = this.FindControl<SettingsView>("SettingsArea")
             ?? throw new DomainException("В окне настроек нет вида настроек: разметка повреждена.");
 
-        _view.Initialize(current, modelAvailable, theme);
+        _view.Initialize(current);
 
         // Два выхода из окна, как у любого диалога настроек: «Сохранить» закрывает с согласием,
         // «Отмена» — без него. Крестик окна значит «Отмена»: по умолчанию ShowDialog<bool>
@@ -48,12 +39,10 @@ public sealed partial class SettingsWindow : Window
         _view.Cancelled += (_, _) => Close(false);
     }
 
-    /// <summary>Вид настроек окна: хозяин подписывает его на партию и читает выбор.</summary>
+    /// <summary>Вид настроек окна: хозяин читает выбранные значения того же вида, что в партии.</summary>
     /// <remarks>
     /// Внутренний, а не публичный: снаружи окно обязано оставаться окном настроек, а не ссылкой
-    /// на своё содержимое. Нужен хозяину (<c>MainWindow</c>): правило подсчёта применяется
-    /// к партии через общую подписку <see cref="SettingsView.ApplyScoringRuleOnChange"/>,
-    /// и ему нужен именно вид — того же вида, что и на телефоне (H1).
+    /// на своё содержимое.
     /// </remarks>
     internal SettingsView Settings => _view;
 

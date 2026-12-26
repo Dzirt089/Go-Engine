@@ -10,47 +10,10 @@
         MinWidth="360"
         MinHeight="320">
 
-  <DockPanel>
-
-    <!-- Меню партии действует на партию, поэтому в режиме задач его пункты недоступны: код окна
-         следит за режимом оболочки и выключает их. «Справка» остаётся доступной всегда — сведения
-         о программе к партии не относятся (замечание пользователя 2026-10-06). -->
-    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
-      <MenuItem x:Name="GameMenuItem" Header="Партия">
-        <MenuItem x:Name="NewGameItem" Header="Новая партия" />
-        <MenuItem x:Name="SettingsItem" Header="Настройка партии…" />
-        <MenuItem x:Name="NetworkItem" Header="Партия с другом…" />
-        <Separator />
-        <!-- Конец партии по согласию: вопрос и подсчёт — те же, что у строки меню партии
-             на телефоне (блокер B1 отчёта QA 2026-10-17). -->
-        <MenuItem x:Name="FinishGameItem" Header="Закончить партию…" IsEnabled="{Binding CanFinishGame}" />
-        <Separator />
-        <MenuItem x:Name="SaveGameItem" Header="Сохранить партию…" />
-        <MenuItem x:Name="LoadGameItem" Header="Загрузить партию…" />
-        <Separator />
-        <MenuItem x:Name="LeaveNetworkItem" Header="Выйти из сетевой игры" IsVisible="False" />
-        <MenuItem x:Name="ResignNetworkItem" Header="Сдаться" IsVisible="False" />
-        <Separator x:Name="NetworkSeparator" IsVisible="False" />
-        <MenuItem x:Name="ExitItem" Header="Выход" />
-      </MenuItem>
-
-      <!-- Переходы между экранами приложения. «Главная» — выбор режима: из игры на неё
-           возвращаются через меню, в настольной строке режимов её нет. Отдельный пункт меню
-           не занимает места в строке режимов и не ломает окно на 760/936 точек. -->
-      <MenuItem Header="Вид">
-        <MenuItem x:Name="HomeItem" Header="Главная" />
-      </MenuItem>
-
-      <MenuItem Header="Справка">
-        <MenuItem x:Name="AboutItem" Header="О программе…" />
-      </MenuItem>
-    </Menu>
-
-    <!-- Хост оболочки режимов: саму оболочку создаёт конструктор окна с явной моделью
-         (контейнер — единственное место сборки). Вид партии живёт внутри неё и не
-         пересоздаётся при переключении, поэтому партия не сбрасывается. -->
-    <ContentControl x:Name="ModeShellHost" />
-
-  </DockPanel>
+  <!-- Хост оболочки: единственное содержимое окна. Нативное меню «Партия / Вид / Справка»
+       удалено — оно дублировало карточки главного экрана, шапку партии и общее меню.
+       Виды разделов создаёт ShellView с явной моделью (контейнер — единственное место сборки);
+       вид партии живёт внутри неё и не пересоздаётся при переключении. -->
+  <ContentControl x:Name="ModeShellHost" />
 
 </Window>

@@ -352,6 +352,62 @@ public sealed class BoardKeyboardHeadlessTests
         });
     }
 
+    [Fact]
+    public void Возврат_Доступен_С_Клавиатуры_Через_Tab_И_Пробел()
+    {
+        var (settings, model) = CreateModel();
+        var point = new GoPoint(4, 4);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var board = Board(view);
+                var undo = view.FindControl<Button>("UndoButton")!;
+                var redo = view.FindControl<Button>("RedoButton")!;
+
+                board.Focus(NavigationMethod.Tab);
+                HeadlessScreen.Pump();
+                Press(window, Key.Enter, PhysicalKey.Enter, "\r");
+
+                await HeadlessScreen.WaitAsync(
+                    () => !model.Board.IsEmpty(point) && model.CanUndo && !model.IsThinking,
+                    "ход с клавиатуры или ответ соперника не завершились");
+
+                FocusByTab(window, undo);
+                Assert.True(undo.IsFocused, "Tab не довёл фокус до кнопки «Отмена»");
+
+                Press(window, Key.Space, PhysicalKey.Space, " ");
+
+                await HeadlessScreen.WaitAsync(
+                    () => model.Board.IsEmpty(point) && model.MoveNumber == "0" && model.CanRedo && redo.IsVisible,
+                    "Space на кнопке «Отмена» не отменил ход");
+
+                FocusByTab(window, redo);
+                Assert.True(redo.IsFocused, "Tab не довёл фокус до кнопки «Вернуть»");
+                Assert.True(redo.IsEnabled, "кнопка «Вернуть» выключена после отмены");
+
+                Press(window, Key.Space, PhysicalKey.Space, " ");
+
+                await HeadlessScreen.WaitAsync(
+                    () => !model.Board.IsEmpty(point) && model.MoveNumber == "2" && !model.CanRedo && !redo.IsVisible,
+                    "Space на кнопке «Вернуть» не вернул ходы");
+
+                Assert.False(model.Board.IsEmpty(point), "камень не вернулся на доску после возврата");
+            }
+            finally
+            {
+                model.CancelThinking();
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Настройки и модель партии 9×9 для проверок ввода.</summary>
     /// <returns>Настройки и модель, связанная с видом партии.</returns>
     private static (AppSettings Settings, MainViewModel Model) CreateModel()

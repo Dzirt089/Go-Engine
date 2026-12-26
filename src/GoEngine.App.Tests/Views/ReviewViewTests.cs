@@ -49,6 +49,20 @@ public sealed class ReviewViewTests
     }
 
     [Fact]
+    public void Иконочные_Кнопки_Панели_Круглые()
+    {
+        var view = new ReviewView();
+
+        foreach (var name in new[] { "HintButton", "ResetButton" })
+        {
+            var button = view.FindControl<Button>(name)!;
+
+            Assert.Contains("app-icon-btn", button.Classes);
+            Assert.DoesNotContain("app-icon", button.Classes);
+        }
+    }
+
+    [Fact]
     public void Разбор_Показывает_Выбор_Партии_Без_Старых_Стрелок_И_Словаря()
     {
         var view = new ReviewView();

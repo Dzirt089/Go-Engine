@@ -13,21 +13,155 @@ using GoPoint = GoEngine.Core.Point;
 
 namespace GoEngine.App.Headless.Tests;
 
-/// <summary>Переключение экранов оболочки в настоящем дереве вида не теряет состояние партии.</summary>
+/// <summary>Навигация с карточек главного экрана и возврат стрелками в настоящем дереве вида.</summary>
 /// <remarks>
 /// <para>
-/// Регрессия R-001: уход из раздела и возврат не должны пересоздавать модель партии — иначе
+/// Регрессия R-001: уход с экрана и возврат не должны пересоздавать модель партии — иначе
 /// игрок теряет позицию. Виды разделов живут в оболочке одновременно и только меняют
-/// видимость, поэтому проверяется именно проводка: нажатие нижней навигации переключает
-/// раздел, а камень и счётчик ходов остаются на месте.
+/// видимость, поэтому проверяется именно проводка: карточка открывает раздел, стрелка «←»
+/// возвращает на главную, а камень и счётчик ходов остаются на месте.
 /// </para>
 /// <para>
-/// Экран телефона: нижняя навигация есть только в узкой раскладке, и это тот путь, которым
-/// игрок уходит с доски и возвращается к ней.
+/// Дублирующих полос навигации (верхней строки режимов и нижней навигации телефона) и нативного
+/// меню окна нет: на телефоне и на столе одна и та же навигация карточками и стрелками.
 /// </para>
 /// </remarks>
 public sealed class ShellNavigationHeadlessTests
 {
+    /// <summary>Кнопки удалённой нижней навигации: их не должно быть в дереве.</summary>
+    private static readonly string[] RemovedNavigationNames =
+        ["NavGameButton", "NavNetworkButton", "NavLessonButton", "NavMenuButton"];
+
+    [Fact]
+    public void Карточки_Главной_Открывают_Экраны_А_Стрелки_Возвращают_На_Главную()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var shell = new ShellViewModel(
+            settings,
+            game,
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                Assert.True(shell.IsHomeSection, "оболочка открылась не на главной");
+                Assert.Null(view.FindControl<Border>("DesktopBar"));
+                Assert.Null(view.FindControl<Border>("MobileNav"));
+                foreach (var name in RemovedNavigationNames)
+                {
+                    Assert.Null(view.FindControl<Button>(name));
+                }
+
+                HeadlessScreen.Click(window, Card(view, "LessonCard"));
+                Assert.True(shell.IsLessonSection, "карточка обучения не открыла обучение");
+                Assert.True(view.LessonArea!.IsVisible);
+
+                HeadlessScreen.Click(window, view.FindControl<Button>("StudyBackButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка обучения не вернула на главную");
+                Assert.True(view.HomeArea!.IsVisible);
+
+                HeadlessScreen.Click(window, Card(view, "MenuCard"));
+                Assert.True(shell.IsMenuSection, "карточка меню не открыла меню");
+
+                HeadlessScreen.Click(window, view.MenuArea!.FindControl<Button>("MenuBackButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка меню не вернула на главную");
+
+                HeadlessScreen.Click(window, Card(view, "NetworkCard"));
+                Assert.True(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+                HeadlessScreen.Click(window, view.NetworkArea!.FindControl<Button>("NetworkBackButton")!);
+                Assert.False(view.FindControl<Border>("NetworkOverlay")!.IsVisible);
+                Assert.True(shell.IsHomeSection, "стрелка лобби не вернула на главную");
+
+                HeadlessScreen.Click(window, Card(view, "AiCard"));
+                Assert.True(shell.IsAiSetupSection, "карточка партии с ИИ не открыла настройку");
+                var setup = view.AiSetupArea!;
+                Assert.Null(setup.FindControl<Button>("BackButton"));
+                Assert.Null(setup.FindControl<TextBlock>("TitleText"));
+                Assert.Null(setup.FindControl<TextBlock>("EyebrowText"));
+                Assert.Null(setup.FindControl<TextBlock>("SizeValueText"));
+                Assert.Null(setup.FindControl<TextBlock>("LevelValueText"));
+                Assert.Null(setup.FindControl<TextBlock>("ColorValueText"));
+                Assert.Null(setup.FindControl<TextBlock>("KomiValueLabel"));
+                Assert.Null(setup.FindControl<TextBlock>("ScoringValueText"));
+                Assert.NotNull(setup.FindControl<TextBlock>("KomiValueText"));
+                HeadlessScreen.Click(window, setup.FindControl<Button>("AiSetupBackButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка настройки не вернула на главную");
+
+                HeadlessScreen.Click(window, Card(view, "AiCard"));
+                ClickInView(window, view.AiSetupArea!.FindControl<Button>("StartButton")!);
+                await HeadlessScreen.WaitAsync(
+                    () => shell.IsGameSection,
+                    "начало партии не открыло доску");
+                Assert.True(view.GameArea!.IsVisible);
+            }
+            finally
+            {
+                global::GoEngine.App.App.KeepScreenOn = false;
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Настройка_ИИ_Применяет_Выбор_И_Повторный_Вход_Показывает_Его()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        var shell = new ShellViewModel(
+            settings,
+            game,
+            new ProblemViewModel(),
+            new UpdateViewModel(null),
+            new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                HeadlessScreen.Click(window, Card(view, "AiCard"));
+                var setup = view.AiSetupArea!;
+                HeadlessScreen.Click(window, setup.FindControl<Button>("Size13Button")!);
+                ClickInView(window, setup.FindControl<Button>("StartButton")!);
+                await HeadlessScreen.WaitAsync(
+                    () => shell.IsGameSection && shell.Game.Settings.BoardSize == 13,
+                    "начало партии не применило выбранный размер доски");
+
+                Assert.True(view.GameArea!.IsVisible);
+                Assert.Equal(BoardSize.Size13, game.Board.Size);
+
+                HeadlessScreen.Click(window, view.GameArea.FindControl<Button>("BackToHomeButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную");
+
+                HeadlessScreen.Click(window, Card(view, "AiCard"));
+                HeadlessScreen.Pump();
+
+                Assert.True(shell.IsAiSetupSection);
+                Assert.Equal(BoardSize.Size13, setup.ViewModel.BoardSize);
+                Assert.Equal("Предпросмотр · 13×13", setup.FindControl<TextBlock>("PreviewCaption")!.Text);
+                Assert.Contains("selected", setup.FindControl<Button>("Size13Button")!.Classes);
+            }
+            finally
+            {
+                global::GoEngine.App.App.KeepScreenOn = false;
+                window.Close();
+            }
+        });
+    }
+
     [Fact]
     public void Уход_В_Обучение_И_Возврат_Сохраняют_Ход_И_Партию()
     {
@@ -50,8 +184,11 @@ public sealed class ShellNavigationHeadlessTests
 
             try
             {
-                HeadlessScreen.Click(window, Nav(view, "NavGameButton"));
-                Assert.True(shell.IsGameSection, "навигация не открыла раздел партии");
+                HeadlessScreen.Click(window, Card(view, "AiCard"));
+                ClickInView(window, view.AiSetupArea!.FindControl<Button>("StartButton")!);
+                await HeadlessScreen.WaitAsync(
+                    () => shell.IsGameSection,
+                    "начало партии не открыло раздел партии");
 
                 var board = Board(view);
 
@@ -65,13 +202,22 @@ public sealed class ShellNavigationHeadlessTests
 
                 var moves = game.MoveNumber;
 
-                HeadlessScreen.Click(window, Nav(view, "NavLessonButton"));
-                Assert.True(shell.IsLessonSection, "навигация не открыла раздел обучения");
+                HeadlessScreen.Click(window, view.GameArea!.FindControl<Button>("BackToHomeButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную");
+                Assert.True(view.HomeArea!.IsVisible);
+                Assert.False(view.GameArea!.IsVisible);
+
+                HeadlessScreen.Click(window, Card(view, "LessonCard"));
+                Assert.True(shell.IsLessonSection, "карточка обучения не открыла раздел обучения");
                 Assert.False(view.GameArea!.IsVisible, "экран партии остался в кадре");
 
-                HeadlessScreen.Click(window, Nav(view, "NavGameButton"));
+                HeadlessScreen.Click(window, view.FindControl<Button>("StudyBackButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка обучения не вернула на главную");
 
-                Assert.True(shell.IsGameSection, "навигация не вернула раздел партии");
+                shell.ShowGame();
+                HeadlessScreen.Pump();
+
+                Assert.True(shell.IsGameSection, "оболочка не вернула раздел партии");
                 Assert.True(view.GameArea!.IsVisible, "экран партии не вернулся в кадр");
                 Assert.Same(game, shell.Game);
                 Assert.Equal(moves, game.MoveNumber);
@@ -138,13 +284,28 @@ public sealed class ShellNavigationHeadlessTests
         });
     }
 
-    /// <summary>Кнопка нижней навигации по имени из разметки оболочки.</summary>
-    /// <param name="view">Вид оболочки.</param>
-    /// <param name="name">Имя кнопки в разметке.</param>
-    /// <returns>Кнопка навигации.</returns>
-    private static Button Nav(ShellView view, string name)
+    /// <summary>Прокручивает кнопку в видимую область и щёлкает по ней, как игрок.</summary>
+    /// <param name="window">Верхний уровень.</param>
+    /// <param name="button">Кнопка в прокручиваемой карточке.</param>
+    /// <remarks>
+    /// Колесо уровня вытянуло карточку настройки ИИ: на телефоне без нейросети под ним есть
+    /// подсказка об ограничении, и «Начать партию» уходит ниже первого экрана. Игрок сначала
+    /// прокручивает страницу — тест прокручивает так же, прежде чем нажать.
+    /// </remarks>
+    private static void ClickInView(Window window, Button button)
     {
-        var button = view.FindControl<Button>(name);
+        button.BringIntoView();
+        HeadlessScreen.Pump();
+        HeadlessScreen.Click(window, button);
+    }
+
+    /// <summary>Карточка главного экрана по имени из разметки.</summary>
+    /// <param name="view">Вид оболочки.</param>
+    /// <param name="name">Имя карточки.</param>
+    /// <returns>Кнопка-карточка.</returns>
+    private static Button Card(ShellView view, string name)
+    {
+        var button = view.HomeArea!.FindControl<Button>(name);
 
         Assert.NotNull(button);
 

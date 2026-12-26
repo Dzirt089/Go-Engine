@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using GoEngine.AI;
 using GoEngine.App.Composition;
 using GoEngine.App.Services;
@@ -14,12 +16,14 @@ namespace GoEngine.App.Headless.Tests;
 /// <summary>Главное окно собирает оболочку с явной моделью и показывает её в разметке.</summary>
 /// <remarks>
 /// Оболочка больше не создаётся runtime loader'ом из XAML: окно получает модель параметром
-/// и кладёт вид в хост. Проверка держит эту проводку без живого окна и операционной системы.
+/// и кладёт вид в хост. Нативного меню в окне больше нет — навигация идёт с карточек главного
+/// экрана и стрелками «Назад», а настройки открываются поверх доски. Проверка держит эту
+/// проводку без живого окна и операционной системы.
 /// </remarks>
 public sealed class MainWindowHeadlessTests
 {
     [Fact]
-    public void Окно_Создаёт_Оболочку_С_Явной_Моделью()
+    public void Окно_Создаёт_Оболочку_С_Явной_Моделью_И_Без_Нативного_Меню()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
@@ -47,6 +51,12 @@ public sealed class MainWindowHeadlessTests
                 Assert.Same(shell, view.Shell);
                 Assert.NotNull(view.GameArea);
                 Assert.Same(game, view.GameArea!.ViewModel);
+
+                Assert.Null(window.FindControl<Menu>("MainMenu"));
+                Assert.Empty(window.GetLogicalDescendants().OfType<MenuItem>());
+                Assert.Null(window.FindControl<ContentControl>("NewGameItem"));
+                Assert.Null(window.FindControl<ContentControl>("SettingsItem"));
+                Assert.Null(window.FindControl<ContentControl>("AboutItem"));
             }
             finally
             {
@@ -57,17 +67,16 @@ public sealed class MainWindowHeadlessTests
     }
 
     [Fact]
-    public void Ошибка_Сохранения_Настроек_Показывается_Подсказкой_Партии()
+    public void Настройки_Открываются_Поверх_Доски_Без_Отдельного_Окна()
     {
-        // G1#2: настольное окно тоже хранит настройки в файл и раньше молча теряло отказ.
+        // Настройки партии больше не открываются пунктом нативного меню: их показывает
+        // модальный слой поверх доски (SettingsOverlay), а отдельного окна SettingsWindow нет.
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
-        var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(
+        var shell = ShellViewModel.Create(
             settings,
-            game,
-            new ProblemViewModel(),
-            new UpdateViewModel(null),
-            new Random(TestViewModel.Seed));
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null));
+        shell.ShowGame();
 
         using var session = HeadlessSession.Start();
 
@@ -78,115 +87,21 @@ public sealed class MainWindowHeadlessTests
             try
             {
                 window.Show();
-                window.SaveSettings = _ => Result.Fail("Не удалось сохранить настройки: нет доступа к файлу");
-
-                window.SaveChosenSettings(settings);
-
-                var host = window.FindControl<ContentControl>("ModeShellHost");
-                Assert.NotNull(host);
-                var view = Assert.IsType<ShellView>(host!.Content);
-                var hint = view.GameArea!.FindControl<TextBlock>("Hint");
-                Assert.NotNull(hint);
-                Assert.True(hint!.IsVisible, "ошибка сохранения настроек не показана");
-                Assert.Contains("Не удалось сохранить настройки", hint.Text ?? string.Empty, StringComparison.Ordinal);
-            }
-            finally
-            {
-                window.Close();
-                global::GoEngine.App.App.KeepScreenOn = false;
-            }
-        });
-    }
-
-    [Fact]
-    public void Окно_Настроек_Берёт_Тему_Оболочки_И_Откатывает_По_Отмене()
-    {
-        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
-        var shell = ShellViewModel.Create(
-            settings,
-            new Random(TestViewModel.Seed),
-            new UpdateViewModel(null),
-            theme: ThemeChoice.Light);
-
-        using var session = HeadlessSession.Start();
-
-        session.Run(async () =>
-        {
-            var window = new MainWindow(shell);
-
-            try
-            {
-                window.Show();
-                window.SaveSettings = _ => Result.Ok();
                 var host = window.FindControl<ContentControl>("ModeShellHost");
                 Assert.NotNull(host);
                 var shellView = Assert.IsType<ShellView>(host!.Content);
-                shellView.SaveTheme = _ => Result.Ok();
+                var board = shellView.GameArea!;
+                var settingsButton = board.FindControl<Button>("SettingsButton")!;
 
-                OpenSettings(window);
-                await HeadlessScreen.WaitAsync(
-                    () => window.OwnedWindows.OfType<SettingsWindow>().Any(),
-                    "окно настроек не открылось");
+                Click(settingsButton);
+                HeadlessScreen.Pump();
 
-                var dialog = window.OwnedWindows.OfType<SettingsWindow>().First();
-                var view = dialog.Settings;
-                Assert.Equal(ThemeChoice.Light, view.ThemeChoice);
-                Assert.Contains("selected", view.FindControl<Button>("ThemeLightButton")!.Classes);
-
-                Click(view.FindControl<Button>("ThemeDarkButton")!);
-                Assert.True(shell.IsDarkTheme);
-
-                Click(view.FindControl<Button>("CancelButton")!);
-                await HeadlessScreen.WaitAsync(
-                    () => !window.OwnedWindows.OfType<SettingsWindow>().Any() && shell.IsLightTheme,
-                    "откат темы по отмене не выполнен");
-            }
-            finally
-            {
-                window.Close();
-                global::GoEngine.App.App.KeepScreenOn = false;
-            }
-        });
-    }
-
-    [Fact]
-    public void Крестик_Окна_Настроек_Откатывает_Тему()
-    {
-        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
-        var shell = ShellViewModel.Create(
-            settings,
-            new Random(TestViewModel.Seed),
-            new UpdateViewModel(null),
-            theme: ThemeChoice.Light);
-
-        using var session = HeadlessSession.Start();
-
-        session.Run(async () =>
-        {
-            var window = new MainWindow(shell);
-
-            try
-            {
-                window.Show();
-                window.SaveSettings = _ => Result.Ok();
-                var host = window.FindControl<ContentControl>("ModeShellHost");
-                Assert.NotNull(host);
-                var shellView = Assert.IsType<ShellView>(host!.Content);
-                shellView.SaveTheme = _ => Result.Ok();
-
-                OpenSettings(window);
-                await HeadlessScreen.WaitAsync(
-                    () => window.OwnedWindows.OfType<SettingsWindow>().Any(),
-                    "окно настроек не открылось");
-
-                var dialog = window.OwnedWindows.OfType<SettingsWindow>().First();
-                Click(dialog.Settings.FindControl<Button>("ThemeDarkButton")!);
-                Assert.True(shell.IsDarkTheme);
-
-                dialog.Close();
-                await HeadlessScreen.WaitAsync(
-                    () => !window.OwnedWindows.OfType<SettingsWindow>().Any() && shell.IsLightTheme,
-                    "откат темы по крестику не выполнен");
+                var overlay = board.FindControl<Border>("SettingsOverlay");
+                Assert.NotNull(overlay);
+                Assert.True(overlay!.IsVisible, "настройки не открылись поверх доски");
+                Assert.False(
+                    window.OwnedWindows.OfType<SettingsWindow>().Any(),
+                    "главное окно не должно открывать отдельное окно настроек");
             }
             finally
             {
@@ -263,16 +178,6 @@ public sealed class MainWindowHeadlessTests
             global::GoEngine.App.App.Evaluator = previousEvaluator;
             directory.Delete(recursive: true);
         }
-    }
-
-    /// <summary>Открывает окно настроек пунктом меню, как это делает игрок.</summary>
-    /// <param name="window">Главное окно.</param>
-    private static void OpenSettings(MainWindow window)
-    {
-        var item = window.FindControl<MenuItem>("SettingsItem");
-        Assert.NotNull(item);
-        item!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        HeadlessScreen.Pump();
     }
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>

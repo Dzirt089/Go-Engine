@@ -2,6 +2,7 @@ using System.Globalization;
 using Android.Content;
 using Android.Media;
 using GoEngine.App.Rendering;
+using GoEngine.App.Services.Logging;
 
 namespace GoEngine.App.Android;
 
@@ -15,8 +16,10 @@ namespace GoEngine.App.Android;
 /// системой. Файл пишется один раз на тембр: имя выводится из содержимого.
 /// Сбои (нет места, отказ звуковой подсистемы) молча пропускаются — так записано в контракте
 /// <see cref="ISoundPlayer"/>: звук не может уронить игру.
+/// Проигрыватель освобождается при пересоздании активности и выходе: <c>SoundPool</c> держит
+/// нативные ресурсы, и без <see cref="Dispose"/> они утекали бы на каждой пересборке интерфейса.
 /// </remarks>
-public sealed class AndroidSoundPlayer : ISoundPlayer
+public sealed class AndroidSoundPlayer : ISoundPlayer, IDisposable
 {
     /// <summary>Проигрыватель Android: создаётся один раз на всё приложение.</summary>
     private readonly SoundPool _pool;
@@ -29,6 +32,9 @@ public sealed class AndroidSoundPlayer : ISoundPlayer
 
     /// <summary>Замок: звуки приходят из фоновых задач и могут совпасть по времени.</summary>
     private readonly object _gate = new();
+
+    /// <summary>Проигрыватель освобождён: повторный вызов <see cref="Play"/> и <see cref="Dispose"/> безопасен.</summary>
+    private bool _disposed;
 
     /// <summary>Создаёт проигрыватель для приложения.</summary>
     /// <param name="context">Контекст приложения: из него берётся каталог кэша.</param>
@@ -63,9 +69,18 @@ public sealed class AndroidSoundPlayer : ISoundPlayer
 
         try
         {
-            // Громкость 1 — «как записано»: сам звук синтезирован тихим, отдельной ручки
-            // громкости в приложении нет.
-            _ = _pool.Play(Load(wav), 1f, 1f, 0, 0, 1f);
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                // Громкость 1 — «как записано»: сам звук синтезирован тихим, отдельной ручки
+                // громкости в приложении нет. Замок держится и вокруг Play: освобождение пула
+                // в Dispose не должно застать проигрывание врасплох.
+                _ = _pool.Play(Load(wav), 1f, 1f, 0, 0, 1f);
+            }
         }
         catch (Exception)
         {
@@ -73,6 +88,51 @@ public sealed class AndroidSoundPlayer : ISoundPlayer
             // звук не может уронить игру. Сюда попадают отказ звуковой подсистемы и недоступный
             // кэш; сообщать о них игроку нечем, а писать в лог из звука нельзя: лог — это файл,
             // и его отказ снова приведёт сюда. Тихо пропущенный звук честнее упавшего хода.
+        }
+    }
+
+    /// <summary>Освобождает <c>SoundPool</c> и загруженные образцы.</summary>
+    /// <remarks>
+    /// Повторный вызов ничего не делает: активность может уничтожиться после пересоздания,
+    /// когда новый проигрыватель уже создан. Отказ освобождения не выпускается наружу — это
+    /// завершение активности, и падать из-за звука нельзя; причина уходит в отчёт о сбое.
+    /// </remarks>
+    public void Dispose()
+    {
+        Exception? failure = null;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _sounds.Clear();
+
+            try
+            {
+                _pool.Release();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure = exception;
+            }
+
+            try
+            {
+                _pool.Dispose();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure ??= exception;
+            }
+        }
+
+        if (failure is not null)
+        {
+            _ = CrashReporter.Report(failure, "AndroidSoundPlayer.Dispose");
         }
     }
 

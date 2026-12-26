@@ -1,6 +1,8 @@
+using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using AvaloniaPath = Avalonia.Controls.Shapes.Path;
@@ -245,6 +247,34 @@ public sealed class UpdateBannerTests
             (HorizontalAlignment.Stretch, VerticalAlignment.Bottom),
             (card.HorizontalAlignment, card.VerticalAlignment));
         Assert.Equal(20, headline.FontSize);
+    }
+
+    [Fact]
+    public void На_Телефоне_Кнопки_Получают_Класс_Touch_И_Правила_Растяжения()
+    {
+        var banner = new UpdateBanner();
+        banner.IsTouch = true;
+
+        foreach (var name in new[] { "LaterButton", "UpdateNowButton" })
+        {
+            Assert.Contains("touch", banner.FindControl<Button>(name)!.Classes);
+        }
+
+        var directory = Path.GetDirectoryName(typeof(UpdateBannerTests).Assembly.Location)!;
+        var controls = File.ReadAllText(Path.Combine(directory, "Views", "UiStyles.Controls.axaml"));
+
+        foreach (var selector in new[] { "Button.app-ghost.touch", "Button.app-primary.touch" })
+        {
+            var match = Regex.Match(
+                controls,
+                "<Style\\s+Selector=\"" + Regex.Escape(selector) + "\"\\s*>(?<body>.*?)</Style>",
+                RegexOptions.Singleline,
+                TimeSpan.FromSeconds(2));
+
+            Assert.True(match.Success, $"нет правила {selector}");
+            Assert.Contains("Property=\"HorizontalAlignment\" Value=\"Stretch\"", match.Groups["body"].Value, StringComparison.Ordinal);
+            Assert.Contains("Property=\"HorizontalContentAlignment\" Value=\"Center\"", match.Groups["body"].Value, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

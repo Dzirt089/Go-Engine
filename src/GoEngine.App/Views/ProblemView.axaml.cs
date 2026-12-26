@@ -108,6 +108,9 @@ public sealed partial class ProblemView : UserControl
         if (e.PropertyName is nameof(ProblemViewModel.SelectedIndex))
         {
             SyncProblemBox();
+            // Условие новой задачи читается с начала: смещение прокрутки относилось к прежней
+            // задаче (docs/03-application.md:196, как в LessonView и ReviewView).
+            PanelScroll.Home(_conditionsScroll);
         }
 
         if (e.PropertyName is nameof(ProblemViewModel.Board))

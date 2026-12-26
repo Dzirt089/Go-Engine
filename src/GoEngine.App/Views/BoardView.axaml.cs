@@ -25,15 +25,11 @@ namespace GoEngine.App.Views;
 /// <summary>Доска партии и панель управления — общая часть окна и мобильного вида.</summary>
 /// <remarks>
 /// Вид связывает доску с моделью представления: щелчок по доске превращается в ход игрока,
-/// после которого отвечает AI. Здесь же всё, что нужно и без окна: пас, отмена, возврат, новая
-/// партия, часы, сохранение и загрузка партии, настройки. На настольной раскладке файлы и
-/// настройки даёт меню окна («Партия»), а на панели они не дублируются: игрок идёт в одно место.
-/// Раскладок две, выбор — чистая функция <see cref="BoardLayoutRules.DecideLayout"/> по ширине вида.
-/// Шире 760 точек — прежний настольный вид: доска слева, панель управления справа. Уже — мобильный:
-/// доска занимает экран, действия стоят компактной панелью поверх доски, состояние и подробности
-/// собраны в шторке снизу, а настройки открываются отдельным экраном, а не окном-диалогом.
-/// На настольной системе настройки по-прежнему показывает окно (<see cref="SettingsWindow"/>,
-/// подписка на <see cref="SettingsRequested"/>).
+/// после которого отвечает AI. Здесь же всё, что нужно и без окна: пас, отмена, возврат, часы,
+/// сохранение и загрузка партии, «Подробности» и «Настройки». Раскладок две, выбор — чистая
+/// функция <see cref="BoardLayoutRules.DecideLayout"/> по ширине вида: шире 760 точек — доска
+/// слева и панель справа, уже — доска на весь экран, карточка статуса и ряд действий под ней.
+/// Окна «Подробности» и «Настройки» — оверлеи этого вида на обе раскладки; отдельных окон нет.
 /// </remarks>
 public sealed partial class BoardView : UserControl
 {
@@ -80,11 +76,6 @@ public sealed partial class BoardView : UserControl
     /// в развёрнутой шторке.
     /// </remarks>
     private const double CompactHeight = 460;
-
-    /// <summary>Подпись кнопки до первого хода: партия ещё не начата.</summary>
-
-    /// <summary>Подпись кнопки после первого хода: партия идёт, кнопка начинает новую.</summary>
-    private const string NewGameLabel = "Новая партия";
 
     /// <summary>Подпись кнопки часов, когда партия идёт.</summary>
     private const string PauseLabel = "Пауза";
@@ -170,7 +161,6 @@ public sealed partial class BoardView : UserControl
     private readonly TextBlock? _whiteScoreText;
     private readonly Border? _blackScoreRow;
     private readonly Border? _whiteScoreRow;
-    private readonly TextBlock? _gameMetaText;
     private readonly TextBlock? _mobileStatusLine;
     private readonly TextBlock? _mobileStatusSecondLine;
     private readonly Border? _topBar;
@@ -178,14 +168,11 @@ public sealed partial class BoardView : UserControl
     private readonly TextBlock? _topMetaText;
     private readonly Button? _detailsButton;
     private readonly Button? _settingsButton;
-    private readonly Button? _mobileDetailsButton;
-    private readonly Button? _mobileSettingsButton;
     private readonly Button? _mobileMenuButton;
     private readonly Border? _panel;
     private readonly Border? _menuOverlay;
     private readonly Border? _menuCard;
     private readonly Border? _menuSheetHandle;
-    private readonly TextBlock? _menuNewGameText;
 
     /// <summary>Сдвиг шторки меню при перетаскивании: за него шторка уезжает вниз и закрывается.</summary>
     private TranslateTransform? _menuTransform;
@@ -195,14 +182,13 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Шторка меню тянется прямо сейчас.</summary>
     private bool _menuDragging;
+
+    /// <summary>Возврат ходов уже идёт: повторное нажатие «Вернуть» не запускает второй возврат.</summary>
+    private bool _redoInFlight;
     private readonly Panel? _mobileBoardRow;
     private readonly StackPanel? _detailsRows;
     private readonly StackPanel? _detailsScoreRows;
     private readonly Grid? _mobileActionRow;
-    private readonly Grid? _mobilePostGameRow;
-    private readonly Button? _mobilePostGameNewGame;
-    private readonly Button? _mobilePostGameLeave;
-    private readonly Button? _desktopNewGame;
     private readonly TextBlock? _networkOpponentText;
 
     /// <summary>Баннер итога партии: один на обе раскладки.</summary>
@@ -269,44 +255,25 @@ public sealed partial class BoardView : UserControl
     /// <summary>Снимок настроек на входе в экран: по нему «Отмена» возвращает применённое сразу.</summary>
     /// <remarks>
     /// Значения для показа берутся у модели представления (<c>ViewModel.Settings</c>) — она один
-    /// источник правды, и своих копий настроек вид больше не держит (жалоба 2026-10-03
-    /// «не синхронизирован уровень AI»). Снимок нужен только затем, чтобы отменить то, что
-    /// действует немедленно: правило подсчёта и звук.
+    /// источник правды. Снимок нужен затем, чтобы отменить звук, который действует немедленно,
+    /// и вернуть виду прежний выбор материала доски.
     /// </remarks>
     private AppSettings _settingsOnOpen = AppSettings.Default;
-
-    /// <summary>Снимок темы на входе в настройки: по нему «Отмена» возвращает оформление.</summary>
-    /// <remarks>
-    /// Тема применяется и записывается сразу, как только игрок щёлкнул сегмент. Без снимка
-    /// «Отмена»/крестик/уход из раздела оставляли бы новую тему и записанный файл, хотя обещают
-    /// «ничего не меняя». Снимок снимается при показе оверлея и сбрасывается при закрытии.
-    /// </remarks>
-    private ThemeChoice? _settingsThemeOnOpen;
-
-    /// <summary>Модель оболочки: источник текущей темы для настроек в оверлее.</summary>
-    /// <remarks>
-    /// Необязательна: вид партии создаётся и без оболочки (тесты и отдельные проверки). Без неё
-    /// сегмент темы остаётся системным, а откатывать нечего — окно из меню ведёт себя через
-    /// <see cref="MainWindow"/>.
-    /// </remarks>
-    private readonly ShellViewModel? _shell;
 
     /// <summary>Текущая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layoutMode;
 
-    /// <summary>Экран настроек открыт перед новой партией: «Готово» начнёт её.</summary>
+    /// <summary>Подписки на модель и части вида активны.</summary>
     /// <remarks>
-    /// Разница между «Новой партией» в меню (закрытие начинает партию) и разделом «Настройки»
-    /// (обычный просмотр и правка, партия не пересоздаётся) держится в одном месте — здесь.
-    /// Иначе кнопка «Готово» вела бы себя по-разному в двух кусках кода.
+    /// Конструктор подписывает вид сразу: проверки вида работают без окна и без подключения
+    /// к дереву. Отсоединение снимает подписки, повторное подключение возвращает их без дублей.
     /// </remarks>
-    private bool _startGameAfterSettings;
+    private bool _lifecycleSubscribed;
 
-    /// <summary>Вид настроек внутри модальной карточки: нужен оболочке для проводки темы.</summary>
+    /// <summary>Вид настроек внутри модальной карточки.</summary>
     /// <remarks>
     /// Внутренний, а не публичный: вид партии не обязан отдавать своё содержимое наружу.
-    /// Нужен <see cref="ShellView"/>, чтобы подписать смену темы в настройках на модель оболочки
-    /// тем же помощником <see cref="SettingsView.ApplyThemeOnChange"/>, что и настольное окно.
+    /// Нужен проверкам вида: они читают выбранные значения того же экземпляра, что видит игрок.
     /// </remarks>
     internal SettingsView? Settings => _settingsView;
 
@@ -322,26 +289,11 @@ public sealed partial class BoardView : UserControl
     /// <param name="settings">Настройки партии.</param>
     /// <param name="viewModel">Готовая модель партии.</param>
     /// <remarks>
-    /// Оболочки нет: вид создаётся без проводки темы из оверлея настроек. Оболочка режимов
-    /// пользуется трёхпараметрическим конструктором.
-    /// </remarks>
-    public BoardView(AppSettings settings, MainViewModel viewModel)
-        : this(settings, viewModel, null)
-    {
-    }
-
-    /// <summary>Создаёт вид с готовыми настройками, моделью партии и оболочкой для темы в оверлее настроек.</summary>
-    /// <param name="settings">Настройки партии.</param>
-    /// <param name="viewModel">Готовая модель партии.</param>
-    /// <param name="shell">
-    /// Модель оболочки для темы в оверлее настроек; <c>null</c> — вид создан без оболочки.
-    /// </param>
-    /// <remarks>
     /// Модель приходит снаружи: её владеет оболочка режимов, поэтому переключение между партией
     /// и задачами не сбрасывает партию (<c>DECISIONS.md</c>, D-061). Конструктора без зависимостей
     /// нет: вид не обращается к композиционному корню сам (<c>backend.md</c>, п. 6).
     /// </remarks>
-    public BoardView(AppSettings settings, MainViewModel viewModel, ShellViewModel? shell)
+    public BoardView(AppSettings settings, MainViewModel viewModel)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -352,7 +304,6 @@ public sealed partial class BoardView : UserControl
         AvaloniaXamlLoader.Load(this);
 
         ViewModel = viewModel;
-        _shell = shell;
         DataContext = ViewModel;
 
         _boardControl = this.FindControl<BoardControl>("Board");
@@ -387,7 +338,6 @@ public sealed partial class BoardView : UserControl
         _whiteScoreText = this.FindControl<TextBlock>("WhiteScoreText");
         _blackScoreRow = this.FindControl<Border>("BlackScoreRow");
         _whiteScoreRow = this.FindControl<Border>("WhiteScoreRow");
-        _gameMetaText = this.FindControl<TextBlock>("GameMetaText");
         _mobileStatusLine = this.FindControl<TextBlock>("MobileStatusLine");
         _mobileStatusSecondLine = this.FindControl<TextBlock>("MobileStatusSecondLine");
         _topBar = this.FindControl<Border>("GameTopBar");
@@ -395,22 +345,15 @@ public sealed partial class BoardView : UserControl
         _topMetaText = this.FindControl<TextBlock>("TopMetaText");
         _detailsButton = this.FindControl<Button>("DetailsButton");
         _settingsButton = this.FindControl<Button>("SettingsButton");
-        _mobileDetailsButton = this.FindControl<Button>("MobileDetailsButton");
-        _mobileSettingsButton = this.FindControl<Button>("MobileSettingsButton");
         _mobileMenuButton = this.FindControl<Button>("MobileMenuButton");
         _panel = this.FindControl<Border>("Panel");
         _menuOverlay = this.FindControl<Border>("MenuOverlay");
         _menuCard = this.FindControl<Border>("MenuCard");
         _menuSheetHandle = this.FindControl<Border>("MenuSheetHandle");
-        _menuNewGameText = this.FindControl<TextBlock>("MenuNewGameText");
         _mobileBoardRow = this.FindControl<Panel>("MobileBoardRow");
         _detailsRows = this.FindControl<StackPanel>("DetailsRows");
         _detailsScoreRows = this.FindControl<StackPanel>("DetailsScoreRows");
         _mobileActionRow = this.FindControl<Grid>("MobileActionRow");
-        _mobilePostGameRow = this.FindControl<Grid>("MobilePostGameRow");
-        _mobilePostGameNewGame = this.FindControl<Button>("MobilePostGameNewGameButton");
-        _mobilePostGameLeave = this.FindControl<Button>("MobilePostGameLeaveButton");
-        _desktopNewGame = this.FindControl<Button>("NewGameButton");
         _networkOpponentText = this.FindControl<TextBlock>("NetworkOpponentText");
         _resultBanner = this.FindControl<GameResultBanner>("ResultBanner");
         _networkNoticePill = this.FindControl<Border>("NetworkNoticePill");
@@ -437,29 +380,12 @@ public sealed partial class BoardView : UserControl
 
         if (_boardControl is not null)
         {
-            _boardControl.MoveRequested += OnMoveRequested;
-            _boardControl.SizeChanged += OnBoardSizeChanged;
-            _boardControl.PropertyChanged += OnBoardPropertyChanged;
             AutomationProperties.SetHelpText(_boardControl, BoardHelpText);
         }
 
-        if (_settingsView is not null)
-        {
-            _settingsView.Accepted += OnSettingsAccepted;
-            _settingsView.Cancelled += OnSettingsCancelled;
-
-            // Правило подсчёта — не свойство партии: оно вступает в силу сразу, поэтому вид
-            // партии применяет его к текущей игре, не дожидаясь новой (жалоба 2026-10-03).
-            // Подписка одна на оба хозяина настроек — у самого вида (H1).
-            SettingsView.ApplyScoringRuleOnChange(_settingsView, ViewModel);
-        }
-
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-
-
         WireButton("PassButton", OnPassClick);
         WireButton("UndoButton", OnUndoClick);
-        WireButton("NewGameButton", OnNewGameClick);
+        WireButton("RedoButton", OnRedoClick);
 
         // Подтверждение отмены партии — тот же вопрос, что у «Выхода» в оболочке:
         // без него одно нажатие обнуляло партию (дефект 1 QA 2026-10-17).
@@ -475,8 +401,7 @@ public sealed partial class BoardView : UserControl
         // Кнопки мобильной раскладки делают то же самое: обработчики общие.
         WireButton("MobilePassButton", OnPassClick);
         WireButton("MobileUndoButton", OnUndoClick);
-        WireButton("MobilePostGameNewGameButton", OnNewGameClick);
-        WireButton("MobilePostGameLeaveButton", OnMenuLeaveNetworkClick);
+        WireButton("MobileRedoButton", OnRedoClick);
         WireButton("NetworkStateWaitButton", OnNetworkStateWaitClick);
         WireButton("NetworkStateLeaveButton", OnNetworkStateLeaveClick);
         WireButton("ColorDrawOddButton", OnColorDrawOddClick);
@@ -485,29 +410,21 @@ public sealed partial class BoardView : UserControl
         WireButton("ColorDrawWhiteButton", OnColorDrawWhiteClick);
 
         // Шапка партии: «←», меню партии на телефоне, «Подробности» и «Настройки».
-        // Кнопки открывают модальные окна поверх партии и не сбрасывают её.
+        // Пара кнопок одна на обе раскладки; они открывают оверлеи поверх партии и не сбрасывают её.
         WireButton("BackToHomeButton", OnBackToHomeClick);
-        WireButton("DetailsButton", OnMobileDetailsClick);
+        WireButton("DetailsButton", OnDetailsClick);
         WireButton("SettingsButton", OnSettingsModalClick);
         WireButton("MobileMenuButton", OnMobileMenuClick);
-        WireButton("MobileDetailsButton", OnMobileDetailsClick);
-        WireButton("MobileSettingsButton", OnSettingsModalClick);
-        WireButton("DetailsCloseButton", OnDetailsCloseClick);
         WireButton("DetailsCloseIconButton", OnDetailsCloseClick);
-        WireButton("SettingsCloseButton", OnSettingsCloseClick);
 
-        // Меню партии: те же действия, что у пунктов меню окна на настольной раскладке, —
-        // своих обработчиков у пунктов меню нет, они лишь закрывают шторку перед действием.
-        WireButton("MenuNewGameButton", OnMenuNewGameClick);
+        // Меню партии: действия партии и сетевые строки; закрытие — подложка, «Назад» и свайп.
         WireButton("MenuPauseButton", OnMenuPauseResumeClick);
         WireButton("MenuAbortButton", OnMenuAbortClick);
         WireButton("MenuLeaveNetworkButton", OnMenuLeaveNetworkClick);
         WireButton("MenuResignNetworkButton", OnMenuResignNetworkClick);
         WireButton("MenuSaveButton", OnMenuSaveClick);
         WireButton("MenuLoadButton", OnMenuLoadClick);
-        WireButton("MenuSettingsButton", OnMenuSettingsClick);
-        WireButton("MenuCloseButton", OnMenuCloseClick);
-        WireButton("MenuBackdrop", OnMenuCloseClick);
+        WireButton("MenuBackdrop", OnMenuBackdropClick);
 
         // Шторка меню выезжает снизу: сдвиг задаётся её собственным преобразованием, а ручка
         // тянет шторку вниз (см. OnMenuHandlePressed и далее).
@@ -515,15 +432,50 @@ public sealed partial class BoardView : UserControl
         {
             _menuTransform = new TranslateTransform();
             menuCard.RenderTransform = _menuTransform;
-
-            if (_menuSheetHandle is { } handle)
-            {
-                handle.PointerPressed += OnMenuHandlePressed;
-                handle.PointerMoved += OnMenuHandleMoved;
-                handle.PointerReleased += OnMenuHandleReleased;
-            }
         }
 
+        SubscribeLifecycle();
+
+        RefreshSummary();
+        ApplyLayout(Bounds.Width, Bounds.Height);
+    }
+
+    /// <summary>Подписывает вид на модель, доску, настройки и изменение размеров.</summary>
+    /// <remarks>
+    /// Вызывается из конструктора и при возврате в дерево видов. Повторный вызов ничего
+    /// не делает: иначе повторное подключение удвоило бы обновления и обработчики.
+    /// </remarks>
+    private void SubscribeLifecycle()
+    {
+        if (_lifecycleSubscribed)
+        {
+            return;
+        }
+
+        _lifecycleSubscribed = true;
+
+        if (_boardControl is not null)
+        {
+            _boardControl.MoveRequested += OnMoveRequested;
+            _boardControl.SizeChanged += OnBoardSizeChanged;
+            _boardControl.PropertyChanged += OnBoardPropertyChanged;
+        }
+
+        if (_settingsView is not null)
+        {
+            _settingsView.Accepted += OnSettingsAccepted;
+            _settingsView.Cancelled += OnSettingsCancelled;
+        }
+
+        if (_menuSheetHandle is not null)
+        {
+            _menuSheetHandle.PointerPressed += OnMenuHandlePressed;
+            _menuSheetHandle.PointerMoved += OnMenuHandleMoved;
+            _menuSheetHandle.PointerReleased += OnMenuHandleReleased;
+        }
+
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.StateChanged += OnViewModelStateChanged;
         SizeChanged += OnViewSizeChanged;
 
         // Размеры мобильных частей меняются от содержимого и от раскрытия шторки: по ним
@@ -542,14 +494,57 @@ public sealed partial class BoardView : UserControl
         {
             _mobileBoardRow.SizeChanged += OnMobilePartSizeChanged;
         }
-
-        RefreshSummary();
-        ApplyLayout(Bounds.Width, Bounds.Height);
     }
 
-    /// <summary>Запрошены настройки: окно, если оно есть, показывает диалог.</summary>
-    /// <remarks>Без подписчика (мобильный вид) настройки показываются поверх доски.</remarks>
-    public event EventHandler? SettingsRequested;
+    /// <summary>Снимает подписки с модели, доски, настроек и изменения размеров.</summary>
+    private void UnsubscribeLifecycle()
+    {
+        if (!_lifecycleSubscribed)
+        {
+            return;
+        }
+
+        _lifecycleSubscribed = false;
+
+        if (_boardControl is not null)
+        {
+            _boardControl.MoveRequested -= OnMoveRequested;
+            _boardControl.SizeChanged -= OnBoardSizeChanged;
+            _boardControl.PropertyChanged -= OnBoardPropertyChanged;
+        }
+
+        if (_settingsView is not null)
+        {
+            _settingsView.Accepted -= OnSettingsAccepted;
+            _settingsView.Cancelled -= OnSettingsCancelled;
+        }
+
+        if (_menuSheetHandle is not null)
+        {
+            _menuSheetHandle.PointerPressed -= OnMenuHandlePressed;
+            _menuSheetHandle.PointerMoved -= OnMenuHandleMoved;
+            _menuSheetHandle.PointerReleased -= OnMenuHandleReleased;
+        }
+
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.StateChanged -= OnViewModelStateChanged;
+        SizeChanged -= OnViewSizeChanged;
+
+        if (_mobileLayout is not null)
+        {
+            _mobileLayout.SizeChanged -= OnMobilePartSizeChanged;
+        }
+
+        if (_mobileStatusCard is not null)
+        {
+            _mobileStatusCard.SizeChanged -= OnMobilePartSizeChanged;
+        }
+
+        if (_mobileBoardRow is not null)
+        {
+            _mobileBoardRow.SizeChanged -= OnMobilePartSizeChanged;
+        }
+    }
 
     /// <summary>Игрок нажал «←» в верхней полосе и хочет вернуться на главный экран.</summary>
     public event EventHandler? HomeRequested;
@@ -563,6 +558,29 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Модель представления партии.</summary>
     public MainViewModel ViewModel { get; }
+
+    /// <summary>Сколько раз панель пересобиралась целиком (для проверок пакетного обновления).</summary>
+    internal int RefreshSummaryCount { get; private set; }
+
+    /// <summary>Подписки жизненного цикла вида сейчас активны (для проверок повторного подключения).</summary>
+    internal bool IsLifecycleSubscribed => _lifecycleSubscribed;
+
+    /// <summary>Работает ли хотя бы один таймер вида (для проверок отсоединения).</summary>
+    internal bool HasRunningTimers =>
+        (_clockTimer?.IsEnabled ?? false)
+        || (_hintTimer?.IsEnabled ?? false)
+        || (_sheetTimer?.IsEnabled ?? false);
+
+    /// <summary>Сколько обработчиков подписано на тик таймера подсказки.</summary>
+    /// <remarks>Должно быть не больше одного: повторное планирование не добавляет обработчик.</remarks>
+    internal int HintTimerHandlerCount { get; private set; }
+
+    /// <summary>Сколько обработчиков подписано на тик таймера выезда шторки.</summary>
+    internal int SheetTimerHandlerCount { get; private set; }
+
+    /// <summary>Доводит подсказку до таймаута без ожидания настоящего тика таймера.</summary>
+    /// <remarks>Только для проверок жизненного цикла: в тестах без окна таймер не тикает.</remarks>
+    internal void ExpireHintForTests() => OnHintTimeout(_hintTimer, EventArgs.Empty);
 
     /// <summary>Сохранение настроек партии: по умолчанию в файл, в тестах подменяется.</summary>
     internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
@@ -665,7 +683,7 @@ public sealed partial class BoardView : UserControl
         }
 
         RefreshDetails();
-        _detailsFocus.Show(_detailsOverlay, this.FindControl<Button>("DetailsCloseButton"));
+        _detailsFocus.Show(_detailsOverlay, this.FindControl<Button>("DetailsCloseIconButton"));
         SetConfirmBackgroundEnabled(false);
     }
 
@@ -829,13 +847,29 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private void StartSheetSlide()
     {
-        _sheetTimer ??= new DispatcherTimer { Interval = SheetSlideStep };
+        var timer = EnsureSheetTimer();
 
-        if (!_sheetTimer.IsEnabled)
+        if (!timer.IsEnabled)
         {
-            _sheetTimer.Tick += OnSheetSlideTick;
-            _sheetTimer.Start();
+            timer.Start();
         }
+    }
+
+    /// <summary>Создаёт таймер выезда шторки и подписывает его один раз.</summary>
+    /// <returns>Таймер выезда шторки.</returns>
+    private DispatcherTimer EnsureSheetTimer()
+    {
+        if (_sheetTimer is not null)
+        {
+            return _sheetTimer;
+        }
+
+        var timer = new DispatcherTimer { Interval = SheetSlideStep };
+        timer.Tick += OnSheetSlideTick;
+        SheetTimerHandlerCount = 1;
+        _sheetTimer = timer;
+
+        return timer;
     }
 
     /// <summary>Один шаг выезда шторки: сдвиг уменьшается, у нуля таймер останавливается.</summary>
@@ -859,14 +893,11 @@ public sealed partial class BoardView : UserControl
     }
 
     /// <summary>Останавливает выезд шторки.</summary>
-    private void StopSheetSlide()
-    {
-        if (_sheetTimer is { IsEnabled: true } timer)
-        {
-            timer.Stop();
-            timer.Tick -= OnSheetSlideTick;
-        }
-    }
+    /// <remarks>
+    /// Обработчик тика остаётся одним на всё время жизни вида: Stop только останавливает таймер,
+    /// а повторный StartSheetSlide не подписывает его заново.
+    /// </remarks>
+    private void StopSheetSlide() => _sheetTimer?.Stop();
 
     /// <summary>Кнопка ☰ в шапке партии: открывает и закрывает меню партии.</summary>
     /// <param name="sender">Кнопка меню.</param>
@@ -879,33 +910,18 @@ public sealed partial class BoardView : UserControl
     private void OnBackToHomeClick(object? sender, RoutedEventArgs e) =>
         HomeRequested?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>Показывает настройки: в окне, если окно есть, иначе отдельным экраном.</summary>
-    public void ShowSettings()
-    {
-        // Снимок на входе: «Отмена» вернёт по нему то, что действует немедленно, — правило
-        // подсчёта и звук. Снимается до всех ветвей, чтобы он был свежим и для телефона,
-        // и для настольного окна.
-        _settingsOnOpen = ViewModel.Settings;
-
-        // На телефоне настройки — отдельный экран, даже если окно умеет показать диалог:
-        // диалог шириной 440 на экране 360 не помещается, а на Android окна нет вовсе.
-        if (_layoutMode != LayoutMode.Mobile && SettingsRequested is not null)
-        {
-            SettingsRequested.Invoke(this, EventArgs.Empty);
-            return;
-        }
-
-        ShowSettingsOverlay();
-    }
-
     /// <summary>Показывает настройки модальной карточкой поверх партии.</summary>
     /// <remarks>
-    /// Так открывают настройки кнопки «Настройки» в шапке партии: на настольной раскладке
-    /// окно SettingsWindow остаётся путём меню окна, а здесь тот же SettingsView показан
-    /// поверх доски и не сбрасывает партию.
+    /// Настройки — оверлей вида партии на обе раскладки: отдельного окна нет. Внутри тот же
+    /// <see cref="SettingsView"/>, что и у <see cref="SettingsWindow"/>, но с одним набором
+    /// настроек — звуком и материалом доски; партию окно не сбрасывает.
     /// </remarks>
+    public void ShowSettings() => ShowSettingsModal();
+
+    /// <summary>Показывает настройки модальной карточкой поверх партии.</summary>
     public void ShowSettingsModal()
     {
+        // Снимок на входе: «Отмена» вернёт по нему звук, который действует немедленно.
         _settingsOnOpen = ViewModel.Settings;
         ShowSettingsOverlay();
     }
@@ -913,14 +929,9 @@ public sealed partial class BoardView : UserControl
     /// <summary>Инициализирует вид настроек снимком и показывает слой поверх партии.</summary>
     private void ShowSettingsOverlay()
     {
-        // Снимок темы — до инициализации вида: «Отмена», крестик и уход из раздела вернут
-        // оформление к тому, что было при открытии, как и в настольном окне из меню.
-        _settingsThemeOnOpen = _shell?.Theme;
-
-        // Значения для показа берутся у модели: она один источник правды, поэтому диалог
-        // не может показать «25 кю», когда партия играет «10 кю» (жалоба 2026-10-03).
-        // Тема — свойство оболочки, поэтому сегменту передаётся её текущее значение.
-        _settingsView?.Initialize(_settingsOnOpen, ViewModel.HasModelFor, _settingsThemeOnOpen);
+        // Значения для показа берутся у модели: она один источник правды, поэтому окно
+        // не может показать не те настройки, чем играет партия (жалоба 2026-10-03).
+        _settingsView?.Initialize(_settingsOnOpen);
 
         if (_overlay is null)
         {
@@ -931,30 +942,87 @@ public sealed partial class BoardView : UserControl
         SetConfirmBackgroundEnabled(false);
     }
 
-    /// <summary>Показывает настройки перед новой партией: «Готово» начнёт её.</summary>
-    /// <remarks>
-    /// Так действует «Новая партия» в меню: игрок сначала выбирает, чем играть, и только потом
-    /// партия начинается (жалоба пользователя 2026-10-03). В настольной раскладке настройки
-    /// показывает окно, и о закрытии решает оно — там признак не нужен. Вкладок у вида настроек
-    /// больше нет: все секции видны сразу, выбирать подраздел не нужно.
-    /// </remarks>
-    public void ShowSettingsForNewGame()
-    {
-        _startGameAfterSettings = true;
-        ShowSettings();
-
-        if (_overlay?.IsVisible != true)
-        {
-            _startGameAfterSettings = false;
-        }
-    }
-
     /// <summary>Закрывает экран настроек без изменений: переход в другой раздел — это отмена.</summary>
     /// <remarks>
-    /// Нужно оболочке: переход в другой раздел нижней навигации закрывает настройки, а игрок
-    /// их не сохранял. Значит, и применять нечего — работает та же отмена со снимком на входе.
+    /// Нужно оболочке: переход в другой раздел закрывает настройки, а игрок их не сохранял.
+    /// Значит, и применять нечего — работает та же отмена со снимком на входе. Если экран
+    /// и так закрыт, откатывать нечего: снимок мог устареть и не должен менять звук.
     /// </remarks>
-    public void CloseSettingsScreen() => CancelSettings();
+    public void CloseSettingsScreen()
+    {
+        if (!IsSettingsShown)
+        {
+            return;
+        }
+
+        CancelSettings();
+    }
+
+    /// <summary>Закрывает системной «Назад» верхний открытый слой партии.</summary>
+    /// <returns><c>true</c> — слой был и закрыт; <c>false</c> — закрывать нечего.</returns>
+    /// <remarks>
+    /// Порядок обратный открытию: «Подробности», «Настройки», подтверждение отмены, подтверждение
+    /// конца, меню партии, карточка итога. «Розыгрыш цвета» и сетевое состояние не закрываются:
+    /// это не окна выбора, а сетевые/терминальные состояния партии. Карточка итога закрывается
+    /// только принятым итогом: недоигранную партию «Назад» не прячет (N2 отчёта QA 2026-10-17).
+    /// </remarks>
+    public bool TryHandleBack()
+    {
+        if (IsDetailsShown)
+        {
+            HideDetails();
+
+            return true;
+        }
+
+        if (IsSettingsShown)
+        {
+            CloseSettingsScreen();
+
+            return true;
+        }
+
+        if (IsAbortConfirmShown)
+        {
+            HideAbortConfirm();
+
+            return true;
+        }
+
+        if (IsFinishConfirmShown)
+        {
+            HideFinishConfirm();
+
+            return true;
+        }
+
+        if (IsMenuShown)
+        {
+            CloseMenu();
+
+            return true;
+        }
+
+        if (_resultBanner?.IsVisible == true && _resultBanner.TryDismiss())
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        // Esc закрывает тот же верхний слой, что и системная «Назад»: окно, шторку или карточку
+        // итога. Сетевые состояния и розыгрыш цвета остаются как есть — их нельзя просто закрыть.
+        if (!e.Handled && e.Key == Key.Escape && TryHandleBack())
+        {
+            e.Handled = true;
+        }
+    }
 
     /// <summary>Спрашивает файл и записывает в него партию.</summary>
     /// <returns>Задача сохранения.</returns>
@@ -1178,19 +1246,33 @@ public sealed partial class BoardView : UserControl
     /// <summary>Убирает подсказку через несколько секунд: сообщение не должно висеть вечно.</summary>
     /// <remarks>
     /// Таймер один и перезапускается: два быстрых сообщения подряд не должны оставить первое
-    /// на экране. Диспетчер берётся у самого вида — отдельного потока здесь не нужно.
+    /// на экране. Обработчик тика подписывается один раз при создании таймера: раньше он
+    /// добавлялся заново после каждого срабатывания, и таймаут подсказки срабатывал несколько раз.
+    /// Диспетчер берётся у самого вида — отдельного потока здесь не нужно.
     /// </remarks>
     private void ScheduleHintHide()
     {
-        _hintTimer ??= new DispatcherTimer { Interval = HintLifetime };
+        var timer = EnsureHintTimer();
 
-        if (!_hintTimer.IsEnabled)
+        timer.Stop();
+        timer.Start();
+    }
+
+    /// <summary>Создаёт таймер подсказки и подписывает его один раз.</summary>
+    /// <returns>Таймер подсказки.</returns>
+    private DispatcherTimer EnsureHintTimer()
+    {
+        if (_hintTimer is not null)
         {
-            _hintTimer.Tick += OnHintTimeout;
+            return _hintTimer;
         }
 
-        _hintTimer.Stop();
-        _hintTimer.Start();
+        var timer = new DispatcherTimer { Interval = HintLifetime };
+        timer.Tick += OnHintTimeout;
+        HintTimerHandlerCount = 1;
+        _hintTimer = timer;
+
+        return timer;
     }
 
     /// <summary>Прячет подсказку по таймеру.</summary>
@@ -1198,6 +1280,9 @@ public sealed partial class BoardView : UserControl
     /// <param name="e">Событие таймера.</param>
     private void OnHintTimeout(object? sender, EventArgs e)
     {
+        _ = sender;
+        _ = e;
+
         _hintTimer?.Stop();
 
         if (_hint is not null)
@@ -1215,6 +1300,13 @@ public sealed partial class BoardView : UserControl
             _mobileHintPill.IsVisible = false;
         }
     }
+
+    /// <summary>Видна ли сейчас хотя бы одна плашка подсказки.</summary>
+    /// <returns><c>true</c>, если подсказка показана.</returns>
+    private bool IsHintVisible() =>
+        _hint?.IsVisible == true
+        || _mobileHint?.IsVisible == true
+        || _mobileHintPill?.IsVisible == true;
 
     /// <summary>Обновляет строку времени партии и подпись кнопки часов.</summary>
     /// <remarks>
@@ -1287,8 +1379,15 @@ public sealed partial class BoardView : UserControl
     {
         base.OnAttachedToVisualTree(e);
 
-        // Вид вернулся в дерево: строку времени и таймер нужно согласовать с партией заново.
-        RefreshClock();
+        // Вид вернулся в дерево: подписки возвращаются без дублей, панель и часы догоняют
+        // состояние модели, а прерванный таймер подсказки продолжает отсчёт.
+        SubscribeLifecycle();
+        RefreshSummary();
+
+        if (IsHintVisible())
+        {
+            ScheduleHintHide();
+        }
     }
 
     /// <inheritdoc />
@@ -1296,8 +1395,12 @@ public sealed partial class BoardView : UserControl
     {
         base.OnDetachedFromVisualTree(e);
 
-        // Таймер живёт на диспетчере и держит вид: у закрытого вида он обязан быть остановлен,
-        // иначе тикал бы впустую до конца работы приложения.
+        // Отсоединённый вид не должен держать модель обработчиками и тикать таймерами впустую:
+        // подписки снимаются, а при возврате в дерево восстанавливаются одним SubscribeLifecycle.
+        UnsubscribeLifecycle();
+
+        // Таймер часов живёт на диспетчере и держит вид: у закрытого вида он обязан быть
+        // остановлен и отписан, новый создастся при возврате в дерево.
         if (_clockTimer is not null)
         {
             _clockTimer.Stop();
@@ -1305,7 +1408,9 @@ public sealed partial class BoardView : UserControl
             _clockTimer = null;
         }
 
-        // Выезд шторки — тот же случай: незачем доводить его у вида, которого нет на экране.
+        // Подсказка и выезд шторки — тот же случай: незачем доводить их у вида, которого нет на экране.
+        _hintTimer?.Stop();
+        _menuDragging = false;
         StopSheetSlide();
     }
 
@@ -1395,18 +1500,16 @@ public sealed partial class BoardView : UserControl
         _layout!.IsVisible = !mobile;
         _mobileLayout!.IsVisible = mobile;
 
-        // Верхняя полоса одна на обе раскладки: на телефоне она компактная (58 px),
-        // без чипа параметров и с мобильными кнопками «Подробности»/«Настройки».
+        // Верхняя полоса одна на обе раскладки: на телефоне она компактная (58 px) и без чипа
+        // параметров; пара кнопок «Подробности» и «Настройки» видна в обеих раскладках.
         if (_topBar is not null)
         {
             _topBar.Classes.Set("compact", mobile);
         }
 
         SetVisible(_topMetaChip, !mobile);
-        SetVisible(_detailsButton, !mobile);
-        SetVisible(_settingsButton, !mobile);
-        SetVisible(_mobileDetailsButton, mobile);
-        SetVisible(_mobileSettingsButton, mobile);
+        SetVisible(_detailsButton, true);
+        SetVisible(_settingsButton, true);
         SetVisible(_mobileMenuButton, mobile);
 
         if (_mobileBoardHost is not null && _desktopBoardHost is not null && _boardControl is not null)
@@ -1433,15 +1536,6 @@ public sealed partial class BoardView : UserControl
         ApplyModalShape(_networkStateDialog, mobile);
         ApplyConfirmButtons(_abortButtons, mobile);
         ApplyConfirmButtons(_finishButtons, mobile);
-
-        // «Закрыть» в подробностях на телефоне тянется на всю ширину шторки, как кнопки
-        // низа модальных карточек в макете; на столе стоит справа.
-        if (this.FindControl<Button>("DetailsCloseButton") is { } detailsClose)
-        {
-            detailsClose.HorizontalAlignment = mobile
-                ? Avalonia.Layout.HorizontalAlignment.Stretch
-                : Avalonia.Layout.HorizontalAlignment.Right;
-        }
 
         // Заголовки модальных карточек на телефоне — 20 px по макету.
         foreach (var name in new[]
@@ -1576,7 +1670,7 @@ public sealed partial class BoardView : UserControl
         foreach (var name in new[]
         {
             "MenuPauseButton", "MenuFinishButton", "MenuAbortButton",
-            "MenuSaveButton", "MenuLoadButton", "MenuSettingsButton"
+            "MenuSaveButton", "MenuLoadButton"
         })
         {
             if (this.FindControl<Control>(name) is { } control)
@@ -1623,6 +1717,10 @@ public sealed partial class BoardView : UserControl
             }
         }
 
+        // «Вернуть» тоже принадлежит только партии с ИИ: в сети и после итога кнопка скрыта,
+        // даже если в истории остался отменённый ход.
+        RefreshRedoButtons();
+
         // «Подробности» — не AI-элемент: поля партии и предварительный счёт есть и в сети;
         // вместо уровня ИИ в полях называется соперник (это решает модель, DetailsFieldRows).
         var opponentName = NetworkAvatars.NameOf(ViewModel.NetworkOpponentAvatarId);
@@ -1660,6 +1758,7 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private void RefreshSummary()
     {
+        RefreshSummaryCount++;
         ApplyNetworkLayout();
         UpdateNetworkUi();
         UpdateColorDrawUi();
@@ -1675,7 +1774,6 @@ public sealed partial class BoardView : UserControl
         SetText(_topMetaText, ViewModel.TopMetaText);
         SetText(_blackScoreText, ViewModel.BlackScoreText);
         SetText(_whiteScoreText, ViewModel.WhiteScoreText);
-        SetText(_gameMetaText, ViewModel.GameMetaText);
         SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
         SetText(_mobileStatusSecondLine, ViewModel.MobileStatusSecondLine);
 
@@ -1738,35 +1836,15 @@ public sealed partial class BoardView : UserControl
             _mobileActionRow.IsVisible = !finished;
         }
 
-        if (_mobilePostGameRow is not null)
+        if (this.FindControl<Control>("MobileRedoRow") is { } mobileRedoRow)
         {
-            _mobilePostGameRow.IsVisible = finished;
+            mobileRedoRow.IsVisible = !finished;
         }
 
-        if (_mobilePostGameNewGame is not null)
-        {
-            _mobilePostGameNewGame.IsVisible = finished && !network;
-        }
+        RefreshRedoButtons();
 
-        if (_mobilePostGameLeave is not null)
-        {
-            _mobilePostGameLeave.IsVisible = finished && network;
-        }
-
-        // До первого хода кнопка называется «Начать партию»: партия ждёт игрока, а не идёт.
-        // Видимая «Новая партия» нужна после итога — как путь, когда карточка итога закрыта.
-        SetText(_desktopNewGame, NewGameLabel);
-        SetText(_menuNewGameText, NewGameLabel);
-
-        if (_desktopNewGame is not null)
-        {
-            _desktopNewGame.IsVisible = finished && !network;
-        }
-
-        if (this.FindControl<Button>("MenuNewGameButton") is { } menuNewGame)
-        {
-            menuNewGame.IsVisible = !network && ViewModel.IsGameStarted;
-        }
+        // После итога ряд хода и панель действий уходят: действия «Новая партия» и выход
+        // из сети предлагает одна карточка итога, второй пары кнопок в партии нет.
 
         // Часы обновляются здесь же: смена состояния партии меняет и строку времени, и подпись
         // кнопки. Тиканье (раз в секунду) идёт отдельным путём и панель целиком не пересобирает.
@@ -1926,11 +2004,9 @@ public sealed partial class BoardView : UserControl
     /// <param name="sender">Вид настроек.</param>
     /// <param name="e">Событие согласия.</param>
     /// <remarks>
-    /// Два разных входа — две разные судьбы партии. Из меню «Новая партия» сохранение начинает
-    /// партию с выбранными настройками (первый ход соперника считается в фоне). Обычный вход
-    /// (раздел «Настройки») партию не пересоздаёт, если не изменились её свойства: уровень AI
-    /// начинает играть со следующего хода соперника, а новый размер доски, цвет или коми
-    /// начинают новую партию — иначе панель и экран настроек снова разошлись бы (жалоба 2026-10-03).
+    /// В виде настроек партии меняются только звук и материал доски, поэтому партия продолжается:
+    /// модель запоминает выбор, а доска и позиция остаются как были. Новая партия начинается
+    /// с экрана настройки ИИ, а не отсюда.
     /// </remarks>
     private void OnSettingsAccepted(object? sender, EventArgs e)
     {
@@ -1944,17 +2020,9 @@ public sealed partial class BoardView : UserControl
         // Звук — выбор игрока: он живёт в настройках, а решает о звуке обвязка звука.
         StoneSoundPlayer.SoundEnabled = chosen.SoundEnabled;
 
-        if (_startGameAfterSettings)
-        {
-            // «Новая партия» из меню: партия начинается сразу, первый ход соперника — в фоне,
-            // иначе окно замирало бы на время поиска, а анимация хода не была бы видна.
-            _ = ViewTasks.RunAsync(() => ViewModel.ApplySettingsAsync(chosen), _log, "Новая партия по настройкам");
-        }
-        else
-        {
-            // Обычный вход: модель сама решает, продолжать партию или начать новую.
-            _ = ViewTasks.RunAsync(() => ViewModel.ApplyChosenSettingsAsync(chosen), _log, "Применение настроек");
-        }
+        // Модель сама решает, продолжать партию или начать новую; здесь меняются только звук
+        // и материал доски, поэтому партия продолжается.
+        _ = ViewTasks.RunAsync(() => ViewModel.ApplyChosenSettingsAsync(chosen), _log, "Применение настроек");
 
         // Неудачная запись настроек не мешает играть: значения уже применены к партии,
         // но причину отказа игрок обязан увидеть, иначе после перезапуска выбор пропадёт
@@ -1989,39 +2057,23 @@ public sealed partial class BoardView : UserControl
     /// <param name="sender">Вид настроек.</param>
     /// <param name="e">Событие отказа.</param>
     /// <remarks>
-    /// Правило подсчёта и звук действуют сразу, пока экран открыт, поэтому «Отмена» возвращает
-    /// их по снимку, снятому при открытии: ни партия, ни файл настроек не меняются
-    /// (жалоба пользователя 2026-10-03 «не хватает кнопки отмена»).
+    /// Звук действует сразу, пока экран открыт, поэтому «Отмена» возвращает его по снимку,
+    /// снятому при открытии, и восстанавливает виду прежний выбор материала доски: ни партия,
+    /// ни файл настроек не меняются (жалоба пользователя 2026-10-03 «не хватает кнопки отмена»).
     /// </remarks>
     private void OnSettingsCancelled(object? sender, EventArgs e) => CancelSettings();
 
-    /// <summary>Возвращает партию, звук и тему к снимку на входе и закрывает настройки.</summary>
+    /// <summary>Возвращает звук и выбор материала к снимку на входе и закрывает настройки.</summary>
     private void CancelSettings()
     {
-        ViewModel.ScoringRule = _settingsOnOpen.ToScoringRule();
         StoneSoundPlayer.SoundEnabled = _settingsOnOpen.SoundEnabled;
-
-        // Тема применяется сразу и пишется в файл оболочкой: откатываем тем же путём, которым
-        // её меняли, — через SelectTheme, иначе после «Отмены» остался бы новый скин и файл.
-        if (_shell is not null && _settingsThemeOnOpen is not null)
-        {
-            _shell.SelectTheme(_settingsThemeOnOpen);
-        }
-
+        _settingsView?.Initialize(_settingsOnOpen);
         HideSettings();
     }
 
     /// <summary>Прячет панель настроек.</summary>
-    /// <remarks>
-    /// О закрытии сообщается оболочке: на телефоне настройки — раздел нижней навигации,
-    /// и подсветка должна вернуться к партии. Решение «начать партию после настроек» снимается
-    /// вместе с экраном: переход в другой раздел не должен оставлять его в силе.
-    /// </remarks>
     private void HideSettings()
     {
-        _startGameAfterSettings = false;
-        _settingsThemeOnOpen = null;
-
         if (_overlay is not null)
         {
             SetConfirmBackgroundEnabled(true);
@@ -2056,7 +2108,6 @@ public sealed partial class BoardView : UserControl
             // Звук — там же, где анимация: он её сопровождает, а не живёт отдельно.
             // Серийный номер меняется только настоящим ходом, а не отменой или загрузкой SGF.
             _ = StoneSoundPlayer.Shared.OnMove(ViewModel.MoveNumber, ViewModel.LastCaptured);
-            RefreshSummary();
             return;
         }
 
@@ -2068,37 +2119,18 @@ public sealed partial class BoardView : UserControl
             {
                 ShowHint(aiError);
             }
-
-            return;
-        }
-
-        // Пометки мёртвых камней: список может остаться тем же объектом, поэтому доска
-        // перерисовывается и по счётчику изменений, и по самому списку. Вместе с пометками
-        // меняется и счёт: мёртвые камни идут в пленные.
-        if (e.PropertyName is nameof(MainViewModel.DeadPoints)
-            or nameof(MainViewModel.DeadRevision))
-        {
-            RefreshDeadMarks();
-            RefreshSummary();
-            return;
-        }
-
-        // Сетевые сообщения, баннер обрыва и терминальный итог: обновляются сразу, не дожидаясь
-        // полной пересборки панели (сообщение живёт пару секунд).
-        if (IsPanelProperty(e.PropertyName, NetworkUiProperties))
-        {
-            RefreshSummary();
-            return;
-        }
-
-        // Состояние, счёт, очередь хода и подписи кнопок: всё это показывает одной панелью
-        // RefreshSummary, поэтому список один — раньше он был разбит на два и один и тот же
-        // вызов стоял в двух ветках.
-        if (IsPanelProperty(e.PropertyName, PanelProperties))
-        {
-            RefreshSummary();
         }
     }
+
+    /// <summary>Пересобирает панель один раз после завершения пакета изменений модели.</summary>
+    /// <param name="sender">Модель представления.</param>
+    /// <param name="e">Признак события; не используется.</param>
+    /// <remarks>
+    /// Свойства состояния по-прежнему перечислены в <see cref="PanelProperties"/> как контракт,
+    /// но панель обновляется по одному событию <see cref="MainViewModel.StateChanged"/>:
+    /// иначе пакет из ~110 свойств вызывал десятки полных пересборок панели на один ход.
+    /// </remarks>
+    private void OnViewModelStateChanged(object? sender, EventArgs e) => RefreshSummary();
 
     /// <summary>Обновляет состояние доски, когда меняется её курсор клавиатуры.</summary>
     /// <param name="sender">Элемент доски.</param>
@@ -2221,7 +2253,7 @@ public sealed partial class BoardView : UserControl
     /// <summary>Кнопка «Подробности» в шапке открывает окно подробностей.</summary>
     /// <param name="sender">Кнопка шапки.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnMobileDetailsClick(object? sender, RoutedEventArgs e)
+    private void OnDetailsClick(object? sender, RoutedEventArgs e)
     {
         _ = sender;
         _ = e;
@@ -2229,7 +2261,7 @@ public sealed partial class BoardView : UserControl
         ShowDetails();
     }
 
-    /// <summary>Закрывает окно подробностей: крестик и кнопка «Закрыть».</summary>
+    /// <summary>Крестик закрывает окно подробностей — единственный способ закрыть его кнопкой.</summary>
     /// <param name="sender">Кнопка закрытия.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnDetailsCloseClick(object? sender, RoutedEventArgs e)
@@ -2249,17 +2281,6 @@ public sealed partial class BoardView : UserControl
         _ = e;
 
         ShowSettingsModal();
-    }
-
-    /// <summary>Крестик в заголовке настроек закрывает окно без сохранения.</summary>
-    /// <param name="sender">Кнопка закрытия.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnSettingsCloseClick(object? sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-
-        CancelSettings();
     }
 
     /// <summary>Обрабатывает щелчок по доске.</summary>
@@ -2363,7 +2384,14 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
 
-        if (ViewModel.Undo())
+        _ = ViewTasks.RunAsync(UndoFromViewAsync, _log, "Отмена хода");
+    }
+
+    /// <summary>Отменяет ход через асинхронный путь и показывает сообщение об отмене.</summary>
+    /// <returns>Задача отмены хода.</returns>
+    private async Task UndoFromViewAsync()
+    {
+        if (await ViewModel.UndoAsync().ConfigureAwait(true))
         {
             ShowHint(UndoHint);
         }
@@ -2372,12 +2400,79 @@ public sealed partial class BoardView : UserControl
     /// <summary>Сообщение об отмене: отменены оба хода, и их можно вернуть.</summary>
     internal const string UndoHint = "Отменены ваш ход и ответ соперника. «Вернуть» вернёт оба.";
 
-    /// <summary>Начинает партию заново: новая позиция и часы с нуля.</summary>
-    /// <param name="sender">Кнопка «Начать партию» / «Новая партия».</param>
+    /// <summary>Показывает кнопки «Вернуть» только когда возврат возможен и партия не окончена.</summary>
+    /// <remarks>
+    /// В разметке у кнопок стоит привязка <c>IsVisible="{Binding CanRedo}"</c>; <c>SetCurrentValue</c>
+    /// меняет видимое значение, не снимая привязку. Так «Вернуть» скрывается в сети и после итога,
+    /// даже если отменённый ход ещё лежит в истории, и снова появляется при возврате в игру.
+    /// </remarks>
+    private void RefreshRedoButtons()
+    {
+        var visible = ViewModel.CanRedo && !ViewModel.IsNetworkGame && !ViewModel.HasOutcome;
+
+        foreach (var name in new[] { "RedoButton", "MobileRedoButton" })
+        {
+            if (this.FindControl<Control>(name) is { } control)
+            {
+                control.SetCurrentValue(IsVisibleProperty, visible);
+            }
+        }
+    }
+
+    /// <summary>Возвращает отменённые ходы через фоновый путь.</summary>
+    /// <param name="sender">Кнопка «Вернуть».</param>
     /// <param name="e">Событие нажатия.</param>
-    /// <remarks>Путь фоновый: первый ход соперника считается, пока окно остаётся живым.</remarks>
-    private void OnNewGameClick(object? sender, RoutedEventArgs e) =>
-        _ = ViewTasks.RunAsync(ViewModel.StartGameAsync, _log, "Новая партия");
+    /// <remarks>
+    /// Пока идёт возврат или очередь ещё у соперника, повторное нажатие ничего не делает:
+    /// второй поиск и второй возврат уже устаревшего состояния не запускаются.
+    /// </remarks>
+    private void OnRedoClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        if (_redoInFlight || !ViewModel.CanRedo)
+        {
+            return;
+        }
+
+        _ = ViewTasks.RunAsync(RedoFromViewAsync, _log, "Возврат хода");
+    }
+
+    /// <summary>Возвращает отменённые ходы и показывает сообщение о возврате.</summary>
+    /// <returns>Задача возврата ходов.</returns>
+    private async Task RedoFromViewAsync()
+    {
+        if (_redoInFlight || !ViewModel.CanRedo || !ViewModel.IsGameInProgress)
+        {
+            return;
+        }
+
+        _redoInFlight = true;
+
+        try
+        {
+            if (!await ViewModel.RedoAsync().ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // После await состояние могло уйти: пока считался ответ или партия завершилась,
+            // старая подсказка «очередь снова за вами» была бы неправдой.
+            if (!ViewModel.IsThinking && !ViewModel.HasOutcome && ViewModel.IsGameInProgress)
+            {
+                ShowHint(RedoHint);
+            }
+        }
+        finally
+        {
+            _redoInFlight = false;
+        }
+    }
+
+    /// <summary>Сообщение о возврате: ходы вернулись, и их снова можно отменить.</summary>
+    internal const string RedoHint =
+        "Ходы возвращены. Очередь снова за вами; отменить их опять можно кнопкой «Отмена».";
 
     /// <summary>Останавливает партию или снимает паузу — одна кнопка на два состояния.</summary>
     /// <param name="sender">Кнопка «Пауза» / «Дальше».</param>
@@ -2472,7 +2567,14 @@ public sealed partial class BoardView : UserControl
         _ = sender;
         _ = e;
 
-        if (ViewModel.FinishGame())
+        _ = ViewTasks.RunAsync(FinishFromViewAsync, _log, "Завершение партии");
+    }
+
+    /// <summary>Завершает партию в фоне и показывает сообщение об итоге.</summary>
+    /// <returns>Задача завершения партии.</returns>
+    private async Task FinishFromViewAsync()
+    {
+        if (await ViewModel.FinishGameAsync().ConfigureAwait(true))
         {
             // Явно недоигранную позицию партия закрывает, но счёт не принимает: победитель
             // не назван, и игроку предлагается доиграть (N2 отчёта QA 2026-10-17).
@@ -2490,29 +2592,6 @@ public sealed partial class BoardView : UserControl
         HideFinishConfirm();
         _ = sender;
         _ = e;
-    }
-
-    /// <summary>Показывает настройки: окно на настольной раскладке или экран на телефоне.</summary>
-    /// <param name="sender">Пункт меню или кнопка, открывшая настройки.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnSettingsClick(object? sender, RoutedEventArgs e) => ShowSettings();
-
-    /// <summary>Меню: сразу начинает новую партию по текущим настройкам.</summary>
-    /// <param name="sender">Кнопка «Начать партию» в меню.</param>
-    /// <param name="e">Событие нажатия.</param>
-    /// <remarks>
-    /// «Новая партия» начинает игру, а не открывает настройки: игрок нажал именно «начать»,
-    /// и лишний экран только сбивал (N6 отчёта QA 2026-10-17). Прежний порядок — «Готово»
-    /// в настройках — остаётся у строки «Настройка партии»; там настройки и ждут.
-    /// </remarks>
-    private void OnMenuNewGameClick(object? sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-
-        CloseMenu();
-        _ = ViewTasks.RunAsync(ViewModel.StartNewGameAsync, _log, "Новая партия из меню");
-        ShowHint("Начата новая партия.");
     }
 
     /// <summary>Меню: спрашивает подтверждение отмены тем же путём, что кнопка панели.</summary>
@@ -2755,19 +2834,10 @@ public sealed partial class BoardView : UserControl
         OnLoadClick(sender, e);
     }
 
-    /// <summary>Меню: открывает настройки тем же путём, что меню окна на настольной раскладке.</summary>
-    /// <param name="sender">Строка «Настройка партии» в меню.</param>
+    /// <summary>Меню: нажатие по затемнению закрывает шторку без действий.</summary>
+    /// <param name="sender">Подложка меню.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnMenuSettingsClick(object? sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        OnSettingsClick(sender, e);
-    }
-
-    /// <summary>Меню: закрывает карточку без действий.</summary>
-    /// <param name="sender">Кнопка «Закрыть» в меню.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnMenuCloseClick(object? sender, RoutedEventArgs e) => CloseMenu();
+    private void OnMenuBackdropClick(object? sender, RoutedEventArgs e) => CloseMenu();
 
     /// <summary>Сохраняет партию.</summary>
     /// <param name="sender">Кнопка «Сохранить».</param>

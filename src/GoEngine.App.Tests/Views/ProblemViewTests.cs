@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -140,6 +142,29 @@ public sealed class ProblemViewTests
     }
 
     [Fact]
+    public void Чип_Вердикта_Берёт_Радиус_Из_Стиля_Без_Локального_999()
+    {
+        var directory = System.IO.Path.GetDirectoryName(typeof(ProblemViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(System.IO.Path.Combine(directory, "Views", "ProblemView.axaml"));
+        var element = Regex.Match(
+            markup,
+            "<Border\\s+x:Name=\"VerdictChip\"[^>]*>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(element.Success, "в ProblemView.axaml нет VerdictChip");
+        Assert.DoesNotContain("CornerRadius=", element.Value, StringComparison.Ordinal);
+
+        var style = Regex.Match(
+            markup,
+            "<Style\\s+Selector=\"Border\\.verdict-chip\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+        Assert.True(style.Success, "нет стиля Border.verdict-chip");
+        Assert.Contains("Property=\"CornerRadius\" Value=\"{DynamicResource AppRadiusPill}\"", style.Groups["body"].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Чип_Вердикта_Показывает_Отказ_После_Неверного_Хода()
     {
         var model = new ProblemViewModel();
@@ -152,8 +177,8 @@ public sealed class ProblemViewTests
         Assert.True(chip.IsVisible, "чип вердикта не показан после неверного хода");
         Assert.Equal("Пока не то", text.Text);
         Assert.Contains("bad", chip.Classes);
+        Assert.Contains("verdict-chip", chip.Classes);
         Assert.Equal(1, chip.BorderThickness.Left);
-        Assert.True(chip.CornerRadius.TopLeft >= 999, $"радиус чипа {chip.CornerRadius.TopLeft}");
         Assert.False(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon")!.IsVisible);
         Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipCrossIcon")!.IsVisible);
     }
@@ -171,8 +196,8 @@ public sealed class ProblemViewTests
         Assert.True(chip.IsVisible, "чип вердикта не показан после верного хода");
         Assert.Equal("Верно!", text.Text);
         Assert.Contains("ok", chip.Classes);
+        Assert.Contains("verdict-chip", chip.Classes);
         Assert.Equal(1, chip.BorderThickness.Left);
-        Assert.True(chip.CornerRadius.TopLeft >= 999, $"радиус чипа {chip.CornerRadius.TopLeft}");
         Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipIcon")!.IsVisible);
         Assert.False(view.FindControl<Avalonia.Controls.Shapes.Path>("VerdictChipCrossIcon")!.IsVisible);
     }

@@ -62,6 +62,8 @@ public sealed class UiThemeSkinTests
         {
             ["AppRadiusSmall"] = "12",
             ["AppRadiusMedium"] = "14",
+            ["AppRadiusSegment"] = "10",
+            ["AppMobileRadiusSegment"] = "9",
             ["AppRadiusLarge"] = "22",
             ["AppRadiusPanel"] = "26",
             ["AppRadiusPill"] = "999",
@@ -157,6 +159,146 @@ public sealed class UiThemeSkinTests
         var checkedSegment = StyleBlock(styles, "ToggleButton.app-seg-btn:checked");
         Assert.Equal("{DynamicResource AppAccentBrush}", Value(checkedSegment, "Background"));
         Assert.Equal("{DynamicResource AppAccentTextBrush}", Value(checkedSegment, "Foreground"));
+    }
+
+    [Fact]
+    public void Роли_Кнопок_Имеют_Единый_Радиус_А_Сегменты_Концентрические()
+    {
+        var baseStyles = ReadMarkup("UiStyles.axaml");
+        var controls = ReadMarkup("UiStyles.Controls.axaml");
+
+        foreach (var selector in new[] { "Button.app-primary", "Button.app-action", "Button.app-ghost", "ToggleButton" })
+        {
+            Assert.Equal("{DynamicResource AppRadiusSmall}", Value(StyleBlock(baseStyles, selector), "CornerRadius"));
+        }
+
+        Assert.Equal("{DynamicResource AppRadiusSmall}", Value(StyleBlock(controls, "ToggleButton.app-toggle"), "CornerRadius"));
+        Assert.Equal("{DynamicResource AppRadiusSmall}", Value(StyleBlock(controls, "Button.app-row-action"), "CornerRadius"));
+
+        foreach (var selector in new[] { "Button.app-seg-btn", "ToggleButton.app-seg-btn" })
+        {
+            var rule = StyleBlock(baseStyles, selector);
+            Assert.Equal("{DynamicResource AppRadiusSegment}", Value(rule, "CornerRadius"));
+            Assert.Equal("Stretch", Value(rule, "HorizontalAlignment"));
+            Assert.Equal("Center", Value(rule, "HorizontalContentAlignment"));
+            Assert.Equal("Center", Value(rule, "VerticalContentAlignment"));
+        }
+
+        var segmented = StyleBlock(baseStyles, "Border.app-segmented");
+        Assert.Equal("{DynamicResource AppRadiusMedium}", Value(segmented, "CornerRadius"));
+        Assert.Equal("4", Value(segmented, "Padding"));
+
+        Assert.Equal("{DynamicResource AppRadiusPill}", Value(StyleBlock(baseStyles, "Button.app-icon-btn"), "CornerRadius"));
+        Assert.Equal("{DynamicResource AppRadiusPill}", Value(StyleBlock(controls, "Button.app-chip"), "CornerRadius"));
+        Assert.Equal("{DynamicResource AppRadiusPill}", Value(StyleBlock(controls, "Border.app-chip"), "CornerRadius"));
+    }
+
+    [Fact]
+    public void Радиус_Лица_Не_Задан_Отдельно_От_Кнопки()
+    {
+        var baseStyles = ReadMarkup("UiStyles.axaml");
+
+        foreach (var selector in new[]
+        {
+            "Button /template/ ContentPresenter#PART_ContentPresenter",
+            "ToggleButton /template/ ContentPresenter#PART_ContentPresenter",
+            "Button.app-primary /template/ ContentPresenter#PART_ContentPresenter",
+            "Button.accent /template/ ContentPresenter#PART_ContentPresenter",
+            "Button.app-icon-btn /template/ ContentPresenter#PART_ContentPresenter"
+        })
+        {
+            Assert.DoesNotContain($"Selector=\"{selector}\"", baseStyles, StringComparison.Ordinal);
+        }
+
+        foreach (var selector in new[]
+        {
+            "Button.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter",
+            "ToggleButton.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter"
+        })
+        {
+            Assert.DoesNotContain("Property=\"CornerRadius\"", StyleBlock(baseStyles, selector), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Состояния_Не_Меняют_Радиус()
+    {
+        var styles = ReadStyles();
+
+        foreach (Match style in Regex.Matches(
+            styles,
+            "<Style\\s+Selector=\"(?<selector>[^\"]+)\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2)))
+        {
+            var selector = style.Groups["selector"].Value;
+            var body = style.Groups["body"].Value;
+            var isState = selector.Contains(":pointerover", StringComparison.Ordinal)
+                || selector.Contains(":pressed", StringComparison.Ordinal)
+                || selector.Contains(".selected", StringComparison.Ordinal)
+                || selector.Contains(":checked", StringComparison.Ordinal)
+                || selector.Contains(":focus-visible", StringComparison.Ordinal)
+                || selector.Contains(":disabled", StringComparison.Ordinal);
+
+            Assert.False(
+                isState && body.Contains("Property=\"CornerRadius\"", StringComparison.Ordinal),
+                $"состояние меняет радиус: {selector}");
+        }
+    }
+
+    [Fact]
+    public void Мобильные_Радиусы_Только_В_Скоупленных_Правилах()
+    {
+        var mobile = ReadMarkup("UiStyles.Mobile.axaml");
+
+        foreach (Match style in Regex.Matches(
+            mobile,
+            "<Style\\s+Selector=\"(?<selector>[^\"]+)\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2)))
+        {
+            var selector = style.Groups["selector"].Value;
+            var body = style.Groups["body"].Value;
+
+            if (!body.Contains("Property=\"CornerRadius\"", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Assert.True(
+                selector.Contains(".compact", StringComparison.Ordinal) || selector.Contains(".touch", StringComparison.Ordinal),
+                $"безусловное правило радиуса в UiStyles.Mobile: {selector}");
+        }
+
+        var segmented = StyleBlock(mobile, "Border.app-segmented.compact");
+        Assert.Equal("12", ResolveNumber(Value(segmented, "CornerRadius")));
+        Assert.Equal("3", Value(segmented, "Padding"));
+
+        foreach (var selector in new[]
+        {
+            "Border.app-segmented.compact Button.app-seg-btn",
+            "Border.app-segmented.compact ToggleButton.app-seg-btn",
+            "Button.app-seg-btn.compact",
+            "ToggleButton.app-seg-btn.compact"
+        })
+        {
+            Assert.Equal("9", ResolveNumber(Value(StyleBlock(mobile, selector), "CornerRadius")));
+        }
+    }
+
+    [Fact]
+    public void Touch_Кнопки_Приглашения_Растянуты_И_Центрированы()
+    {
+        var controls = ReadMarkup("UiStyles.Controls.axaml");
+
+        foreach (var selector in new[] { "Button.app-ghost.touch", "Button.app-primary.touch" })
+        {
+            var rule = StyleBlock(controls, selector);
+            Assert.Equal("Stretch", Value(rule, "HorizontalAlignment"));
+            Assert.Equal("Center", Value(rule, "HorizontalContentAlignment"));
+            Assert.Equal("Center", Value(rule, "VerticalContentAlignment"));
+            Assert.Equal("{DynamicResource AppMobileTapTarget}", Value(rule, "MinHeight"));
+        }
     }
 
     [Fact]

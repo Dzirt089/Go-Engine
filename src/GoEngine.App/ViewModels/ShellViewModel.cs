@@ -388,7 +388,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="lessons">Уроки; <c>null</c> — встроенная библиотека уроков.</param>
     /// <param name="theme">Выбранное оформление; <c>null</c> — системная тема.</param>
     /// <param name="reviews">Разбор партий; <c>null</c> — встроенная библиотека.</param>
-    /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
+    /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа, общий для всех разделов.</param>
     /// <param name="modelSizes">Стороны доски, для которых загружена модель; <c>null</c> — моделей нет.</param>
     /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
     /// <returns>Оболочку с главным экраном, партией и обучением.</returns>
@@ -414,18 +414,22 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(random);
         ArgumentNullException.ThrowIfNull(updates);
 
+        // Один экземпляр прогресса на все разделы: иначе при progress: null уроки, разбор
+        // и оболочка получали бы разные «пустые» прогрессы и не видели бы изменения друг друга.
+        var study = progress ?? StudyProgress.Empty;
+
         return new(
             settings,
             new MainViewModel(settings, random, evaluator, modelSizes),
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
             updates,
-            lessons is null ? new LessonViewModel(LessonLibrary.All, progress) : new LessonViewModel(lessons, progress),
+            lessons is null ? new LessonViewModel(LessonLibrary.All, study) : new LessonViewModel(lessons, study),
             reviews is null
-                ? new ReviewViewModel(ReviewLibrary.All, progress, evaluator)
-                : new ReviewViewModel(reviews, progress, evaluator),
+                ? new ReviewViewModel(ReviewLibrary.All, study, evaluator)
+                : new ReviewViewModel(reviews, study, evaluator),
             random,
             theme,
-            progress,
+            study,
             recovery);
     }
 

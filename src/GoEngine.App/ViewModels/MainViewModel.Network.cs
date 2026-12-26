@@ -875,6 +875,7 @@ public sealed partial class MainViewModel : IDisposable
         _networkHistory.Clear();
         _networkHistory.AddRange(sync.Moves);
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
         _networkRemainingMs = Math.Max(0, sync.RemainingMs);
         _networkRemainingAt = _timeProvider.GetUtcNow();
         _networkTimerPaused = sync.Paused;
@@ -1509,6 +1510,7 @@ public sealed partial class MainViewModel : IDisposable
         OnPropertyChanged(nameof(ColorDrawShowGuess));
         OnPropertyChanged(nameof(ColorDrawShowChoice));
         OnPropertyChanged(nameof(ColorDrawTitle));
+        NotifyStateChanged();
     }
 
     /// <summary>Отправляет гостю состояние таймера после розыгрыша.</summary>
@@ -1580,6 +1582,7 @@ public sealed partial class MainViewModel : IDisposable
         _networkNoticeUntil = _timeProvider.GetUtcNow() + NoticeLifetime;
         OnPropertyChanged(nameof(NetworkNoticeText));
         OnPropertyChanged(nameof(IsNetworkNoticeVisible));
+        NotifyStateChanged();
     }
 
     /// <summary>Убирает истёкшее сообщение.</summary>
@@ -1683,6 +1686,7 @@ public sealed partial class MainViewModel : IDisposable
         OnPropertyChanged(nameof(NetworkBannerText));
         OnPropertyChanged(nameof(NetworkBannerLeaveText));
         OnPropertyChanged(nameof(IsNetworkBannerCanWait));
+        NotifyStateChanged();
     }
 
     /// <summary>Снимает ожидание возвращения: соперник вернулся или партия окончена.</summary>
@@ -1696,6 +1700,7 @@ public sealed partial class MainViewModel : IDisposable
         OnPropertyChanged(nameof(IsNetworkBannerVisible));
         OnPropertyChanged(nameof(IsNetworkBannerCanWait));
         OnPropertyChanged(nameof(NetworkBannerText));
+        NotifyStateChanged();
     }
 
     /// <summary>Отмечает сетевую партию начатой без часов ИИ.</summary>
@@ -1756,6 +1761,8 @@ public sealed partial class MainViewModel : IDisposable
                 AbortColorDraw("Розыгрыш цвета не завершился: хозяин не прислал результат.");
             }
         }
+
+        NotifyStateChanged();
     }
 
     /// <summary>Обновляет обратный отсчёт возвращения соперника раз в секунду.</summary>

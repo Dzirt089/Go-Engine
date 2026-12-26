@@ -153,6 +153,32 @@ public sealed class StudyProgressTests
     }
 
     [Fact]
+    public void Оболочка_Без_Прогресса_Делит_Один_Прогресс_Между_Разделами()
+    {
+        var shell = ShellViewModel.Create(
+            AppSettings.From(BoardSize.Size9, GoEngine.AI.DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9),
+            new Random(TestViewModel.Seed),
+            new UpdateViewModel(null));
+
+        shell.Lessons.Next();
+
+        var lesson = LessonLibrary.All[shell.Lessons.SelectedIndex];
+        Assert.Equal(shell.Lessons.StepNumber, shell.Progress.ForLesson(lesson.Id)?.Step);
+
+        if (shell.Reviews.IsQuiz)
+        {
+            shell.Reviews.Play(shell.Reviews.QuizPoints[0]);
+        }
+        else
+        {
+            shell.Reviews.Next();
+        }
+
+        var game = ReviewLibrary.All[shell.Reviews.SelectedIndex];
+        Assert.Equal(shell.Reviews.MoveNumber, shell.Progress.ForGame(game.Id)?.Step);
+    }
+
+    [Fact]
     public void Оболочка_Сообщает_О_Прогрессе_Обучения()
     {
         var shell = ShellViewModel.Create(

@@ -1,3 +1,4 @@
+using GoEngine.AI;
 using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
@@ -81,5 +82,51 @@ public sealed class FinishGameTests
 
         // Ходов в оконченной партии нет: щелчок по доске ничего не ставит.
         Assert.False(model.PlayMove(new Point(5, 5)));
+    }
+
+    [Fact]
+    public async Task Асинхронный_Конец_Партии_Даёт_Тот_Же_Итог()
+    {
+        var synchronous = TestViewModel.Create();
+        synchronous.StartGame();
+        Assert.True(synchronous.PlayMove(new Point(4, 4)));
+        Assert.True(synchronous.FinishGame());
+
+        var background = TestViewModel.Create();
+        background.StartGame();
+        Assert.True(background.PlayMove(new Point(4, 4)));
+
+        Assert.True(await background.FinishGameAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(synchronous.Status, background.Status);
+        Assert.Equal(synchronous.Score, background.Score);
+        Assert.Equal(synchronous.Outcome, background.Outcome);
+        Assert.Equal(synchronous.ResultHeadline, background.ResultHeadline);
+        Assert.Equal(synchronous.DetailsScoreRows[^1].Value, background.DetailsScoreRows[^1].Value);
+    }
+
+    [Fact]
+    public async Task Второй_Пас_В_Фоне_Завершает_Партию_И_Считает_Итог()
+    {
+        var model = TestViewModel.Create(StoneColor.White, DifficultyLevel.Kyu30);
+        var loaded = model.LoadGame(new SgfGame(
+            BoardSize.Size9,
+            Komi.For9x9,
+            [
+                Move.Play(new Point(4, 4), StoneColor.Black),
+                Move.Play(new Point(5, 5), StoneColor.White),
+                Move.Pass(StoneColor.Black)
+            ],
+            null));
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.Equal("Белые", model.ToMove);
+
+        Assert.True(await model.PassAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal("Завершена двумя пасами", model.Status);
+        Assert.True(model.HasOutcome);
+        Assert.Equal("Чёрные 0 : 5.5 Белые", model.Score);
+        Assert.Equal(1, model.DeadProposalCount);
     }
 }

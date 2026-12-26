@@ -5,6 +5,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -25,18 +26,20 @@ namespace GoEngine.App.Headless.Tests;
 /// </remarks>
 public sealed class TargetsAndFocusHeadlessTests
 {
-    /// <summary>Поля и сегменты настроек, у которых проверяется высота цели.</summary>
+    /// <summary>Переключатель и сегменты настроек, у которых проверяется высота цели.</summary>
     private static readonly string[] SettingsControlNames =
     [
-        "SizeBox", "LevelBox", "ColorBox", "KomiBox", "SoundBox",
-        "ThemeSystemButton", "ThemeLightButton", "ThemeDarkButton",
-        "ScoringJapaneseButton", "ScoringChineseButton",
+        "SoundBox",
         "MaterialAutoButton", "MaterialCedarButton", "MaterialObsidianButton"
     ];
 
-    /// <summary>Кнопки нижней навигации телефона.</summary>
-    private static readonly string[] NavigationButtonNames =
+    /// <summary>Кнопки удалённой навигации: их не должно быть в дереве оболочки.</summary>
+    private static readonly string[] RemovedNavigationNames =
         ["NavGameButton", "NavNetworkButton", "NavLessonButton", "NavMenuButton"];
+
+    /// <summary>Кнопки единственного сегмента оформления в общем меню.</summary>
+    private static readonly string[] ThemeButtonNames =
+        ["ThemeAutoButton", "ThemeCedarButton", "ThemeObsidianButton"];
 
     /// <summary>Карточки главного экрана.</summary>
     private static readonly string[] HomeCardNames = ["AiCard", "NetworkCard", "LessonCard", "MenuCard"];
@@ -48,8 +51,8 @@ public sealed class TargetsAndFocusHeadlessTests
     /// <summary>Карточки компактной панели партии.</summary>
     private static readonly string[] GamePanelCards = ["TurnCard", "ScoreCard", "ActionsCard"];
 
-    /// <summary>Кнопки действий партии в панели.</summary>
-    private static readonly string[] GameActionButtons = ["PassButton", "UndoButton", "TerritoryButton"];
+    /// <summary>Кнопки действий партии в панели: основной ряд и вторая строка «Вернуть».</summary>
+    private static readonly string[] GameActionButtons = ["PassButton", "UndoButton", "TerritoryButton", "RedoButton"];
 
     /// <summary>Элементы шапки задачи слева направо.</summary>
     private static readonly string[] ProblemHeaderControls = ["ProblemBox"];
@@ -59,6 +62,9 @@ public sealed class TargetsAndFocusHeadlessTests
 
     /// <summary>Элементы шапки разбора слева направо.</summary>
     private static readonly string[] ReviewHeaderControls = ["GameBox"];
+
+    /// <summary>Вкладки подразделов обучения.</summary>
+    private static readonly string[] StudyTabNames = ["LessonsTab", "ReviewsTab", "ProblemsTab"];
 
     [Fact]
     public void Кнопка_Показывает_Фокус_Рамкой_Два()
@@ -144,19 +150,19 @@ public sealed class TargetsAndFocusHeadlessTests
     [Fact]
     public void Переключатель_Показывает_Фокус_Рамкой_Два()
     {
-        var (_, shell) = CreateShell();
-        shell.ShowGame();
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
         using var session = HeadlessSession.Start();
 
         session.Run(() =>
         {
-            var view = new ShellView(shell);
+            var view = new BoardView(settings, viewModel: model);
             var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
 
             try
             {
-                var toggle = view.FindControl<ToggleButton>("GameModeButton")!;
+                var toggle = view.FindControl<ToggleButton>("TerritoryButton")!;
                 var face = Face(toggle);
 
                 Assert.Equal(1d, face.BorderThickness.Left);
@@ -177,7 +183,9 @@ public sealed class TargetsAndFocusHeadlessTests
     [Fact]
     public void Поле_Выбора_Показывает_Фокус_Рамкой_Два()
     {
-        var view = new SettingsView(AppSettings.Default);
+        // В настройках партии полей выбора больше нет; проверка держится на общем поле
+        // выбора задачи, чтобы стиль фокуса поля оставался под контролем.
+        var view = new ProblemView();
 
         using var session = HeadlessSession.Start();
 
@@ -187,7 +195,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var box = view.FindControl<ComboBox>("SizeBox")!;
+                var box = view.FindControl<ComboBox>("ProblemBox")!;
                 var highlight = box.GetVisualDescendants()
                     .OfType<Border>()
                     .First(border => border.Name == "HighlightBackground");
@@ -252,7 +260,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var segment = view.FindControl<Button>("ThemeDarkButton")!;
+                var segment = view.FindControl<Button>("MaterialObsidianButton")!;
                 var face = Face(segment);
 
                 Assert.Equal(0d, face.BorderThickness.Left);
@@ -364,7 +372,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Выбранный_Раздел_Навигации_Озвучен_Словом()
+    public void В_Оболочке_Нет_Дублирующей_Навигации()
     {
         var (_, shell) = CreateShell();
         shell.ShowGame();
@@ -378,115 +386,30 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                var game = view.FindControl<Button>("NavGameButton")!;
-                var lesson = view.FindControl<Button>("NavLessonButton")!;
+                Assert.Null(view.FindControl<Border>("DesktopBar"));
+                Assert.Null(view.FindControl<Border>("MobileNav"));
+                Assert.Null(view.FindControl<ToggleButton>("GameModeButton"));
+                Assert.Null(view.FindControl<ToggleButton>("NetworkModeButton"));
+                Assert.Null(view.FindControl<ToggleButton>("LessonModeButton"));
+                foreach (var name in RemovedNavigationNames)
+                {
+                    Assert.Null(view.FindControl<Button>(name));
+                }
 
-                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(game));
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(lesson));
-
-                shell.ShowLessons();
-                HeadlessScreen.Pump();
-
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(game));
-                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(lesson));
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [Fact]
-    public void Выбранный_Сетевой_Раздел_Навигации_Озвучен_Словом()
-    {
-        var (_, shell) = CreateShell();
-
-        using var session = HeadlessSession.Start();
-
-        session.Run(() =>
-        {
-            var view = new ShellView(shell);
-            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
-
-            try
-            {
-                var network = view.FindControl<Button>("NavNetworkButton")!;
-
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(network));
-
-                shell.SetNetworkSection(true);
-                HeadlessScreen.Pump();
-
-                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(network));
-
-                shell.SetNetworkSection(false);
-                HeadlessScreen.Pump();
-
-                Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(network));
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [Theory]
-    [InlineData("Партия", "NavGameButton")]
-    [InlineData("Обучение", "NavLessonButton")]
-    public void Сетевой_Слой_Оставляет_Один_Выбранный_Раздел(string section, string expectedButton)
-    {
-        var (_, shell) = CreateShell();
-
-        if (section == "Партия")
-        {
-            shell.ShowGame();
-        }
-        else
-        {
-            shell.ShowLessons();
-        }
-
-        using var session = HeadlessSession.Start();
-
-        session.Run(() =>
-        {
-            var view = new ShellView(shell);
-            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
-
-            try
-            {
-                var buttons = NavigationButtonNames
-                    .Select(name => view.FindControl<Button>(name)!)
+                // Единственный хаб — четыре карточки главного экрана.
+                var homeCards = HomeCardNames
+                    .Select(name => view.HomeArea!.FindControl<Button>(name))
                     .ToArray();
+                Assert.All(homeCards, card => Assert.NotNull(card));
 
-                Assert.Equal(expectedButton, Assert.Single(Selected(buttons)).Name);
-
-                shell.SetNetworkSection(true);
-                HeadlessScreen.Pump();
-
-                Assert.Equal("NavNetworkButton", Assert.Single(Selected(buttons)).Name);
-                Assert.Equal("NavNetworkButton", Assert.Single(Active(buttons)).Name);
-
-                shell.SetNetworkSection(false);
-                HeadlessScreen.Pump();
-
-                Assert.Equal(expectedButton, Assert.Single(Selected(buttons)).Name);
-                Assert.Equal(expectedButton, Assert.Single(Active(buttons)).Name);
+                // У выбора оформления остался один набор сегментов — в общем меню.
+                Assert.Equal("выбрано", AutomationProperties.GetItemStatus(
+                    view.MenuArea!.FindControl<Button>("ThemeAutoButton")!));
             }
             finally
             {
                 window.Close();
             }
-
-            static Button[] Selected(Button[] navButtons) => navButtons
-                .Where(button => AutomationProperties.GetItemStatus(button) == "выбрано")
-                .ToArray();
-
-            static Button[] Active(Button[] navButtons) => navButtons
-                .Where(button => button.Classes.Contains("active"))
-                .ToArray();
         });
     }
 
@@ -541,7 +464,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
                 Assert.False(overlay.IsVisible, "подробности раскрыты до нажатия");
 
-                HeadlessScreen.Click(window, view.FindControl<Button>("MobileDetailsButton")!);
+                HeadlessScreen.Click(window, view.FindControl<Button>("DetailsButton")!);
 
                 Assert.True(view.IsDetailsShown, "подробности не открылись одним нажатием");
                 Assert.True(overlay.IsVisible);
@@ -642,6 +565,138 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
+    public void Настольная_Кнопка_Вернуть_Цель_48_Зазор_8_И_Возвращает_Ходы()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                Assert.True(model.PlayMove(new GoEngine.Core.Point(4, 4)));
+                await HeadlessScreen.WaitAsync(
+                    () => model.CanUndo && !model.IsThinking,
+                    "ход игрока и ответ соперника не завершились");
+                HeadlessScreen.Pump();
+
+                var before = Snapshot(model);
+                var undo = view.FindControl<Button>("UndoButton")!;
+                var redo = view.FindControl<Button>("RedoButton")!;
+                var row = view.FindControl<Grid>("DesktopActionRow")!;
+
+                Assert.Equal("Вернуть", redo.Content);
+                Assert.False(redo.IsVisible, "«Вернуть» видна до отмены");
+
+                HeadlessScreen.Click(window, undo);
+                await HeadlessScreen.WaitAsync(
+                    () => model.CanRedo && redo.IsVisible,
+                    "«Вернуть» не показалась после отмены");
+                HeadlessScreen.Pump();
+
+                Assert.True(redo.IsEnabled, "«Вернуть» выключена после отмены");
+                Assert.True(redo.Bounds.Height >= 48, $"высота {redo.Bounds.Height:F0} меньше 48");
+
+                var rowTop = row.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.Y;
+                var redoTop = redo.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.Y;
+                var gap = redoTop - rowTop - row.Bounds.Height;
+
+                Assert.True(gap >= 8 - 0.5, $"зазор до основного ряда {gap:F1} меньше 8");
+
+                HeadlessScreen.Click(window, redo);
+                await HeadlessScreen.WaitAsync(
+                    () => !model.CanRedo && !redo.IsVisible,
+                    "«Вернуть» не скрылась после возврата");
+                HeadlessScreen.Pump();
+
+                Assert.Equal(before, Snapshot(model));
+                Assert.Equal("2", model.MoveNumber);
+                Assert.True(model.CanUndo);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Телефонная_Кнопка_Вернуть_Цель_48_Зазор_8_И_Доска_Не_Двигается()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(async () =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var host = view.FindControl<Border>("MobileBoardHost")!;
+                var row = view.FindControl<Grid>("MobileActionRow")!;
+                var undo = view.FindControl<Button>("MobileUndoButton")!;
+                var redo = view.FindControl<Button>("MobileRedoButton")!;
+                var beforeWidth = host.Bounds.Width;
+                var beforeHeight = host.Bounds.Height;
+
+                Assert.Equal("Вернуть", redo.Content);
+                Assert.False(redo.IsVisible, "телефонная «Вернуть» видна до отмены");
+                Assert.Equal(3, row.ColumnDefinitions.Count);
+                Assert.Equal(3, row.Children.OfType<Control>().Count(control => control is Button or ToggleButton));
+
+                Assert.True(model.PlayMove(new GoEngine.Core.Point(4, 4)));
+                await HeadlessScreen.WaitAsync(
+                    () => model.CanUndo && !model.IsThinking,
+                    "ход игрока и ответ соперника не завершились");
+                HeadlessScreen.Pump();
+
+                var afterMoveWidth = host.Bounds.Width;
+                var afterMoveHeight = host.Bounds.Height;
+
+                HeadlessScreen.Click(window, undo);
+                await HeadlessScreen.WaitAsync(
+                    () => model.CanRedo && redo.IsVisible,
+                    "телефонная «Вернуть» не показалась после отмены");
+                HeadlessScreen.Pump();
+
+                Assert.True(redo.IsEnabled, "телефонная «Вернуть» выключена после отмены");
+                Assert.True(redo.Bounds.Height >= 48, $"высота {redo.Bounds.Height:F0} меньше 48");
+
+                var rowTop = row.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.Y;
+                var redoTop = redo.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.Y;
+                var gap = redoTop - rowTop - row.Bounds.Height;
+
+                Assert.True(gap >= 8 - 0.5, $"зазор до основного ряда {gap:F1} меньше 8");
+                Assert.InRange(Math.Abs(host.Bounds.Width - afterMoveWidth), 0, 0.5);
+                Assert.InRange(Math.Abs(host.Bounds.Height - afterMoveHeight), 0, 0.5);
+                Assert.InRange(Math.Abs(host.Bounds.Width - beforeWidth), 0, 0.5);
+                Assert.InRange(Math.Abs(host.Bounds.Height - beforeHeight), 0, 0.5);
+
+                HeadlessScreen.Click(window, redo);
+                await HeadlessScreen.WaitAsync(
+                    () => !model.CanRedo && !redo.IsVisible,
+                    "телефонная «Вернуть» не скрылась после возврата");
+                HeadlessScreen.Pump();
+
+                Assert.InRange(Math.Abs(host.Bounds.Width - afterMoveWidth), 0, 0.5);
+                Assert.InRange(Math.Abs(host.Bounds.Height - afterMoveHeight), 0, 0.5);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Чипы_Формы_Цели_48_И_Зазор_8()
     {
         var model = ShapeScenarios.ProblemWithSeveralShapes();
@@ -675,14 +730,53 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
+    public void Настройка_ИИ_Одна_Кнопка_Назад_Цель_48_И_Фокус_Виден()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var view = new AiSetupView(new AiSetupViewModel(settings, new Random(TestViewModel.Seed)));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var back = view.FindControl<Button>("AiSetupBackButton")!;
+                var start = view.FindControl<Button>("StartButton")!;
+                var levelWheel = view.FindControl<GoEngine.App.Controls.WheelPicker>("LevelWheel")!;
+
+                Assert.True(levelWheel.Bounds.Height >= 240, "колесо уровня ниже пяти строк по 48");
+                Assert.Equal("Уровень соперника: 30 кю", AutomationProperties.GetName(levelWheel));
+                Assert.Null(view.FindControl<Button>("BackButton"));
+                Assert.Null(view.FindControl<TextBlock>("TitleText"));
+                Assert.Null(view.FindControl<TextBlock>("EyebrowText"));
+                Assert.Equal(
+                    1,
+                    view.GetLogicalDescendants().OfType<Button>()
+                        .Count(button => AutomationProperties.GetName(button) == "Назад"));
+                Assert.True(back.Bounds.Width >= 48 && back.Bounds.Height >= 48, "цель «Назад» меньше 48");
+                Assert.True(start.Bounds.Height >= 48, "цель «Начать партию» меньше 48");
+
+                back.Focus(NavigationMethod.Tab);
+                HeadlessScreen.Pump();
+
+                Assert.True(back.IsFocused, "кнопка «Назад» не получила фокус");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Заголовки_Секций_Настроек_Мелкие_Прописные_С_Трекингом()
     {
         // Макетный .section-label: 11 px, прописные, letter-spacing .1em (1.1 DIP).
         var view = new SettingsView(AppSettings.Default);
-        var headings = new[]
-        {
-            "ThemeSectionLabel", "GameSectionLabel", "ScoringSectionLabel", "MaterialSectionLabel"
-        };
+        var headings = new[] { "MaterialSectionLabel" };
 
         using var session = HeadlessSession.Start();
 
@@ -739,7 +833,7 @@ public sealed class TargetsAndFocusHeadlessTests
     }
 
     [Fact]
-    public void Нижняя_Навигация_Цели_48_И_Зазор_8()
+    public void Кнопки_Темы_В_Меню_Цели_48()
     {
         var (_, shell) = CreateShell();
 
@@ -747,29 +841,23 @@ public sealed class TargetsAndFocusHeadlessTests
 
         session.Run(() =>
         {
-            var view = new ShellView(shell);
+            var view = new AppMenuView(shell);
+            view.ApplyLayout(HeadlessScreen.PhoneWidth);
             var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
 
             try
             {
-                var buttons = NavigationButtonNames
-                    .Select(name => view.FindControl<Button>(name)!)
-                    .OrderBy(button => button.Bounds.Left)
-                    .ToArray();
-
-                Assert.All(
-                    buttons,
-                    button => Assert.True(
-                        button.Bounds.Height >= 48,
-                        $"{button.Name}: высота {button.Bounds.Height:F0} меньше 48"));
-
-                for (var index = 1; index < buttons.Length; index++)
+                foreach (var name in ThemeButtonNames)
                 {
-                    var gap = buttons[index].Bounds.Left - buttons[index - 1].Bounds.Right;
+                    var button = view.FindControl<Button>(name)!;
+
                     Assert.True(
-                        gap >= 8 - 0.5,
-                        $"{buttons[index - 1].Name} — {buttons[index].Name}: зазор {gap:F1} меньше 8");
+                        button.Bounds.Height >= 48,
+                        $"{name}: высота {button.Bounds.Height:F0} меньше 48");
                 }
+
+                Assert.Null(view.FindControl<Button>("SkinCedarButton"));
+                Assert.Null(view.FindControl<Button>("SkinObsidianButton"));
             }
             finally
             {
@@ -825,6 +913,8 @@ public sealed class TargetsAndFocusHeadlessTests
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+        Assert.True(model.PlayMove(new GoEngine.Core.Point(4, 4)));
+        Assert.True(model.Undo());
 
         using var session = HeadlessSession.Start();
 
@@ -935,6 +1025,130 @@ public sealed class TargetsAndFocusHeadlessTests
         });
     }
 
+    [Fact]
+    public void Кнопки_Настроек_На_Телефоне_Равной_Ширины_И_Заполняют_Колонки()
+    {
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new SettingsView(AppSettings.Default);
+            view.ApplyLayout(380);
+            var window = HeadlessScreen.Show(view, 380, 780);
+
+            try
+            {
+                var footer = view.FindControl<Grid>("FooterButtons")!;
+                var cancel = view.FindControl<Button>("CancelButton")!;
+                var save = view.FindControl<Button>("SaveButton")!;
+
+                Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, cancel.HorizontalAlignment);
+                Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, save.HorizontalAlignment);
+                Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, cancel.HorizontalContentAlignment);
+                Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, save.HorizontalContentAlignment);
+                Assert.Equal(cancel.Bounds.Width, save.Bounds.Width, 1);
+                Assert.Equal(8d, save.Bounds.Left - cancel.Bounds.Right, 1);
+                Assert.Equal(footer.Bounds.Width, cancel.Bounds.Width + save.Bounds.Width + 8, 2);
+                AssertCentered(cancel);
+                AssertCentered(save);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Сегменты_Меню_Растянуты_И_Центрированы()
+    {
+        var (_, shell) = CreateShell();
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new AppMenuView(shell);
+            view.ApplyLayout(HeadlessScreen.PhoneWidth);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var border = view.FindControl<Border>("ThemeSegments")!;
+                var grid = Assert.IsType<Grid>(border.Child);
+                var buttons = ThemeButtonNames
+                    .Select(name => view.FindControl<Button>(name)!)
+                    .ToArray();
+                var columnWidth = (grid.Bounds.Width - (grid.ColumnSpacing * 2)) / 3;
+
+                Assert.All(
+                    buttons,
+                    button =>
+                    {
+                        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, button.HorizontalAlignment);
+                        Assert.InRange(button.Bounds.Width, columnWidth - 2, columnWidth + 2);
+                        AssertCentered(button);
+                    });
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Вкладки_Обучения_На_Телефоне_Растянуты_И_Центрированы()
+    {
+        var (_, shell) = CreateShell();
+        shell.ShowStudy(StudyPart.Lessons);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new ShellView(shell);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
+
+            try
+            {
+                var grid = view.FindControl<Grid>("StudyTabsGrid")!;
+                var buttons = StudyTabNames
+                    .Select(name => view.FindControl<Button>(name)!)
+                    .ToArray();
+                var columnWidth = (grid.Bounds.Width - (grid.ColumnSpacing * 2)) / 3;
+
+                Assert.All(
+                    buttons,
+                    button =>
+                    {
+                        Assert.True(button.IsVisible, $"{button.Name} не видна");
+                        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, button.HorizontalAlignment);
+                        Assert.InRange(button.Bounds.Width, columnWidth - 2, columnWidth + 2);
+                        AssertCentered(button);
+                    });
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>Проверяет, что центр подписи совпадает с центром кнопки.</summary>
+    /// <param name="button">Кнопка с текстовой подписью.</param>
+    private static void AssertCentered(Button button)
+    {
+        var text = button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
+
+        Assert.NotNull(text);
+        var center = text!.TranslatePoint(new Avalonia.Point(text.Bounds.Width / 2, text.Bounds.Height / 2), button);
+
+        Assert.NotNull(center);
+        Assert.InRange(center!.Value.X, (button.Bounds.Width / 2) - 2, (button.Bounds.Width / 2) + 2);
+        Assert.InRange(center.Value.Y, (button.Bounds.Height / 2) - 2, (button.Bounds.Height / 2) + 2);
+    }
+
     /// <summary>Проверяет зазор 8 между соседними элементами шапки панели.</summary>
     /// <param name="view">Вид раздела.</param>
     /// <param name="controls">Имена элементов слева направо.</param>
@@ -1031,6 +1245,12 @@ public sealed class TargetsAndFocusHeadlessTests
 
         return face!;
     }
+
+    /// <summary>Слепок состояния партии: позиция, ходы, очередь, статус и счёт.</summary>
+    /// <param name="model">Модель представления.</param>
+    /// <returns>Строка, по которой сравниваются состояния до отмены и после возврата.</returns>
+    private static string Snapshot(MainViewModel model) =>
+        string.Join('|', model.Board, model.MoveNumber, model.ToMove, model.Status, model.Score, model.Captures);
 
     /// <summary>Собирает модель оболочки для проверок.</summary>
     /// <returns>Настройки и модель оболочки.</returns>

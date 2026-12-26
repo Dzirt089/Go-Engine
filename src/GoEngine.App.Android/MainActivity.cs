@@ -50,6 +50,15 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
     /// в энергосбережении отбрасывает входящие объявления комнат, хотя сама отправляет их.</summary>
     private WifiManager.MulticastLock? _multicastLock;
 
+    /// <summary>Проигрыватель звука этой активности: освобождается при её уничтожении.</summary>
+    private AndroidSoundPlayer? _sound;
+
+    /// <summary>Обработчик подготовки, установленный этой активностью в <c>App.Prepare</c>.</summary>
+    private Action? _prepareHandler;
+
+    /// <summary>Обработчик выхода, установленный этой активностью в <c>App.ExitRequested</c>.</summary>
+    private Action? _exitRequestedHandler;
+
     /// <inheritdoc />
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -86,13 +95,10 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         // раньше они шли до создания интерфейса, и первые секунды после запуска телефон показывал
         // пустой экран — игрок думал, что приложение зависло (жалоба пользователя 2026-10-10).
         // Экран загрузки показывает оболочка (App): она открывает его первым и убирает,
-        // когда подготовка закончена.
-        var activity = this;
-
-        global::GoEngine.App.App.Prepare = () => AndroidModelStartup.Prepare(activity);
-        global::GoEngine.App.App.Sound = new AndroidSoundPlayer(this);
-        global::GoEngine.App.App.ExitRequested = ExitGame;
-        global::GoEngine.App.Services.LogSharing.Register(ShareLog);
+        // когда подготовка закончена. Делегаты хранятся в полях активности: при уничтожении
+        // она снимает только свои — если новая активность уже создана, её обработчики целы.
+        InstallPlatformHandlers();
+        InstallSoundPlayer();
         ConfigureUpdates();
 
         // Платформенные зависимости регистрируются в композиционном корне до первого разрешения
@@ -108,12 +114,114 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
 
         base.OnCreate(savedInstanceState);
 
+        // Окно уже создано базовым OnCreate: скрываем системные панели до первого кадра.
+        ApplyFullscreenMode();
+
         // Подписка — после успешного создания активности: если base.OnCreate упадёт,
         // обработчик не останется висеть в статическом событии и не будет держать активность.
         global::GoEngine.App.App.KeepScreenOnChanged += OnKeepScreenOnChanged;
 
         // Следующее создание активности в этом процессе уже должно отвязать главный вид.
         _activityCreated = true;
+    }
+
+    /// <summary>Устанавливает платформенные обработчики этой активности.</summary>
+    /// <remarks>
+    /// Делегаты сохраняются в полях, чтобы <see cref="OnDestroy"/> снял только свои:
+    /// Android может создать новую активность раньше, чем уничтожит прежнюю.
+    /// </remarks>
+    private void InstallPlatformHandlers()
+    {
+        var activity = this;
+
+        _prepareHandler = () => AndroidModelStartup.Prepare(activity);
+        global::GoEngine.App.App.Prepare = _prepareHandler;
+
+        _exitRequestedHandler = ExitGame;
+        global::GoEngine.App.App.ExitRequested = _exitRequestedHandler;
+
+        global::GoEngine.App.Services.LogSharing.Register(ShareLog);
+    }
+
+    /// <summary>Создаёт звук активности и освобождает прежний проигрыватель приложения.</summary>
+    /// <remarks>
+    /// Новый <see cref="AndroidSoundPlayer"/> заменяет общий <c>App.Sound</c>; прежний, если он
+    /// освобождаемый, закрывается сразу, иначе <c>SoundPool</c> утекал бы при каждом пересоздании
+    /// активности. Сбой освобождения не мешает работе — причина попадает в отчёт о сбое.
+    /// </remarks>
+    private void InstallSoundPlayer()
+    {
+        var previous = global::GoEngine.App.App.Sound as IDisposable;
+        var sound = new AndroidSoundPlayer(this);
+
+        _sound = sound;
+        global::GoEngine.App.App.Sound = sound;
+
+        if (previous is null || ReferenceEquals(previous, sound))
+        {
+            return;
+        }
+
+        try
+        {
+            previous.Dispose();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _ = global::GoEngine.App.Services.Logging.CrashReporter.Report(exception, "MainActivity.Sound");
+        }
+    }
+
+    /// <summary>Освобождает звук этой активности, не затрагивая звук уже созданной новой.</summary>
+    /// <remarks>
+    /// При пересоздании активности Android вправе сначала создать новую, и её проигрыватель
+    /// уже лежит в <c>App.Sound</c>. Поэтому старый звук освобождается всегда (повторный вызов
+    /// безопасен), а заглушка в <c>App.Sound</c> ставится только если там всё ещё он.
+    /// </remarks>
+    private void ReleaseSoundPlayer()
+    {
+        if (_sound is not { } sound)
+        {
+            return;
+        }
+
+        _sound = null;
+
+        try
+        {
+            sound.Dispose();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _ = global::GoEngine.App.Services.Logging.CrashReporter.Report(exception, "MainActivity.Sound");
+        }
+
+        if (ReferenceEquals(global::GoEngine.App.App.Sound, sound))
+        {
+            global::GoEngine.App.App.Sound = new global::GoEngine.App.Rendering.SilentSoundPlayer();
+        }
+    }
+
+    /// <summary>Снимает обработчики этой активности из статических свойств приложения.</summary>
+    /// <remarks>
+    /// Снимается только то, что установила эта активность: иначе старая активность,
+    /// уничтоженная после новой, стёрла бы подготовку и выход новой.
+    /// </remarks>
+    private void ReleasePlatformHandlers()
+    {
+        if (ReferenceEquals(global::GoEngine.App.App.Prepare, _prepareHandler))
+        {
+            global::GoEngine.App.App.Prepare = null;
+        }
+
+        _prepareHandler = null;
+
+        if (ReferenceEquals(global::GoEngine.App.App.ExitRequested, _exitRequestedHandler))
+        {
+            global::GoEngine.App.App.ExitRequested = null;
+        }
+
+        _exitRequestedHandler = null;
     }
 
     /// <summary>Регистрирует платформенные зависимости Android в композиционном корне.</summary>
@@ -162,6 +270,89 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
     {
         base.OnResume();
         ApplyKeepScreenOn(global::GoEngine.App.App.KeepScreenOn);
+        ApplyFullscreenMode();
+    }
+
+    /// <summary>Прячет системные панели при возврате фокуса: диалог или клавиатура могли их вернуть.</summary>
+    /// <param name="hasFocus">Активность снова получила фокус ввода.</param>
+    /// <remarks>
+    /// <see cref="OnResume"/> недостаточно: после закрытия системной клавиатуры или диалога
+    /// активность остаётся возобновлённой, но панели могут выйти из immersive-режима.
+    /// Повторное применение флагов возвращает полноэкранный вид без пересоздания активности.
+    /// </remarks>
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+
+        if (hasFocus)
+        {
+            ApplyFullscreenMode();
+        }
+    }
+
+    /// <summary>Скрывает строку состояния и панель навигации, оставляя свайп для временного показа.</summary>
+    /// <remarks>
+    /// <para>
+    /// Полноэкранный режим живёт только в активности и не смешивается с edge-to-edge Avalonia:
+    /// <c>DisplayEdgeToEdgePreference</c>/<c>IInsetsManager</c> не трогаем — их откат записан
+    /// в D-124. <c>SetDecorFitsSystemWindows(true)</c> оставляет системные отступы: при скрытых
+    /// панелях окно занимает весь экран, а контент не уходит под вырез камеры (Avalonia в
+    /// <c>OnResume</c> включает <c>ShortEdges</c>). На Android 11+ это делает
+    /// <c>WindowInsetsController</c>, на более старых — legacy-флаги <c>SystemUiVisibility</c>;
+    /// <c>ImmersiveSticky</c> не даёт панелям залипать после случайного свайпа.
+    /// </para>
+    /// <para>
+    /// Все типы платформы указаны через <c>global::Android</c>: внутри пространства имён
+    /// <c>GoEngine.App.Android</c> короткое имя <c>Android</c> указывает на проект, и сборка APK
+    /// уже падала на этом (D-109, D-111). Метод идемпотентен: его зовут из <c>OnCreate</c>,
+    /// <c>OnResume</c> и <c>OnWindowFocusChanged(true)</c>.
+    /// </para>
+    /// </remarks>
+    private void ApplyFullscreenMode()
+    {
+        if (Window is not { } window)
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            // false — окно занимает всю физическую высоту экрана, включая область выреза:
+            // при true система оставляет сверху 108 px (36 dp) под вырез и контент начинается
+            // ниже, а на телефоне это выглядит белой полосой вместо полноэкранной игры.
+            // Отступ под вырез учитывают верхние шапки; edge-to-edge Avalonia не включаем (D-124).
+            window.SetDecorFitsSystemWindows(false);
+
+            var controller = window.InsetsController;
+            if (controller is null)
+            {
+                return;
+            }
+
+            controller.SystemBarsBehavior =
+                (int)global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+            controller.Hide(
+                global::Android.Views.WindowInsets.Type.StatusBars()
+                | global::Android.Views.WindowInsets.Type.NavigationBars());
+            return;
+        }
+
+        // API < 30: тот же immersive-режим legacy-флагами. В привязке .NET 8 свойство
+        // SystemUiVisibility устарело (неверный тип перечисления), поэтому используем
+        // SystemUiFlags — тот же вызов setSystemUiVisibility(int), без подавления CS0618.
+        var decorView = window.DecorView;
+        if (decorView is null)
+        {
+            return;
+        }
+
+        decorView.SystemUiFlags =
+            global::Android.Views.SystemUiFlags.Fullscreen
+            | global::Android.Views.SystemUiFlags.HideNavigation
+            | global::Android.Views.SystemUiFlags.ImmersiveSticky
+            | global::Android.Views.SystemUiFlags.LayoutStable
+            | global::Android.Views.SystemUiFlags.LayoutHideNavigation
+            | global::Android.Views.SystemUiFlags.LayoutFullscreen;
     }
 
     /// <summary>Держит Wi-Fi multicast/broadcast включённым на время жизни активности.</summary>
@@ -185,6 +376,8 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
     protected override void OnDestroy()
     {
         global::GoEngine.App.App.KeepScreenOnChanged -= OnKeepScreenOnChanged;
+        ReleasePlatformHandlers();
+        ReleaseSoundPlayer();
 
         try
         {

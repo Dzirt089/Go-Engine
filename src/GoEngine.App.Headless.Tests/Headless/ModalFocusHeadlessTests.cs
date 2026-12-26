@@ -88,7 +88,7 @@ public sealed class ModalFocusHeadlessTests
             try
             {
                 var overlay = view.FindControl<Border>("DetailsOverlay")!;
-                var close = view.FindControl<Button>("DetailsCloseButton")!;
+                var close = view.FindControl<Button>("DetailsCloseIconButton")!;
                 var initiator = view.FindControl<Button>("DetailsButton")!;
                 var layout = view.FindControl<Grid>("Layout")!;
 
@@ -103,7 +103,7 @@ public sealed class ModalFocusHeadlessTests
 
                 Assert.True(overlay.IsVisible);
                 Assert.Equal(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation(overlay));
-                Assert.True(close.IsFocused, "фокус не перешёл на «Закрыть» в подробностях");
+                Assert.True(close.IsFocused, "фокус не перешёл на крестик подробностей");
                 Assert.False(layout.IsEnabled, "фон остался активным при открытых подробностях");
 
                 view.HideDetails();
@@ -111,6 +111,49 @@ public sealed class ModalFocusHeadlessTests
 
                 Assert.False(overlay.IsVisible);
                 Assert.True(layout.IsEnabled, "фон не вернулся после закрытия подробностей");
+                Assert.True(initiator.IsFocused, "фокус не вернулся к кнопке, открывшей подробности");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Escape_Закрывает_Подробности_И_Возвращает_Фокус()
+    {
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
+
+            try
+            {
+                var overlay = view.FindControl<Border>("DetailsOverlay")!;
+                var initiator = view.FindControl<Button>("DetailsButton")!;
+
+                model.StartGame();
+                HeadlessScreen.Pump();
+                initiator.Focus(NavigationMethod.Tab);
+                HeadlessScreen.Pump();
+
+                view.ShowDetails();
+                HeadlessScreen.Pump();
+                Assert.True(overlay.IsVisible);
+                Assert.True(view.IsDetailsShown);
+
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                HeadlessScreen.Pump();
+
+                Assert.False(overlay.IsVisible, "Esc не закрыл подробности");
+                Assert.False(view.IsDetailsShown);
                 Assert.True(initiator.IsFocused, "фокус не вернулся к кнопке, открывшей подробности");
             }
             finally

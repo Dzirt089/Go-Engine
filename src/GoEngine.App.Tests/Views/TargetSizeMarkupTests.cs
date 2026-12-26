@@ -138,16 +138,31 @@ public sealed class TargetSizeMarkupTests
             Assert.True(margins.Length >= 4 && margins[2] >= 8, $"{name}: правый отступ меньше 8");
         }
 
-        Assert.Null(ElementOrNull(markup, "RedoButton"));
-        Assert.Null(ElementOrNull(markup, "MobileRedoButton"));
+        foreach (var name in new[] { "RedoButton", "MobileRedoButton" })
+        {
+            var element = ElementOrNull(markup, name);
+            Assert.NotNull(element);
+            Assert.Contains("Content=\"Вернуть\"", element, StringComparison.Ordinal);
+            Assert.Contains("Classes=\"app-action", element, StringComparison.Ordinal);
+            Assert.Contains("IsVisible=\"{Binding CanRedo}\"", element, StringComparison.Ordinal);
+            Assert.Contains("IsEnabled=\"{Binding CanRedo}\"", element, StringComparison.Ordinal);
+            Assert.Contains("AutomationProperties.Name=\"Вернуть ход\"", element, StringComparison.Ordinal);
+
+            var margins = ExtractNumbers(Attribute(element!, "Margin"));
+            Assert.True(margins.Length >= 4 && margins[1] >= 8, $"{name}: верхний отступ меньше 8");
+        }
+
         Assert.Null(ElementOrNull(markup, "DesktopPauseButton"));
 
-        // Круглые кнопки шапки: отдельные цели с зазором 8 слева.
-        foreach (var name in new[] { "DetailsButton", "SettingsButton", "MobileDetailsButton", "MobileSettingsButton" })
+        // Круглые кнопки шапки: одна пара целей с зазором 8 слева, мобильных дублей нет.
+        foreach (var name in new[] { "DetailsButton", "SettingsButton" })
         {
             var margins = ExtractNumbers(Attribute(Element(markup, name), "Margin"));
             Assert.True(margins.Length >= 4 && margins[0] >= 8, $"{name}: левый отступ меньше 8");
         }
+
+        Assert.Null(ElementOrNull(markup, "MobileDetailsButton"));
+        Assert.Null(ElementOrNull(markup, "MobileSettingsButton"));
     }
 
     /// <summary>Блок элемента разметки по имени или <c>null</c>, если его нет.</summary>
@@ -242,7 +257,7 @@ public sealed class TargetSizeMarkupTests
     }
 
     [Fact]
-    public void Выбранные_Строки_Меню_И_Навигации_Озвучены_Словом()
+    public void Выбранные_Строки_Меню_Озвучены_Словом_А_Навигационных_Дублей_Нет()
     {
         var menu = ReadMarkup("AppMenuView.axaml");
         var shell = ReadMarkup("ShellView.axaml");
@@ -257,15 +272,20 @@ public sealed class TargetSizeMarkupTests
             Assert.Contains(binding, menu, StringComparison.Ordinal);
         }
 
+        // Дублирующая навигация удалена вместе со своими статусами для диктора: выбор раздела
+        // теперь идёт карточками главного экрана, а не строкой режимов и нижней навигацией.
         foreach (var binding in new[]
         {
-            "AutomationProperties.ItemStatus=\"{Binding GameSectionStatus}\"",
-            "AutomationProperties.ItemStatus=\"{Binding LessonSectionStatus}\"",
-            "AutomationProperties.ItemStatus=\"{Binding MenuSectionStatus}\"",
-            "AutomationProperties.ItemStatus=\"{Binding NetworkSectionStatus}\""
+            "GameSectionStatus",
+            "LessonSectionStatus",
+            "MenuSectionStatus",
+            "NetworkSectionStatus",
+            "GameModeStatus",
+            "LessonModeStatus",
+            "HomeModeStatus"
         })
         {
-            Assert.Contains(binding, shell, StringComparison.Ordinal);
+            Assert.DoesNotContain(binding, shell, StringComparison.Ordinal);
         }
     }
 

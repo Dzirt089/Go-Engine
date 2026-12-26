@@ -70,10 +70,6 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 
-  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
-  </Style>
-
   <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}" />
@@ -117,10 +113,6 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
-  <Style Selector="Button.app-primary /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
-  </Style>
-
   <Style Selector="Button.app-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -158,10 +150,6 @@
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-
-  <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
   </Style>
 
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -301,10 +289,6 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
-  </Style>
-
-  <Style Selector="Button.app-icon-btn /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
   </Style>
 
   <Style Selector="Button.app-icon-btn Path">
@@ -521,10 +505,6 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 
-  <Style Selector="ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
-  </Style>
-
   <Style Selector="ToggleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}" />
@@ -677,7 +657,8 @@
     <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSegment}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
@@ -686,7 +667,6 @@
   <Style Selector="Button.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
   </Style>
 
   <Style Selector="Button.app-seg-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -718,7 +698,8 @@
     <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSegment}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
@@ -727,7 +708,6 @@
   <Style Selector="ToggleButton.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
   </Style>
 
   <Style Selector="ToggleButton.app-seg-btn:checked">
@@ -945,7 +925,6 @@
   <Style Selector="Button.app-backdrop /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppOverlayBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="0" />
   </Style>
 
   <!-- Разделитель строк внутри группы. Светлее рамки карточки: линия только разделяет. -->

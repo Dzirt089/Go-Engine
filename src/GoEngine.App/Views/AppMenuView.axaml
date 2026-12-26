@@ -5,11 +5,12 @@
              x:DataType="vm:ShellViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Общее меню приложения по макету menu: верхняя полоса с возвратом на главную, заголовком
-       «Меню» и переключателем скина; ниже карточка по центру с заголовком «Меню», сегментом
-       «Оформление» из трёх вариантов, строками-пунктами «О программе», «Словарь терминов» и
-       «Выход» и подвалом с версией и подписью об офлайн-игре. Меню принадлежит приложению, а не
-       партии (D-075): настройки и меню партии живут в её разделе.
+  <!-- Общее меню приложения по макету menu: верхняя полоса с возвратом на главную и заголовком
+       «Меню»; ниже карточка по центру с заголовком «Меню», единственным сегментом «Оформление»
+       из трёх вариантов, строками-пунктами «О программе», «Словарь терминов» и «Выход» и
+       подвалом с версией и подписью об офлайн-игре. Верхней полосы скина здесь нет: переключатель
+       темы в теле карточки — единственное место выбора оформления во всей игре.
+       Меню принадлежит приложению, а не партии (D-075): настройки и меню партии живут в её разделе.
 
        Полоса — 72 на столе и 58 на телефоне, поля 34/16, как у главного экрана и настройки ИИ;
        класс compact ставит ApplyLayout по ширине вида. Карточка не шире 560 точек; на телефоне
@@ -42,79 +43,6 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
-    <!-- Переключатель скина: подложка сегментированного переключателя, внутри — две круглые
-         кнопки-капли. Цель нажатия — 48 DIP (D-158), сам круг 26. -->
-    <Style Selector="Border.skin-switch">
-      <Setter Property="Background" Value="{DynamicResource AppSegmentedBgBrush}" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="Padding" Value="4" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Border.menu-topbar.compact Border.skin-switch">
-      <Setter Property="Padding" Value="3" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch">
-      <Setter Property="Width" Value="48" />
-      <Setter Property="Height" Value="48" />
-      <Setter Property="MinWidth" Value="48" />
-      <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-    </Style>
-
-    <Style Selector="Border.skin-drop">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
-    <Style Selector="Border.menu-topbar.compact Border.skin-drop">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-    </Style>
-
-    <Style Selector="Border.skin-drop-highlight">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="4,4,0,0" />
-    </Style>
-
-    <Style Selector="Border.menu-topbar.compact Border.skin-drop-highlight">
-      <Setter Property="Width" Value="7" />
-      <Setter Property="Height" Value="7" />
-      <Setter Property="Margin" Value="3,3,0,0" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch.active Border.skin-drop">
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <!-- Подпись секции «Оформление»: мелкая полужирная, приглушённая. -->
     <Style Selector="TextBlock.menu-section-label">
       <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
@@ -131,11 +59,11 @@
       <Setter Property="Margin" Value="0,7,0,10" />
     </Style>
 
-    <!-- Строка-пункт меню: 48 DIP по высоте (D-158), подпись 14 полужирным; отступы и зазор
-         берутся у общего app-menu-row, здесь только плотность макетной строки. -->
+    <!-- Строка-пункт меню: 48 DIP по высоте (D-158), подпись 14 полужирным; отступ 14,0
+         согласован с общим app-menu-row — подпись не липнет к краю карточки. -->
     <Style Selector="Button.app-menu-row.menu-item">
       <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="Padding" Value="14,0" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
@@ -160,7 +88,7 @@
     <Border x:Name="MenuTopBar"
             Grid.Row="0"
             Classes="menu-topbar">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
         <Button x:Name="MenuBackButton"
                 Grid.Column="0"
                 Classes="app-icon-btn"
@@ -178,36 +106,6 @@
                    Classes="menu-shell-title"
                    Margin="12,0,0,0"
                    Text="Меню" />
-
-        <!-- Мини-переключатель скина в шапке: те же две капли, что на главном экране и
-             в настройке партии; явный выбор применяется сразу. -->
-        <Border Grid.Column="3"
-                Classes="app-segmented skin-switch"
-                Margin="12,0,0,0"
-                AutomationProperties.Name="Оформление">
-          <StackPanel Orientation="Horizontal" Spacing="4">
-            <Button x:Name="SkinCedarButton"
-                    Classes="skin-swatch"
-                    AutomationProperties.Name="Тёплый кедр"
-                    ToolTip.Tip="Тёплый кедр">
-              <Border Classes="skin-drop"
-                      Background="{DynamicResource AppSkinCedarBrush}">
-                <Border Classes="skin-drop-highlight"
-                        Background="{DynamicResource AppSkinCedarHighlightBrush}" />
-              </Border>
-            </Button>
-            <Button x:Name="SkinObsidianButton"
-                    Classes="skin-swatch"
-                    AutomationProperties.Name="Обсидиан и нефрит"
-                    ToolTip.Tip="Обсидиан и нефрит">
-              <Border Classes="skin-drop"
-                      Background="{DynamicResource AppSkinObsidianBrush}">
-                <Border Classes="skin-drop-highlight"
-                        Background="{DynamicResource AppSkinObsidianHighlightBrush}" />
-              </Border>
-            </Button>
-          </StackPanel>
-        </Border>
       </Grid>
     </Border>
 

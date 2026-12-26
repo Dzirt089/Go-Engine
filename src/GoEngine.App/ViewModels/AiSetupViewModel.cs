@@ -57,8 +57,23 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <summary>Подпись случайного выбора цвета.</summary>
     private const string RandomColorLabel = "Случайно";
 
+    /// <summary>Подсказка уровня 30 кю.</summary>
+    private const string Kyu30Hint = "Совсем новичок";
+
+    /// <summary>Подсказка уровня 25 кю.</summary>
+    private const string Kyu25Hint = "Уверенный новичок";
+
+    /// <summary>Подсказка уровня 20 кю.</summary>
+    private const string Kyu20Hint = "Для первых партий";
+
+    /// <summary>Подсказка уровня 15 кю.</summary>
+    private const string Kyu15Hint = "Начинающий игрок";
+
     /// <summary>Подсказка уровня 10 кю из макета.</summary>
     private const string Kyu10Hint = "Спокойная игра для начала";
+
+    /// <summary>Подсказка уровня 8 кю.</summary>
+    private const string Kyu8Hint = "Чуть сильнее 10 кю";
 
     /// <summary>Подсказка уровня 5 кю из макета.</summary>
     private const string Kyu5Hint = "Ровный соперник для практики";
@@ -69,7 +84,10 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <summary>Подсказка уровня 1 дан из макета.</summary>
     private const string Dan1Hint = "Максимальная сложность";
 
-    /// <summary>Подсказка для уровней вне четырёх ступеней экрана.</summary>
+    /// <summary>Подсказка уровня 5 дан.</summary>
+    private const string Dan5Hint = "Предельная сложность";
+
+    /// <summary>Подсказка для уровней вне лестницы.</summary>
     private const string DefaultLevelHint = "Кю и дан — сила соперника: меньше кю — сильнее.";
 
     /// <summary>Формат показа коми: одна цифра после запятой.</summary>
@@ -89,19 +107,12 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         (2, 4, false), (6, 7, false)
     ];
 
-    /// <summary>Уровни, предлагаемые на экране настройки партии с ИИ.</summary>
-    private static readonly IReadOnlyList<DifficultyLevel> SetupLevels =
-        Array.AsReadOnly<DifficultyLevel>(
-        [
-            DifficultyLevel.Kyu10,
-            DifficultyLevel.Kyu5,
-            DifficultyLevel.Kyu1,
-            DifficultyLevel.Dan1
-        ]);
-
     private AppSettings _source;
     private BoardSize _boardSize;
     private DifficultyLevel _level;
+    private IReadOnlyList<DifficultyLevel> _availableLevels = [];
+    private IReadOnlyList<string> _levelItems = [];
+    private bool _modelAvailable;
     private StoneColor _playerColor;
     private PlayerColorOption _playerColorChoice;
     private StoneColor? _resolvedRandomColor;
@@ -109,20 +120,32 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     private ScoringRule _scoringRule;
     private Board _previewBoard;
     private readonly Random _random;
+    private readonly Func<BoardSize, bool>? _modelAvailableFor;
 
     /// <summary>Создаёт модель с настройками из текущей партии.</summary>
     /// <param name="settings">Текущие настройки партии: с них экран открывается.</param>
     /// <param name="random">Генератор случайности для выбора цвета «Случайно».</param>
+    /// <param name="modelAvailableFor">
+    /// Проверка наличия нейросети для размера доски; <c>null</c> — нейросети нет, доступны
+    /// только уровни без сети. Оболочка передаёт сюда <c>MainViewModel.HasModelFor</c>.
+    /// </param>
     /// <exception cref="ArgumentNullException">Настройки или генератор не заданы.</exception>
-    public AiSetupViewModel(AppSettings settings, Random random)
+    public AiSetupViewModel(
+        AppSettings settings,
+        Random random,
+        Func<BoardSize, bool>? modelAvailableFor = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
 
         _source = settings;
         _random = random;
+        _modelAvailableFor = modelAvailableFor;
         _boardSize = settings.ToBoardSize();
-        _level = settings.ToDifficultyLevel();
+        _modelAvailable = HasModelFor(_boardSize);
+        _availableLevels = LevelChooser.Available(_boardSize, _modelAvailable);
+        _levelItems = BuildLevelItems(_availableLevels);
+        _level = LevelChooser.Resolve(settings.ToDifficultyLevel(), _boardSize, _modelAvailable);
         _playerColor = settings.ToPlayerColor();
         _playerColorChoice = _playerColor == StoneColor.White ? PlayerColorOption.White : PlayerColorOption.Black;
         _komi = NormalizeKomi(settings.ToKomi().Value);
@@ -164,6 +187,7 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
 
             _boardSize = value;
             _previewBoard = BuildPreviewBoard(value);
+            var (listChanged, levelChanged) = RefreshLevelAvailability();
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(SizeLabel));
@@ -173,10 +197,15 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsSize9));
             OnPropertyChanged(nameof(IsSize13));
             OnPropertyChanged(nameof(IsSize19));
+            NotifyAvailabilityChanged(listChanged, levelChanged);
         }
     }
 
     /// <summary>Уровень соперника.</summary>
+    /// <remarks>
+    /// Недоступный для текущей доски без нейросети уровень заменяется резервным
+    /// (<see cref="LevelChooser.Resolve"/>): иначе партия упала бы при создании соперника.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Уровень не задан.</exception>
     public DifficultyLevel Level
     {
@@ -185,20 +214,19 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         {
             ArgumentNullException.ThrowIfNull(value);
 
-            if (_level == value)
+            var resolved = LevelChooser.Resolve(value, _boardSize, _modelAvailable);
+
+            if (_level == resolved)
             {
                 return;
             }
 
-            _level = value;
+            _level = resolved;
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(LevelLabel));
             OnPropertyChanged(nameof(LevelHint));
-            OnPropertyChanged(nameof(IsLevel10));
-            OnPropertyChanged(nameof(IsLevel5));
-            OnPropertyChanged(nameof(IsLevel1));
-            OnPropertyChanged(nameof(IsLevelDan1));
+            OnPropertyChanged(nameof(SelectedLevelIndex));
         }
     }
 
@@ -318,8 +346,47 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Уровни, которые предлагает экран настройки.</summary>
-    public IReadOnlyList<DifficultyLevel> AvailableLevels => SetupLevels;
+    /// <summary>Доступные уровни для текущего размера доски и наличия нейросети.</summary>
+    /// <remarks>Порядок — лестница силы от 30 кю до 5 дана (<c>LevelChooser.Available</c>).</remarks>
+    public IReadOnlyList<DifficultyLevel> AvailableLevels => _availableLevels;
+
+    /// <summary>Подписи строк колеса уровня в порядке <see cref="AvailableLevels"/>.</summary>
+    public IReadOnlyList<string> LevelItems => _levelItems;
+
+    /// <summary>Есть ли нейросеть для текущего размера доски.</summary>
+    public bool IsModelAvailable => _modelAvailable;
+
+    /// <summary>Номер выбранного уровня в <see cref="AvailableLevels"/>.</summary>
+    public int SelectedLevelIndex
+    {
+        get => IndexOfLevel(_level);
+
+        set
+        {
+            if (_availableLevels.Count == 0)
+            {
+                return;
+            }
+
+            var index = Math.Clamp(value, 0, _availableLevels.Count - 1);
+            var level = _availableLevels[index];
+
+            if (_level == level)
+            {
+                return;
+            }
+
+            Level = level;
+        }
+    }
+
+    /// <summary>Подсказка об ограничении уровней, когда нейросети для доски нет.</summary>
+    public string LevelAvailabilityHint => _modelAvailable
+        ? string.Empty
+        : $"Для доски {BoardSizes.Label(BoardSize)} нет нейросети: доступны уровни кю 30–8 и 1 дан.";
+
+    /// <summary>Нужно ли показывать подсказку об ограничении уровней.</summary>
+    public bool HasLevelAvailabilityHint => !_modelAvailable;
 
     /// <summary>Подпись выбранного размера доски.</summary>
     public string SizeLabel => BoardSizes.Label(BoardSize);
@@ -351,24 +418,18 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <summary>Подсказка к выбранному уровню соперника.</summary>
     public string LevelHint => Level switch
     {
+        var level when level == DifficultyLevel.Kyu30 => Kyu30Hint,
+        var level when level == DifficultyLevel.Kyu25 => Kyu25Hint,
+        var level when level == DifficultyLevel.Kyu20 => Kyu20Hint,
+        var level when level == DifficultyLevel.Kyu15 => Kyu15Hint,
         var level when level == DifficultyLevel.Kyu10 => Kyu10Hint,
+        var level when level == DifficultyLevel.Kyu8 => Kyu8Hint,
         var level when level == DifficultyLevel.Kyu5 => Kyu5Hint,
         var level when level == DifficultyLevel.Kyu1 => Kyu1Hint,
         var level when level == DifficultyLevel.Dan1 => Dan1Hint,
+        var level when level == DifficultyLevel.Dan5 => Dan5Hint,
         _ => DefaultLevelHint
     };
-
-    /// <summary>Выбран уровень 10 кю.</summary>
-    public bool IsLevel10 => Level == DifficultyLevel.Kyu10;
-
-    /// <summary>Выбран уровень 5 кю.</summary>
-    public bool IsLevel5 => Level == DifficultyLevel.Kyu5;
-
-    /// <summary>Выбран уровень 1 кю.</summary>
-    public bool IsLevel1 => Level == DifficultyLevel.Kyu1;
-
-    /// <summary>Выбран уровень 1 дан.</summary>
-    public bool IsLevelDan1 => Level == DifficultyLevel.Dan1;
 
     /// <summary>Подпись выбранного цвета игрока.</summary>
     public string ColorLabel => PlayerColorChoice == PlayerColorOption.Random
@@ -409,6 +470,8 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         _resolvedRandomColor = null;
 
         BoardSize = settings.ToBoardSize();
+        var (listChanged, levelChanged) = RefreshLevelAvailability();
+        NotifyAvailabilityChanged(listChanged, levelChanged);
         Level = settings.ToDifficultyLevel();
         PlayerColor = settings.ToPlayerColor();
         PlayerColorChoice = settings.ToPlayerColor() == StoneColor.White
@@ -525,6 +588,87 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         var clamped = Math.Clamp(value, MinKomi, MaxKomi);
 
         return Math.Round(clamped / KomiStep, MidpointRounding.AwayFromZero) * KomiStep;
+    }
+
+    /// <summary>Проверяет наличие нейросети для размера доски.</summary>
+    /// <param name="size">Размер доски.</param>
+    /// <returns><c>true</c>, если нейросеть для доски доступна.</returns>
+    private bool HasModelFor(BoardSize size) => _modelAvailableFor?.Invoke(size) ?? false;
+
+    /// <summary>Строит подписи строк колеса для списка уровней.</summary>
+    /// <param name="levels">Уровни в порядке лестницы.</param>
+    /// <returns>Подписи «30 кю» … «5 дан» только для чтения.</returns>
+    private static IReadOnlyList<string> BuildLevelItems(IReadOnlyList<DifficultyLevel> levels) =>
+        Array.AsReadOnly(levels.Select(LevelChooser.Rank).ToArray());
+
+    /// <summary>Пересчитывает доступные уровни по текущему размеру доски и наличию модели.</summary>
+    /// <returns>Признаки смены списка уровней и текущего уровня.</returns>
+    private (bool ListChanged, bool LevelChanged) RefreshLevelAvailability()
+    {
+        var modelAvailable = HasModelFor(_boardSize);
+        var levels = LevelChooser.Available(_boardSize, modelAvailable);
+        var resolved = LevelChooser.Resolve(_level, _boardSize, modelAvailable);
+        var listChanged = modelAvailable != _modelAvailable || !levels.SequenceEqual(_availableLevels);
+        var levelChanged = resolved != _level;
+
+        _modelAvailable = modelAvailable;
+        _availableLevels = levels;
+
+        if (listChanged)
+        {
+            _levelItems = BuildLevelItems(levels);
+        }
+
+        _level = resolved;
+
+        return (listChanged, levelChanged);
+    }
+
+    /// <summary>Уведомляет об изменении доступности уровней и выбранного уровня.</summary>
+    /// <param name="listChanged">Список доступных уровней изменился.</param>
+    /// <param name="levelChanged">Текущий уровень изменился после проверки доступности.</param>
+    private void NotifyAvailabilityChanged(bool listChanged, bool levelChanged)
+    {
+        if (listChanged)
+        {
+            OnPropertyChanged(nameof(AvailableLevels));
+            OnPropertyChanged(nameof(LevelItems));
+            OnPropertyChanged(nameof(IsModelAvailable));
+            OnPropertyChanged(nameof(SelectedLevelIndex));
+        }
+
+        // Подсказка называет размер доски: у 13×13 и 19×19 список уровней без модели одинаков,
+        // поэтому уведомлять её нужно при любой смене размера, а не только при смене списка.
+        OnPropertyChanged(nameof(LevelAvailabilityHint));
+        OnPropertyChanged(nameof(HasLevelAvailabilityHint));
+
+        if (levelChanged)
+        {
+            OnPropertyChanged(nameof(Level));
+            OnPropertyChanged(nameof(LevelLabel));
+            OnPropertyChanged(nameof(LevelHint));
+
+            if (!listChanged)
+            {
+                OnPropertyChanged(nameof(SelectedLevelIndex));
+            }
+        }
+    }
+
+    /// <summary>Ищет уровень в списке доступных.</summary>
+    /// <param name="level">Выбранный уровень.</param>
+    /// <returns>Номер в списке или 0, если списка нет.</returns>
+    private int IndexOfLevel(DifficultyLevel level)
+    {
+        for (var index = 0; index < _availableLevels.Count; index++)
+        {
+            if (_availableLevels[index] == level)
+            {
+                return index;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>Сообщает об изменении свойства модели.</summary>

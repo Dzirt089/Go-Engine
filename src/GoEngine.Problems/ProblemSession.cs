@@ -256,6 +256,11 @@ public sealed class ProblemSession
             return ProblemNode.Leaf;
         }
 
+        // Ответы соперника пересобираются вместе с позицией: после отмены хода старый ответ
+        // оставался в списке, и повторное решение дописывало тот же ход второй раз
+        // (регрессия аудита режимов обучения).
+        _replies.Clear();
+
         var board = _initial;
         var node = _problem.Solution;
 
@@ -287,6 +292,7 @@ public sealed class ProblemSession
             if (TryApply(board, reply.Move, out var afterReply))
             {
                 board = afterReply;
+                _replies.Add(reply.Move);
             }
 
             node = reply.Next;

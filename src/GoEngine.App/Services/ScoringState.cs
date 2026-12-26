@@ -216,8 +216,56 @@ public sealed class ScoringState
     /// а исчерпанный бюджет означает «не доказано», то есть группа остаётся живой.
     /// </para>
     /// </remarks>
-    public int DeadProposalBudget =>
-        _status == GameStatus.InProgress ? Endgame.EstimateNodesPerPosition : Endgame.MaxNodesPerPosition;
+    public int DeadProposalBudget => BudgetFor(_status);
+
+    /// <summary>Считает предложение мёртвых для позиции и состояния вне основного потока.</summary>
+    /// <param name="board">Позиция на момент согласования.</param>
+    /// <param name="status">Состояние партии: от него зависит предохранитель перебора.</param>
+    /// <returns>Камни предложенных групп в порядке обхода доски.</returns>
+    /// <exception cref="ArgumentNullException">Позиция или состояние не заданы.</exception>
+    /// <remarks>
+    /// Чистая функция от неизменяемой доски и состояния: её можно считать на фоне по снимку,
+    /// пока UI-поток свободен. Результат применяется через <see cref="TryStoreProposal"/> только
+    /// если партия всё ещё стоит на той же позиции и в том же состоянии.
+    /// </remarks>
+    internal static IReadOnlyList<Point> ComputeProposal(Board board, GameStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(status);
+
+        return Endgame.ProposeDead(board, BudgetFor(status));
+    }
+
+    /// <summary>Применяет заранее посчитанное предложение мёртвых к текущей позиции.</summary>
+    /// <param name="board">Позиция, для которой считалось предложение.</param>
+    /// <param name="status">Состояние партии, для которого считалось предложение.</param>
+    /// <param name="proposal">Готовый список предложенных камней.</param>
+    /// <returns><c>true</c>, если партия всё ещё на этой позиции и предложение принято.</returns>
+    /// <exception cref="ArgumentNullException">Позиция, состояние или предложение не заданы.</exception>
+    /// <remarks>
+    /// Вызывается в потоке интерфейса после фонового расчёта. Если за это время сделан ход,
+    /// отмена или начата новая партия, предложение устарело и не применяется: перебор для новой
+    /// позиции посчитается сам. Счётчик предложений растёт только у принятого результата.
+    /// </remarks>
+    internal bool TryStoreProposal(Board board, GameStatus status, IReadOnlyList<Point> proposal)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(status);
+        ArgumentNullException.ThrowIfNull(proposal);
+
+        if (!ReferenceEquals(_board, board) || _status != status)
+        {
+            return false;
+        }
+
+        _proposalBoard = board;
+        _proposalStatus = status;
+        _proposal = proposal;
+        _deadProposalCount++;
+        _marksReady = false;
+
+        return true;
+    }
 
     /// <summary>Итог по текущей позиции: считается по пометкам и меняется вместе с ними.</summary>
     /// <remarks>
@@ -385,12 +433,18 @@ public sealed class ScoringState
 
             // Бюджет выбирается по состоянию партии: оценка в игре — дешёвая, окончательное
             // предложение — полное (см. DeadProposalBudget).
-            _proposal = Endgame.ProposeDead(_board, DeadProposalBudget);
+            _proposal = ComputeProposal(_board, _status);
             _deadProposalCount++;
 
             return _proposal;
         }
     }
+
+    /// <summary>Предохранитель перебора для состояния партии.</summary>
+    /// <param name="status">Состояние партии.</param>
+    /// <returns>Предел перебранных узлов на одно предложение.</returns>
+    private static int BudgetFor(GameStatus status) =>
+        status == GameStatus.InProgress ? Endgame.EstimateNodesPerPosition : Endgame.MaxNodesPerPosition;
 
     /// <summary>Обновляет список помеченных камней для вида: порядок — как у обхода доски.</summary>
     private void RefreshDeadPoints() =>

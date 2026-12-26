@@ -170,11 +170,53 @@ public sealed partial class App : Application
             ? UpdateService.CreateDefault(installer, UpdateDownloadDirectory)
             : null;
 
+    /// <summary>Источник отчёта для исключений UI-диспетчера.</summary>
+    private const string DispatcherCrashSource = "Dispatcher.UIThread";
+
     /// <summary>Размер окна загрузки: небольшая карточка по центру экрана.</summary>
     private const double LoadingWidth = 420;
 
     /// <summary>Высота окна загрузки.</summary>
     private const double LoadingHeight = 300;
+
+    /// <summary>Записывает исключение диспетчера в отчёт и помечает его обработанным.</summary>
+    /// <param name="exception">Исключение из обработчика свойства или разметки.</param>
+    /// <param name="report">Запись отчёта: исключение и источник сбоя.</param>
+    /// <param name="markHandled">Отметка «обработано» у аргументов события диспетчера.</param>
+    /// <remarks>
+    /// Без отметки «обработано» исключение в обработчике свойства или разметки завершает процесс.
+    /// Отчёт при этом сохраняется (backend.md §3), а сбой самого отчёта (например, кончилось место
+    /// на диске) не должен ронять интерфейс поверх исходной ошибки: UI обязан остаться живым.
+    /// С обработчиками <c>AppDomain.UnhandledException</c> и
+    /// <c>TaskScheduler.UnobservedTaskException</c> это не конфликтует: они ловят ошибки
+    /// вне UI-диспетчера и работают независимо.
+    /// </remarks>
+    internal static void HandleDispatcherUnhandledException(
+        Exception? exception,
+        Action<Exception?, string> report,
+        Action markHandled)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(markHandled);
+
+        try
+        {
+            report(exception, DispatcherCrashSource);
+        }
+        catch (Exception reportFailure) when (reportFailure is not OutOfMemoryException)
+        {
+            // Отчёт уже пытался записать сбой; отказ самого отчёта не должен превращать
+            // ошибку обработчика UI в падение процесса. Пишем причину в тот же журнал.
+            AppLogMessages.CrashAdditional(
+                AppLog.For("CrashReporter"),
+                DispatcherCrashSource + ".Report",
+                reportFailure);
+        }
+        finally
+        {
+            markHandled();
+        }
+    }
 
     /// <inheritdoc />
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -187,7 +229,11 @@ public sealed partial class App : Application
     /// </remarks>
     public override void OnFrameworkInitializationCompleted()
     {
-        Dispatcher.UIThread.UnhandledException += (_, e) => CrashReporter.Report(e.Exception, "Dispatcher.UIThread");
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+            HandleDispatcherUnhandledException(
+                e.Exception,
+                static (exception, source) => { CrashReporter.Report(exception, source); },
+                () => e.Handled = true);
 
         // Провайдер строится до окон: и окно, и оболочка, и модель обновления приходят из
         // одного места. Головы успели зарегистрировать платформенные зависимости в Program.Main

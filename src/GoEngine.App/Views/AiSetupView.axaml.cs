@@ -4,7 +4,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
-using GoEngine.AI;
 using GoEngine.App.Controls;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
@@ -13,14 +12,16 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Экран настройки партии с ИИ: шапка, предпросмотр доски, параметры партии и две кнопки выхода.</summary>
+/// <summary>Экран настройки партии с ИИ: шапка с возвратом, предпросмотр доски, параметры партии и «Начать партию».</summary>
 /// <remarks>
 /// Вид не хранит выбор и не применяет настройки сам: клики переводятся в свойства
 /// <see cref="AiSetupViewModel"/>, а события модели <see cref="AiSetupViewModel.StartRequested"/>
 /// и <see cref="AiSetupViewModel.BackRequested"/> поднимаются дальше оболочке. Так экран
-/// проверяется без окна, а навигация и запуск партии остаются в одном месте. Раскладка
-/// переключается по ширине вида, как на главном экране: на телефоне предпросмотр скрыт,
-/// карточка занимает одну колонку, а компактные классы уменьшают заголовок и сегменты.
+/// проверяется без окна, а навигация и запуск партии остаются в одном месте. Заголовок и
+/// кнопка «Назад» на экране одни — в шапке; выбранные значения показывают сами сегменты и
+/// степпер, без дублирующих подписей. Раскладка переключается по ширине вида, как на главном
+/// экране: на телефоне предпросмотр скрыт, карточка занимает одну колонку, а компактные
+/// классы уменьшают заголовок шапки и сегменты.
 /// </remarks>
 public sealed partial class AiSetupView : UserControl
 {
@@ -66,10 +67,7 @@ public sealed partial class AiSetupView : UserControl
     private readonly Border? _card;
     private readonly StackPanel? _previewHost;
     private readonly BoardControl? _previewBoard;
-    private readonly TextBlock? _title;
     private readonly Border[] _segments;
-    private readonly Button? _skinCedarButton;
-    private readonly Button? _skinObsidianButton;
 
     /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
     private bool _layoutApplied;
@@ -79,6 +77,10 @@ public sealed partial class AiSetupView : UserControl
 
     /// <summary>Сейчас действует тёмный скин: по нему красится предпросмотр без явного материала.</summary>
     private bool _darkTheme;
+
+    /// <summary>Подписки на модель экрана активны.</summary>
+    /// <remarks>Конструктор подписывает сразу: проверки вида работают без окна и подключения к дереву.</remarks>
+    private bool _lifecycleSubscribed;
 
     /// <summary>Создаёт экран настройки партии с готовой моделью.</summary>
     /// <param name="viewModel">Модель экрана с текущими настройками партии.</param>
@@ -98,13 +100,10 @@ public sealed partial class AiSetupView : UserControl
         _card = this.FindControl<Border>("SetupCard");
         _previewHost = this.FindControl<StackPanel>("PreviewHost");
         _previewBoard = this.FindControl<BoardControl>("PreviewBoard");
-        _title = this.FindControl<TextBlock>("TitleText");
-        _skinCedarButton = this.FindControl<Button>("SkinCedarButton");
-        _skinObsidianButton = this.FindControl<Button>("SkinObsidianButton");
 
         List<Border> segments = [];
 
-        foreach (var name in new[] { "SizeSegments", "LevelSegments", "ColorSegments", "ScoringSegments" })
+        foreach (var name in new[] { "SizeSegments", "ColorSegments", "ScoringSegments" })
         {
             if (this.FindControl<Border>(name) is { } segment)
             {
@@ -118,10 +117,6 @@ public sealed partial class AiSetupView : UserControl
         WireButton("Size9Button", (_, _) => viewModel.BoardSize = BoardSize.Size9);
         WireButton("Size13Button", (_, _) => viewModel.BoardSize = BoardSize.Size13);
         WireButton("Size19Button", (_, _) => viewModel.BoardSize = BoardSize.Size19);
-        WireButton("Level10Button", (_, _) => viewModel.Level = DifficultyLevel.Kyu10);
-        WireButton("Level5Button", (_, _) => viewModel.Level = DifficultyLevel.Kyu5);
-        WireButton("Level1Button", (_, _) => viewModel.Level = DifficultyLevel.Kyu1);
-        WireButton("LevelDan1Button", (_, _) => viewModel.Level = DifficultyLevel.Dan1);
         WireButton("BlackColorButton", (_, _) => viewModel.PlayerColorChoice = PlayerColorOption.Black);
         WireButton("WhiteColorButton", (_, _) => viewModel.PlayerColorChoice = PlayerColorOption.White);
         WireButton("RandomColorButton", (_, _) => viewModel.PlayerColorChoice = PlayerColorOption.Random);
@@ -129,18 +124,40 @@ public sealed partial class AiSetupView : UserControl
         WireButton("KomiIncreaseButton", (_, _) => viewModel.IncreaseKomi());
         WireButton("JapaneseButton", (_, _) => viewModel.ScoringRule = ScoringRule.Japanese);
         WireButton("ChineseButton", (_, _) => viewModel.ScoringRule = ScoringRule.Chinese);
-        WireButton("BackButton", (_, _) => viewModel.Back());
         WireButton("StartButton", (_, _) => viewModel.Start());
-        WireButton("SkinCedarButton", OnCedarThemeClick);
-        WireButton("SkinObsidianButton", OnObsidianThemeClick);
 
-        viewModel.BackRequested += OnBackRequested;
-        viewModel.StartRequested += OnStartRequested;
+        SubscribeLifecycle();
 
         ApplyPreviewMaterial();
 
         // До первого измерения размер неизвестен: оставляем настольную раскладку из разметки.
         ApplyLayout(0);
+    }
+
+    /// <summary>Подписывает экран на события модели один раз.</summary>
+    private void SubscribeLifecycle()
+    {
+        if (_lifecycleSubscribed)
+        {
+            return;
+        }
+
+        _lifecycleSubscribed = true;
+        ViewModel.BackRequested += OnBackRequested;
+        ViewModel.StartRequested += OnStartRequested;
+    }
+
+    /// <summary>Снимает подписки экрана на события модели.</summary>
+    private void UnsubscribeLifecycle()
+    {
+        if (!_lifecycleSubscribed)
+        {
+            return;
+        }
+
+        _lifecycleSubscribed = false;
+        ViewModel.BackRequested -= OnBackRequested;
+        ViewModel.StartRequested -= OnStartRequested;
     }
 
     /// <summary>Модель экрана настройки партии с ИИ.</summary>
@@ -152,15 +169,11 @@ public sealed partial class AiSetupView : UserControl
     /// <summary>Игрок нажал «Начать партию»: передаются выбранные настройки.</summary>
     public event EventHandler<AppSettings>? StartRequested;
 
-    /// <summary>Игрок выбрал скин в шапке экрана: светлый кедр или тёмный обсидиан.</summary>
-    /// <remarks>
-    /// Событие, а не прямая смена темы: скин применяет и запоминает оболочка
-    /// (<see cref="ShellView"/>), а вид только сообщает выбор.
-    /// </remarks>
-    public event EventHandler<ThemeChoice>? ThemeRequested;
-
     /// <summary>Экран в телефонной раскладке: одна колонка без предпросмотра.</summary>
     public bool IsCompactLayout => _compact;
+
+    /// <summary>Подписки жизненного цикла экрана сейчас активны (для проверок повторного подключения).</summary>
+    internal bool IsLifecycleSubscribed => _lifecycleSubscribed;
 
     /// <summary>Заполняет экран текущими настройками партии перед показом.</summary>
     /// <param name="settings">Текущие настройки партии.</param>
@@ -170,7 +183,7 @@ public sealed partial class AiSetupView : UserControl
         ApplyPreviewMaterial();
     }
 
-    /// <summary>Отмечает выбранный скин в шапке и перекрашивает предпросмотр доски.</summary>
+    /// <summary>Перекрашивает предпросмотр доски материалом выбранного скина.</summary>
     /// <param name="theme">Текущее оформление игрока: светлое, тёмное или системное.</param>
     /// <param name="actualTheme">
     /// Фактическая тема при системном режиме; <c>null</c> — взять текущую тему приложения
@@ -181,12 +194,8 @@ public sealed partial class AiSetupView : UserControl
         ArgumentNullException.ThrowIfNull(theme);
 
         var actual = actualTheme ?? Application.Current?.ActualThemeVariant;
-        var dark = theme == ThemeChoice.Dark
+        _darkTheme = theme == ThemeChoice.Dark
             || (theme == ThemeChoice.System && actual == ThemeVariant.Dark);
-
-        _skinCedarButton?.Classes.Set("active", !dark);
-        _skinObsidianButton?.Classes.Set("active", dark);
-        _darkTheme = dark;
 
         ApplyPreviewMaterial();
     }
@@ -256,7 +265,6 @@ public sealed partial class AiSetupView : UserControl
         }
 
         _header?.Classes.Set("compact", compact);
-        _title?.Classes.Set("compact", compact);
 
         foreach (var segment in _segments)
         {
@@ -317,17 +325,19 @@ public sealed partial class AiSetupView : UserControl
         }
     }
 
-    /// <summary>Игрок выбрал светлый скин «Тёплый кедр».</summary>
-    /// <param name="sender">Кнопка-капля кедра.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnCedarThemeClick(object? sender, RoutedEventArgs e) =>
-        ThemeRequested?.Invoke(this, ThemeChoice.Light);
+    /// <inheritdoc />
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SubscribeLifecycle();
+    }
 
-    /// <summary>Игрок выбрал тёмный скин «Обсидиан и нефрит».</summary>
-    /// <param name="sender">Кнопка-капля обсидиана.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnObsidianThemeClick(object? sender, RoutedEventArgs e) =>
-        ThemeRequested?.Invoke(this, ThemeChoice.Dark);
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        UnsubscribeLifecycle();
+        base.OnDetachedFromVisualTree(e);
+    }
 
     /// <summary>Передаёт оболочке запрос возврата на главный экран.</summary>
     /// <param name="sender">Модель экрана.</param>

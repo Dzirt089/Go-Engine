@@ -15,6 +15,9 @@ public readonly record struct GlossaryLine(string Name, string Original, string 
 
     /// <summary>Текст чипа урока в строке: «Урок 2» или «Урок 12»; пусто — термин вне уроков.</summary>
     public string LessonChip => LessonChips.Count == 0 ? string.Empty : string.Join(" · ", LessonChips);
+
+    /// <inheritdoc />
+    public override string ToString() => Name;
 }
 
 /// <summary>Модель представления словаря терминов Го.</summary>

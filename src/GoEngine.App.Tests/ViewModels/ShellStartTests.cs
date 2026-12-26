@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Skia;
+using Avalonia.Threading;
 using GoEngine.AI;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
@@ -87,76 +88,95 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void В_Настольном_Окне_На_Главном_Экране_Полосы_Режимов_Нет()
+    public void В_Настольном_Окне_Нет_Дублирующих_Полос_Навигации()
     {
-        // По скриншоту пользователя 2026-11-09: над карточками Home висела вторая строка того же
-        // выбора режимов. На главном экране она не нужна — выбор уже сделан крупными карточками.
+        // Навигация — только карточками главного экрана и стрелками «Назад»: верхняя строка
+        // режимов и нижняя навигация удалены, а не просто скрыты.
         var (view, _) = Start();
         InWindow(view);
 
-        Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.Null(view.FindControl<Border>("DesktopBar"));
+        Assert.Null(view.FindControl<Border>("MobileNav"));
+        Assert.Null(view.FindControl<ToggleButton>("GameModeButton"));
+        Assert.Null(view.FindControl<ToggleButton>("NetworkModeButton"));
+        Assert.Null(view.FindControl<ToggleButton>("LessonModeButton"));
+        Assert.Null(view.FindControl<Button>("NavGameButton"));
+        Assert.Null(view.FindControl<Button>("NavNetworkButton"));
+        Assert.Null(view.FindControl<Button>("NavLessonButton"));
+        Assert.Null(view.FindControl<Button>("NavMenuButton"));
     }
 
     [Fact]
-    public void В_Настольном_Окне_На_Доске_Полоса_Режимов_Видна()
+    public async Task На_Доске_Нет_Дублирующей_Навигации()
     {
         var (view, _) = Start();
         InWindow(view);
 
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
-        Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
+        await StartGameAsync(view);
 
-        Assert.True(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.True(view.GameArea!.IsVisible);
+        Assert.Null(view.FindControl<Border>("DesktopBar"));
+        Assert.Null(view.FindControl<Border>("MobileNav"));
     }
 
     [Fact]
-    public void В_Настольном_Окне_В_Обучении_Шапка_Обучения_Видна_А_Полоса_Режимов_Нет()
+    public void В_Обучении_Шапка_Обучения_Видна_Без_Переключателя_Скина()
     {
-        // На обучении верхнюю строку режимов заменяет общая шапка «← Обучение» с сегментами
-        // подразделов и переключателем скина.
         var (view, _) = Start();
         InWindow(view);
 
         Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
-        Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.Null(view.FindControl<Border>("DesktopBar"));
         Assert.True(view.FindControl<Border>("StudyHeader")!.IsVisible);
         Assert.True(view.FindControl<Button>("StudyBackButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("StudyThemeCedarButton"));
+        Assert.Null(view.FindControl<Button>("StudyThemeObsidianButton"));
     }
 
     [Fact]
-    public void Возврат_На_Главную_Скрывает_Полосу_Режимов()
+    public void Возврат_На_Главную_Стрелкой_Скрывает_Шапку_Обучения()
     {
-        var (view, _) = Start();
+        var (view, shell) = Start();
         InWindow(view);
-        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
-        Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
+        Click(view.FindControl<Button>("StudyBackButton")!);
 
-        Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.True(shell.IsHomeSection);
+        Assert.False(view.FindControl<Border>("StudyHeader")!.IsVisible);
+        Assert.True(view.HomeArea!.IsVisible);
     }
 
     [Fact]
-    public void На_Телефоне_На_Главном_Экране_Полосы_Режимов_Нет()
+    public void На_Телефоне_Нет_Нижней_Навигации()
     {
         var (view, _) = Start();
         OnPhone(view);
 
-        Assert.False(view.FindControl<Border>("DesktopBar")!.IsVisible);
+        Assert.Null(view.FindControl<Border>("DesktopBar"));
+        Assert.Null(view.FindControl<Border>("MobileNav"));
+        Assert.Null(view.FindControl<Button>("NavGameButton"));
+        Assert.Null(view.FindControl<Button>("NavNetworkButton"));
+        Assert.Null(view.FindControl<Button>("NavLessonButton"));
+        Assert.Null(view.FindControl<Button>("NavMenuButton"));
     }
 
     [Fact]
-    public void Главный_Экран_Показывает_Три_Карточки()
+    public void Главный_Экран_Показывает_Четыре_Карточки()
     {
-        // Три режима, без отдельной карточки задач: они внутри обучения (уточнение 2026-11-09).
+        // Единственный хаб: «Партия с ИИ», «Партия с другом», «Обучение» и «Меню».
         var (view, _) = Start();
         OnPhone(view);
 
         Assert.NotNull(view.HomeArea!.FindControl<Button>("AiCard"));
         Assert.NotNull(view.HomeArea!.FindControl<Button>("NetworkCard"));
         Assert.NotNull(view.HomeArea!.FindControl<Button>("LessonCard"));
+        Assert.NotNull(view.HomeArea!.FindControl<Button>("MenuCard"));
         Assert.Null(view.HomeArea!.FindControl<Button>("ProblemCard"));
+        Assert.Null(view.HomeArea!.FindControl<Button>("SkinCedarButton"));
+        Assert.Null(view.HomeArea!.FindControl<Button>("SkinObsidianButton"));
     }
 
     [Fact]
@@ -192,7 +212,7 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Карточка_Партии_С_ИИ_Открывает_Экран_Настройки_И_Доску()
+    public async Task Карточка_Партии_С_ИИ_Открывает_Экран_Настройки_И_Доску()
     {
         var (view, shell) = Start();
         OnPhone(view);
@@ -204,7 +224,7 @@ public sealed class ShellStartTests
         Assert.False(view.HomeArea!.IsVisible);
         Assert.False(view.GameArea!.IsVisible);
 
-        Click(view.AiSetupArea.FindControl<Button>("StartButton")!);
+        await StartGameAsync(view);
 
         Assert.True(shell.IsGameSection);
         Assert.True(view.GameArea!.IsVisible);
@@ -274,72 +294,55 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Кнопка_Обсидиана_На_Главном_Экране_Меняет_Тему_Оболочки()
+    public void Выбор_Темы_В_Меню_Меняет_Тему_Оболочки_И_Сохраняется()
     {
         var (view, shell) = Start();
-        view.SaveTheme = _ => Result.Ok();
+        var saved = 0;
+        view.SaveTheme = _ =>
+        {
+            saved++;
+            return Result.Ok();
+        };
         OnPhone(view);
-        var home = view.HomeArea!;
 
-        Click(home.FindControl<Button>("SkinObsidianButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
+        Click(view.MenuArea!.FindControl<Button>("ThemeObsidianButton")!);
 
         Assert.True(shell.IsDarkTheme);
-        Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-    }
+        Assert.Equal(1, saved);
+        Assert.Null(view.HomeArea!.FindControl<Button>("SkinObsidianButton"));
+        Assert.Null(view.MenuArea!.FindControl<Button>("SkinObsidianButton"));
 
-    [Fact]
-    public void Кнопка_Кедра_На_Главном_Экране_Возвращает_Светлую_Тему()
-    {
-        var (view, shell) = Start();
-        view.SaveTheme = _ => Result.Ok();
-        OnPhone(view);
-        var home = view.HomeArea!;
-        shell.SelectTheme(ThemeChoice.Dark);
-
-        Click(home.FindControl<Button>("SkinCedarButton")!);
+        Click(view.MenuArea!.FindControl<Button>("ThemeCedarButton")!);
 
         Assert.True(shell.IsLightTheme);
-        Assert.Contains("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
+        Assert.Equal(2, saved);
     }
 
     // --- Навигация -------------------------------------------------------------------
 
     [Fact]
-    public void На_Телефоне_В_Навигации_Четыре_Пункта()
-    {
-        // Главный экран в навигацию не входит: на него возвращает «Главная» общего меню.
-        // «Задачи» — подраздел обучения, а не отдельный пункт (уточнение 2026-11-09).
-        var (view, _) = Start();
-        OnPhone(view);
-
-        Assert.True(view.FindControl<Button>("NavGameButton")!.IsVisible);
-        Assert.True(view.FindControl<Button>("NavNetworkButton")!.IsVisible);
-        Assert.True(view.FindControl<Button>("NavLessonButton")!.IsVisible);
-        Assert.True(view.FindControl<Button>("NavMenuButton")!.IsVisible);
-        Assert.Null(view.FindControl<Button>("NavProblemButton"));
-        Assert.Null(view.FindControl<Button>("NavHomeButton"));
-    }
-
-    [Fact]
-    public void Кнопка_Партии_С_ИИ_Открывает_Доску()
+    public async Task Карточка_Партии_С_ИИ_Открывает_Настройку_И_Доску()
     {
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavGameButton")!);
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+
+        Assert.True(shell.IsAiSetupSection);
+        await StartGameAsync(view);
 
         Assert.True(shell.IsGameSection);
+        Assert.True(view.GameArea!.IsVisible);
     }
 
     [Fact]
-    public void Кнопка_Обучения_Открывает_Раздел_Уроков()
+    public void Карточка_Обучения_Открывает_Раздел_Уроков()
     {
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Assert.True(shell.IsLessonSection);
     }
@@ -350,71 +353,36 @@ public sealed class ShellStartTests
         var (view, _) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Assert.False(view.GameArea!.IsVisible);
         Assert.True(view.LessonArea!.IsVisible);
     }
 
     [Fact]
-    public void Кнопка_Меню_Открывает_Раздел_Общего_Меню()
+    public void Карточка_Меню_Открывает_Раздел_Общего_Меню()
     {
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         Assert.True(shell.IsMenuSection);
+        Assert.True(view.MenuArea!.IsVisible);
     }
 
     [Fact]
-    public void Кнопка_Партии_Закрывает_Общее_Меню()
+    public void Стрелка_Назад_В_Меню_Возвращает_На_Главную()
     {
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavMenuButton")!);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
+        Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
 
-        Assert.True(shell.IsGameSection);
+        Assert.True(shell.IsHomeSection);
         Assert.False(shell.IsMenuSection);
-    }
-
-    [Fact]
-    public void В_Настольной_Строке_Три_Режима()
-    {
-        // Задачи больше не отдельный режим: в строке «Партия с ИИ», «Партия с другом», «Обучение».
-        var (view, _) = Start();
-        InWindow(view);
-
-        Assert.NotNull(view.FindControl<ToggleButton>("GameModeButton"));
-        Assert.NotNull(view.FindControl<ToggleButton>("NetworkModeButton"));
-        Assert.NotNull(view.FindControl<ToggleButton>("LessonModeButton"));
-        Assert.Null(view.FindControl<ToggleButton>("ProblemModeButton"));
-    }
-
-    [Fact]
-    public void В_Настольной_Строке_Есть_Кнопка_Обучения()
-    {
-        var (view, shell) = Start();
-        InWindow(view);
-        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
-
-        Click(view.FindControl<ToggleButton>("LessonModeButton")!);
-
-        Assert.True(shell.IsLessonMode);
-    }
-
-    [Fact]
-    public void В_Настольной_Строке_Есть_Кнопка_Игры_С_Другом()
-    {
-        var (view, _) = Start();
-        InWindow(view);
-
-        var button = view.FindControl<ToggleButton>("NetworkModeButton");
-
-        Assert.NotNull(button);
-        Assert.Equal("Партия с другом", button.Content);
+        Assert.True(view.HomeArea!.IsVisible);
     }
 
     // --- Обучение: три подраздела ----------------------------------------------------
@@ -425,7 +393,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
 
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Assert.True(shell.IsLessonSection);
         Assert.True(shell.IsLessonsStudy);
@@ -446,7 +414,7 @@ public sealed class ShellStartTests
         // (замечание пользователя 2026-10-09).
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Click(view.FindControl<Button>("ReviewsTab")!);
 
@@ -463,7 +431,7 @@ public sealed class ShellStartTests
         // Задачи — третий подраздел обучения, после уроков и партий (уточнение 2026-11-09).
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Click(view.FindControl<Button>("ProblemsTab")!);
 
@@ -479,7 +447,7 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
         Click(view.FindControl<Button>("ReviewsTab")!);
 
         Click(view.FindControl<Button>("LessonsTab")!);
@@ -505,7 +473,7 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
         OnPhone(view);
 
         var tabs = view.FindControl<Border>("StudyTabs")!;
@@ -540,7 +508,7 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Click(view.FindControl<Button>("StudyBackButton")!);
 
@@ -555,7 +523,7 @@ public sealed class ShellStartTests
         // Словарь — пункт общего меню; в карточках обучения старых кнопок словаря нет.
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
@@ -569,7 +537,7 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
@@ -582,7 +550,7 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         view.HandleBack();
@@ -597,7 +565,7 @@ public sealed class ShellStartTests
         // работа видна как рывки прокрутки словаря (замечание пользователя 2026-10-07).
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
@@ -609,7 +577,7 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
@@ -631,9 +599,10 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
         Click(view.FindControl<Button>("ReviewsTab")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        view.HandleBack();
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Assert.True(view.IsGlossaryShown);
@@ -675,40 +644,42 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Экран_О_Программе_На_Телефоне_Перекрывает_Навигацию_И_Прячет_Её()
+    public void Экран_О_Программе_Перекрывает_Содержимое_И_Рисуется_Поверх_Слоёв()
     {
-        // Регрессия ревью Task 11: AboutOverlay был объявлен раньше MobileNav и лежал под ним,
-        // а навигация оставалась видимой и кликабельной поверх затемнения. Оверлей обязан быть
-        // выше навигации по порядку детей Grid, а сама навигация — скрыта на время About.
+        // Оверлей обязан перекрывать содержимое и приглашение обновления: порядок детей Grid
+        // задаёт порядок отрисовки, а содержимое под ним не рисуется.
         var (view, _) = Start();
         OnPhone(view);
         var overlay = view.FindControl<Border>("AboutOverlay")!;
-        var nav = view.FindControl<Border>("MobileNav")!;
+        var content = view.FindControl<Panel>("ModeContent")!;
         var root = Assert.IsType<Grid>(overlay.Parent);
 
-        Assert.True(nav.IsVisible);
+        Assert.True(content.IsVisible);
         Click(view.MenuArea!.FindControl<Button>("AboutRow")!);
 
         Assert.True(view.IsAboutShown);
-        Assert.False(nav.IsVisible);
+        Assert.False(content.IsVisible);
         Assert.True(
-            root.Children.IndexOf(overlay) > root.Children.IndexOf(nav),
-            "AboutOverlay должен быть объявлен после MobileNav и рисоваться поверх него");
+            root.Children.IndexOf(overlay) > root.Children.IndexOf(content),
+            "AboutOverlay должен быть объявлен после содержимого и рисоваться поверх него");
+        Assert.Null(view.FindControl<Border>("MobileNav"));
 
         view.HideAbout();
-        Assert.True(nav.IsVisible);
+        Assert.True(content.IsVisible);
     }
 
     [Fact]
-    public void Словарь_Не_Прячет_Нижнюю_Навигацию_Телефона()
+    public void Словарь_Открывается_Вложенным_Экраном_Без_Нижней_Навигации()
     {
-        // Остальные оверлеи не сломаны: словарь — вложенный экран, нижняя навигация остаётся.
         var (view, _) = Start();
         OnPhone(view);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
         Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
 
         Assert.True(view.IsGlossaryShown);
-        Assert.True(view.FindControl<Border>("MobileNav")!.IsVisible);
+        Assert.Null(view.FindControl<Border>("MobileNav"));
+        Click(view.FindControl<Button>("GlossaryBackButton")!);
+        Assert.False(view.IsGlossaryShown);
     }
 
     [Fact]
@@ -728,8 +699,7 @@ public sealed class ShellStartTests
         // Меню — не режим: после его закрытия игрок остаётся там, где был (D-075).
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         view.HandleBack();
 
@@ -744,8 +714,8 @@ public sealed class ShellStartTests
         // «←» в шапке меню — явный путь на главную, а не возврат в предыдущий раздел.
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        shell.ShowGame();
+        shell.ShowMenu();
 
         Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
 
@@ -759,8 +729,8 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        shell.ShowLessons();
+        shell.ShowMenu();
 
         Click(view.MenuArea!.FindControl<Button>("MenuBackButton")!);
 
@@ -770,20 +740,18 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Системная_Назад_Из_Меню_Партии_Возвращает_В_Партию()
+    public void Системная_Назад_Из_Общего_Меню_Возвращает_На_Главную()
     {
-        // Системная «Назад» закрывает меню и возвращает туда, где игрок был (D-075):
-        // это отличается от «←» в шапке, которая всегда ведёт на главную.
+        // Меню открывается карточкой главного экрана: закрытие меню возвращает к карточкам.
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         view.HandleBack();
 
-        Assert.True(shell.IsGameSection);
+        Assert.True(shell.IsHomeSection);
         Assert.False(shell.IsMenuSection);
-        Assert.False(shell.IsHomeSection);
+        Assert.True(view.HomeArea!.IsVisible);
     }
 
     [Fact]
@@ -868,7 +836,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.HandleBack();
 
         var dialog = view.FindControl<Border>("NetworkLeaveDialog")!;
@@ -981,12 +949,44 @@ public sealed class ShellStartTests
     }
 
     [Fact]
+    public void Назад_Закрывает_Подробности_Партии()
+    {
+        // Системная «Назад» закрывает окно подробностей, а не уводит из партии на главную.
+        var (view, shell) = Start();
+        OnPhone(view);
+        shell.ShowGame();
+        view.GameArea!.ShowDetails();
+
+        var handled = view.HandleBack();
+
+        Assert.True(handled);
+        Assert.False(view.GameArea!.IsDetailsShown);
+        Assert.True(shell.IsGameSection);
+    }
+
+    [Fact]
+    public void Назад_Закрывает_Окно_Настроек_Партии()
+    {
+        // То же для окна настроек: «Назад» отменяет настройки и оставляет игрока в партии.
+        var (view, shell) = Start();
+        OnPhone(view);
+        shell.ShowGame();
+        view.GameArea!.ShowSettingsModal();
+
+        var handled = view.HandleBack();
+
+        Assert.True(handled);
+        Assert.False(view.GameArea!.IsSettingsShown);
+        Assert.True(shell.IsGameSection);
+    }
+
+    [Fact]
     public void Назад_Возвращает_Из_Общего_Меню_В_Текущий_Раздел()
     {
         // «Меню» режим не меняет: закрыв его, игрок возвращается на главный экран.
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavMenuButton")!);
+        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
 
         view.HandleBack();
 
@@ -1014,7 +1014,7 @@ public sealed class ShellStartTests
         // а следующий запуск мог упасть на пересоздании активности (R-001/R-002).
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.GameArea!.CloseMenu();
 
         var handled = view.HandleBack();
@@ -1028,7 +1028,7 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         var handled = view.HandleBack();
 
@@ -1040,9 +1040,9 @@ public sealed class ShellStartTests
     public void Назад_Не_Открывает_Подтверждение_Выхода_Из_Сети_Без_Сети()
     {
         // Подтверждение сети — только для сетевой партии: в партии с ИИ его быть не должно.
-        var (view, _) = Start();
+        var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.GameArea!.CloseMenu();
 
         view.HandleBack();
@@ -1057,7 +1057,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
 
         var handled = view.HandleBack();
 
@@ -1072,7 +1072,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.HandleBack();
 
         Click(view.FindControl<Button>("NetworkLeaveCancelButton")!);
@@ -1087,7 +1087,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.HandleBack();
 
         view.HandleBack();
@@ -1102,7 +1102,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         var client = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.HandleBack();
 
         await view.LeaveNetworkAndReturnHomeAsync();
@@ -1117,9 +1117,9 @@ public sealed class ShellStartTests
     public void Уход_На_Главную_Снимает_Флаг_Экран_Не_Гаснет()
     {
         // Держать экран обязан только экран партии: на главной телефон снова гаснет по таймауту.
-        var (view, _) = Start();
+        var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         global::GoEngine.App.App.KeepScreenOn = true;
 
         view.HandleBack();
@@ -1168,19 +1168,15 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Кнопка_Обсидиана_В_Сетевом_Лобби_Меняет_Тему_Оболочки()
+    public void В_Сетевом_Лобби_Нет_Переключателя_Скина()
     {
-        var (view, shell) = Start();
-        view.SaveTheme = _ => Result.Ok();
+        var (view, _) = Start();
         OnPhone(view);
         view.ShowNetworkLobby();
         var lobby = view.NetworkArea!;
 
-        Click(lobby.FindControl<Button>("SkinObsidianButton")!);
-
-        Assert.True(shell.IsDarkTheme);
-        Assert.Contains("active", lobby.FindControl<Button>("SkinObsidianButton")!.Classes);
-        Assert.DoesNotContain("active", lobby.FindControl<Button>("SkinCedarButton")!.Classes);
+        Assert.Null(lobby.FindControl<Button>("SkinObsidianButton"));
+        Assert.Null(lobby.FindControl<Button>("SkinCedarButton"));
     }
 
     [Fact]
@@ -1210,7 +1206,7 @@ public sealed class ShellStartTests
         Assert.True(shell.IsHomeSection);
         view.HandleBack();
 
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
         Assert.True(shell.IsLessonSection);
         await view.NetworkCloseTask.WaitAsync(TimeSpan.FromSeconds(10));
@@ -1226,7 +1222,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavLessonButton")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
         Assert.True(shell.IsLessonSection);
         Assert.True(shell.Game.IsNetworkGame);
 
@@ -1246,8 +1242,6 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavMenuButton")!);
-        view.NavigateHome();
         Assert.True(shell.IsHomeSection);
         Assert.True(shell.Game.IsNetworkGame);
 
@@ -1266,7 +1260,7 @@ public sealed class ShellStartTests
         var (view, shell) = Start();
         OnPhone(view);
         _ = StartNetworkGame(shell);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.HandleBack();
         Assert.True(view.IsNetworkLeaveConfirmShown);
 
@@ -1282,7 +1276,7 @@ public sealed class ShellStartTests
         // пока живо приложение.
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
         view.GameArea!.CloseMenu();
         shell.Game.StartGame();
         var model = shell.Game;
@@ -1346,7 +1340,7 @@ public sealed class ShellStartTests
     {
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
 
         view.GameArea!.ShowMenu();
         view.GameArea!.CloseMenu();
@@ -1361,7 +1355,7 @@ public sealed class ShellStartTests
         // ни экрана настроек, игрок видит пустую доску и ждёт его хода.
         var (view, shell) = Start();
         OnPhone(view);
-        Click(view.FindControl<Button>("NavGameButton")!);
+        shell.ShowGame();
 
         view.GameArea!.ShowMenu();
         view.GameArea!.CloseMenu();
@@ -1472,4 +1466,17 @@ public sealed class ShellStartTests
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    /// <summary>Нажимает «Начать партию» и доводит переход на доску до конца.</summary>
+    /// <param name="view">Вид оболочки.</param>
+    /// <remarks>
+    /// Старт асинхронный: сначала применяются и сохраняются настройки, затем переход на доску
+    /// публикуется в UI-диспетчер. Проверка без окна ждёт задачу и прокручивает его очередь.
+    /// </remarks>
+    private static async Task StartGameAsync(ShellView view)
+    {
+        Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
+        await view.AiSetupStartTask;
+        Dispatcher.UIThread.RunJobs();
+    }
 }

@@ -388,9 +388,19 @@ public sealed class AboutViewTests
         Assert.NotNull(overlay);
         Assert.Contains("app-overlay", overlay!.Classes);
 
-        // Модалка макета about — inset:0: оверлей покрывает и шапку, и нижнюю навигацию.
-        Assert.Equal(0, Grid.GetRow(overlay));
-        Assert.Equal(3, Grid.GetRowSpan(overlay));
+        // Модалка макета about — inset:0: корень оболочки — одна ячейка, поэтому оверлей
+        // растягивается на всю оболочку и объявлен после содержимого и приглашения обновления.
+        var root = Assert.IsType<Grid>(overlay.Parent);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, overlay.HorizontalAlignment);
+        Assert.Equal(Avalonia.Layout.VerticalAlignment.Stretch, overlay.VerticalAlignment);
+        Assert.True(
+            root.Children.IndexOf(overlay) > root.Children.IndexOf(view.FindControl<Grid>("Root")!.Children
+                .OfType<Grid>()
+                .First()),
+            "AboutOverlay должен лежать поверх содержимого оболочки");
+        Assert.True(
+            root.Children.IndexOf(overlay) > root.Children.IndexOf(view.FindControl<Panel>("UpdateHost")!),
+            "AboutOverlay должен лежать поверх приглашения обновления");
         Assert.NotNull(about);
         Assert.Contains("app-modal-card", about!.FindControl<Border>("AboutCard")!.Classes);
 

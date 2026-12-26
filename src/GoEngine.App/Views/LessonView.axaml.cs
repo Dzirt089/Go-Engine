@@ -131,7 +131,7 @@ public sealed partial class LessonView : UserControl
             PanelScroll.Home(_noteScroll);
         }
 
-        if (e.PropertyName is nameof(LessonViewModel.SelectedIndex))
+        if (e.PropertyName is nameof(LessonViewModel.SelectedIndex) or nameof(LessonViewModel.Labels))
         {
             SyncLessonBox();
             RefreshStepDots();

@@ -120,6 +120,17 @@
       <Setter Property="FontSize" Value="{DynamicResource AppFontHeading}" />
     </Style>
 
+    <!-- SettingsView несёт собственные поля макета, поэтому на столе карточка настроек их
+         не добавляет (ширина 440 не уходит в компактный порог 400). На телефоне шторка
+         bottom-sheet обязана сохранить поля макета 16/18/16/22, а не терять их из-за нуля. -->
+    <Style Selector="Border.settings-dialog">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style Selector="Border.settings-dialog.bottom-sheet">
+      <Setter Property="Padding" Value="16,18,16,22" />
+    </Style>
+
     <!-- Строка статуса окна «Подробности партии»: мягкая акцентная подложка, как .status-line. -->
     <Style Selector="Border.details-status">
       <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
@@ -163,10 +174,10 @@
     <Grid x:Name="RootLayout" RowDefinitions="Auto,*">
 
       <!-- Верхняя полоса партии: «←» к главному, пилюля хода, чип параметров (на столе),
-           круглые «Подробности» и «Настройки». На телефоне та же полоса компактная: 58 px,
-           без чипа параметров, с мобильными кнопками. -->
+           круглые «Подробности» и «Настройки». Пара кнопок одна на обе раскладки: на телефоне
+           полоса компактная (58 px) и без чипа параметров. -->
       <Border x:Name="GameTopBar" Grid.Row="0" Classes="game-topbar">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
           <Button x:Name="BackToHomeButton"
                   Grid.Column="0"
                   Classes="app-icon-btn"
@@ -177,11 +188,15 @@
 
           <Grid x:Name="TurnPillHost"
                 Grid.Column="1"
-                Margin="14,0,0,0"
+                Margin="8,0,0,0"
+                MinWidth="0"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center">
-            <Border x:Name="TurnPill" Classes="app-chip turn-pill">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Panel Width="12" Height="12" VerticalAlignment="Center">
+            <Border x:Name="TurnPill"
+                    Classes="app-chip turn-pill"
+                    HorizontalAlignment="Left">
+              <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center">
                   <Ellipse x:Name="TurnPillBlack" Width="12" Height="12" Fill="{DynamicResource AppTextBrush}" />
                   <Ellipse x:Name="TurnPillWhite"
                            Width="12"
@@ -192,21 +207,25 @@
                            StrokeThickness="1" />
                 </Panel>
                 <TextBlock x:Name="TurnPillText"
-                           FontSize="13"
+                           Grid.Column="1"
+                           Margin="9,0,0,0"
+                           FontSize="12"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource AppChipTextBrush}"
+                           TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
-              </StackPanel>
+              </Grid>
             </Border>
             <Button x:Name="MobileMenuButton"
                     Classes="turn-pill-hit"
                     IsVisible="False"
                     AutomationProperties.Name="Меню партии"
-                    ToolTip.Tip="Меню партии: новая партия, файлы, пауза и отмена" />
+                    ToolTip.Tip="Меню партии: действия, файлы, пауза и отмена" />
           </Grid>
 
           <Border x:Name="TopMetaChip"
-                  Grid.Column="3"
+                  Grid.Column="2"
                   Classes="app-chip game-top-meta"
                   Margin="0,0,0,0">
             <TextBlock x:Name="TopMetaText"
@@ -215,49 +234,27 @@
                        Foreground="{DynamicResource AppChipTextBrush}" />
           </Border>
 
-          <Grid Grid.Column="4">
-            <Button x:Name="DetailsButton"
-                    Classes="app-icon-btn"
-                    Margin="8,0,0,0"
-                    AutomationProperties.Name="Подробности"
-                    ToolTip.Tip="Статус, параметры и счёт партии">
-              <Path Width="18" Height="18"
-                    Stretch="Uniform"
-                    Data="F0 M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 Z M11.2,10 h1.6 v6 h-1.6 z M11.2,6.8 h1.6 v1.8 h-1.6 z" />
-            </Button>
-            <Button x:Name="MobileDetailsButton"
-                    Classes="app-icon-btn"
-                    Margin="8,0,0,0"
-                    IsVisible="False"
-                    AutomationProperties.Name="Подробности"
-                    ToolTip.Tip="Подробности партии">
-              <Path Width="18" Height="18"
-                    Stretch="Uniform"
-                    Data="F0 M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 Z M11.2,10 h1.6 v6 h-1.6 z M11.2,6.8 h1.6 v1.8 h-1.6 z" />
-            </Button>
-          </Grid>
+          <Button x:Name="DetailsButton"
+                  Grid.Column="3"
+                  Classes="app-icon-btn"
+                  Margin="8,0,0,0"
+                  AutomationProperties.Name="Подробности"
+                  ToolTip.Tip="Статус, параметры и счёт партии">
+            <Path Width="18" Height="18"
+                  Stretch="Uniform"
+                  Data="F0 M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 Z M11.2,10 h1.6 v6 h-1.6 z M11.2,6.8 h1.6 v1.8 h-1.6 z" />
+          </Button>
 
-          <Grid Grid.Column="5">
-            <Button x:Name="SettingsButton"
-                    Classes="app-icon-btn"
-                    Margin="8,0,0,0"
-                    AutomationProperties.Name="Настройки"
-                    ToolTip.Tip="Настройки партии">
-              <Path Width="18" Height="18"
-                    Stretch="Uniform"
-                    Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
-            </Button>
-            <Button x:Name="MobileSettingsButton"
-                    Classes="app-icon-btn"
-                    Margin="8,0,0,0"
-                    IsVisible="False"
-                    AutomationProperties.Name="Настройки"
-                    ToolTip.Tip="Настройки партии">
-              <Path Width="18" Height="18"
-                    Stretch="Uniform"
-                    Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
-            </Button>
-          </Grid>
+          <Button x:Name="SettingsButton"
+                  Grid.Column="4"
+                  Classes="app-icon-btn"
+                  Margin="8,0,0,0"
+                  AutomationProperties.Name="Настройки"
+                  ToolTip.Tip="Настройки партии">
+            <Path Width="18" Height="18"
+                  Stretch="Uniform"
+                  Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
+          </Button>
         </Grid>
       </Border>
 
@@ -361,9 +358,11 @@
                   </StackPanel>
                 </Border>
 
-                <!-- Карточка действий: ровно три действия партии — пас, отмена хода и разметка территории. -->
+                <!-- Карточка действий: три действия партии в основном ряду — пас, отмена хода
+                     и разметка территории; «Вернуть» появляется второй строкой после отмены. -->
                 <Border x:Name="ActionsCard" Classes="app-card game-card">
                   <StackPanel Spacing="10">
+                    <Grid RowDefinitions="Auto,Auto" HorizontalAlignment="Stretch">
                     <Grid x:Name="DesktopActionRow" HorizontalAlignment="Stretch"
                           ColumnDefinitions="*,*,*"
                           Margin="0,0,0,0">
@@ -401,6 +400,20 @@
                                     IsEnabled="{Binding CanToggleTerritory}"
                                     IsChecked="{Binding ShowTerritory}" />
                     </Grid>
+                      <Button x:Name="RedoButton"
+                              Grid.Row="1"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
+                              Content="Вернуть"
+                              Classes="app-action game-action"
+                              Padding="4,0"
+                              FontSize="13"
+                              Margin="0,8,0,0"
+                              ToolTip.Tip="Вернуть отменённые ход и ответ соперника"
+                              AutomationProperties.Name="Вернуть ход"
+                              IsVisible="{Binding CanRedo}"
+                              IsEnabled="{Binding CanRedo}" />
+                    </Grid>
 
                     <!-- Сообщение о сохранении, загрузке и отказах: строка исчезает сама. -->
                     <TextBlock x:Name="Hint"
@@ -424,23 +437,8 @@
                                  Foreground="{DynamicResource AppAccentBrush}" />
                     </Border>
 
-                    <!-- «Начать партию» до партии не нужна: игра начинается с первого хода по доске.
-                         После итога кнопка становится «Новой партией». -->
-                    <Button x:Name="NewGameButton"
-                            IsEnabled="{Binding CanStartNewGame}"
-                            Content="Начать партию"
-                            Classes="app-primary"
-                            IsVisible="False"
-                            HorizontalAlignment="Stretch" />
                   </StackPanel>
                 </Border>
-
-                <!-- Подпись параметров партии под карточками. -->
-                <TextBlock x:Name="GameMetaText"
-                           Classes="app-label"
-                           HorizontalAlignment="Center"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap" />
 
                 <!-- Соперник и цвета в сетевой партии: имя названо один раз, здесь же его цвет. -->
                 <TextBlock x:Name="NetworkOpponentText"
@@ -536,7 +534,8 @@
             </StackPanel>
           </Border>
 
-          <!-- Ряд действий телефона: ровно три кнопки Пас / Отмена / Территория. -->
+          <!-- Ряд действий телефона: три кнопки Пас / Отмена / Территория в основном ряду,
+               «Вернуть» — второй строкой. -->
           <Border x:Name="MobileActionBar"
                   Grid.Row="2"
                   Background="Transparent"
@@ -544,7 +543,7 @@
                   Padding="0"
                   Margin="14,0,14,14"
                   HorizontalAlignment="Stretch">
-            <Grid>
+            <Grid RowDefinitions="Auto,Auto">
               <Grid x:Name="MobileActionRow" ColumnDefinitions="*,*,*">
                 <Button x:Name="MobilePassButton"
                               HorizontalAlignment="Stretch"
@@ -575,16 +574,19 @@
                               IsChecked="{Binding ShowTerritory}" />
               </Grid>
 
-              <!-- Действие после итога: одно, крупное и понятное. -->
-              <Grid x:Name="MobilePostGameRow" ColumnDefinitions="*" IsVisible="False">
-                <Button x:Name="MobilePostGameNewGameButton"
-                        Content="Новая партия"
-                        Classes="app-primary"
-                        IsVisible="False" />
-                <Button x:Name="MobilePostGameLeaveButton"
-                        Content="Выйти из сетевой игры"
-                        Classes="app-primary"
-                        IsVisible="False" />
+              <!-- Вторая строка зарезервирована всегда (56 = 48 + 8): появление и исчезновение
+                   «Вернуть» не меняет высоту нижней панели и не двигает доску. -->
+              <Grid x:Name="MobileRedoRow" Grid.Row="1" MinHeight="56">
+                <Button x:Name="MobileRedoButton"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="Вернуть"
+                        Classes="app-action"
+                        Margin="0,8,0,0"
+                        ToolTip.Tip="Вернуть отменённые ход и ответ соперника"
+                        AutomationProperties.Name="Вернуть ход"
+                        IsVisible="{Binding CanRedo}"
+                        IsEnabled="{Binding CanRedo}" />
               </Grid>
             </Grid>
           </Border>
@@ -595,13 +597,10 @@
 
     </Grid>
 
-    <!-- Меню партии: шторка снизу. Сюда переехали действия, которые на телефоне не помещаются
-         в ряд под доской: «Начать партию»/«Новая партия», «Отменить партию», файлы и «Настройка
-         партии» (замечание пользователя 2026-10-03), а сама карточка по центру заменена шторкой —
-         она ближе к большому пальцу и не закрывает доску целиком (замечание 2026-10-06).
-         Открывает шторку кнопка ☰ в шапке партии; закрывается нажатием по затемнению, свайпом вниз
-         по ручке и строкой «Закрыть». Сама шторка лежит в слое затемнения: нажатие мимо неё
-         попадает в подложку и закрывает меню. -->
+    <!-- Меню партии: шторка снизу. Здесь действия партии — «Закончить партию», «Отменить партию»,
+         файлы и сетевые действия; настройки открываются только шестерёнкой в шапке. Шторка
+         закрывается нажатием по затемнению, свайпом вниз по ручке и системной «Назад». -->
+
     <Border x:Name="MenuOverlay"
             IsVisible="False">
       <Panel>
@@ -640,26 +639,7 @@
             <!-- Закончить партию — выход из положения «доиграл, а соперник не пасует»:
                  правило двух пасов требует паса от обеих сторон, и без этой строки партия
                  не заканчивалась вовсе (блокер B1 отчёта QA 2026-10-17). Счёт подводится
-                 по текущей позиции, поэтому строка стоит рядом с «Начать партию». -->
-            <!-- Скрытая строка «Начать партию»: новый ход начинает игру сам. Оставлена
-                 невидимой, чтобы «Новая партия» из меню оставалась доступной взрослым
-                 и в проверочных сценариях. -->
-            <Button x:Name="MenuNewGameButton"
-                    Classes="app-menu-row primary"
-                    AutomationProperties.Name="Начать партию"
-                    IsEnabled="{Binding CanStartNewGame}"
-                    IsVisible="False">
-              <Grid ColumnDefinitions="Auto,*">
-                <Path Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="M4,12 A8,8 0 1 1 20,12 A8,8 0 1 1 4,12 Z" />
-                <TextBlock x:Name="MenuNewGameText"
-                           Grid.Column="1"
-                           Margin="14,0,0,0"
-                           Text="Начать партию"
-                           VerticalAlignment="Center" />
-              </Grid>
-            </Button>
-
+                 по текущей позиции. -->
             <Button x:Name="MenuPauseButton"
                     Classes="app-menu-row"
                     AutomationProperties.Name="Пауза"
@@ -765,36 +745,6 @@
               </Grid>
             </Button>
 
-            <Button x:Name="MenuSettingsButton"
-                    Classes="app-menu-row"
-                    AutomationProperties.Name="Настройка партии"
-                    IsEnabled="{Binding CanChangeGameSettings}">
-              <Grid ColumnDefinitions="Auto,*">
-                <!-- Та же шестерёнка, что и в шапке: «Настройка партии» — один и тот же экран. -->
-                <Path Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="F1 M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M12,8.4 A3.6,3.6 0 1 0 12,15.6 A3.6,3.6 0 1 0 12,8.4 Z M10.6,1.6 h2.8 v4.4 h-2.8 z M10.6,18 h2.8 v4.4 h-2.8 z M1.6,10.6 h4.4 v2.8 h-4.4 z M18,10.6 h4.4 v2.8 h-4.4 z M17.2,3.4 L20.6,6.8 L17.2,10.2 L13.8,6.8 Z M6.8,3.4 L10.2,6.8 L6.8,10.2 L3.4,6.8 Z M6.8,13.8 L10.2,17.2 L6.8,20.6 L3.4,17.2 Z M17.2,13.8 L20.6,17.2 L17.2,20.6 L13.8,17.2 Z" />
-                <TextBlock Grid.Column="1"
-                           Margin="14,0,0,0"
-                           Text="Настройка партии"
-                           VerticalAlignment="Center" />
-              </Grid>
-            </Button>
-
-            <Border Classes="app-divider" Margin="14,4" />
-
-            <Button x:Name="MenuCloseButton"
-                    Classes="app-menu-row"
-                    AutomationProperties.Name="Закрыть меню">
-              <Grid ColumnDefinitions="Auto,*">
-                <Path Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
-                      Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
-                <TextBlock Grid.Column="1"
-                           Margin="14,0,0,0"
-                           Text="Закрыть"
-                           VerticalAlignment="Center" />
-              </Grid>
-            </Button>
-
           </StackPanel>
         </Border>
       </Panel>
@@ -821,7 +771,7 @@
               Margin="12"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,*">
           <Grid x:Name="DetailsHeader"
                 Grid.Row="0"
                 ColumnDefinitions="*,Auto"
@@ -903,14 +853,6 @@
                          Text="Счёт предварительный — уточняется после отметки территории." />
             </StackPanel>
           </ScrollViewer>
-
-          <Border Grid.Row="2" Padding="0,16,0,0">
-            <Button x:Name="DetailsCloseButton"
-                    Content="Закрыть"
-                    Classes="app-ghost"
-                    HorizontalAlignment="Right"
-                    HorizontalContentAlignment="Center" />
-          </Border>
         </Grid>
       </Border>
     </Border>
@@ -1077,18 +1019,17 @@
     </Border>
 
     <!-- Настройки партии по макету settings: модальная карточка 440 (на телефоне — шторка
-         снизу). Внутри — тот же SettingsView, что и у окна SettingsWindow: «Сохранить» применяет,
-         «Отмена» и крестик откатывают снимок настроек, партия не сбрасывается. -->
+         снизу). Внутри — тот же SettingsView, что и у окна SettingsWindow: только «Звук ходов»,
+         «Материал доски» и кнопки «Отмена»/«Сохранить»; отдельного крестика закрытия нет. -->
     <Border x:Name="SettingsOverlay"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
       <Border x:Name="SettingsDialog"
-              Classes="app-modal-card"
+              Classes="app-modal-card settings-dialog"
               MaxWidth="440"
               MaxHeight="720"
               Margin="12"
-              Padding="0"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
         <Border x:Name="SettingsCard"
@@ -1099,26 +1040,14 @@
             <Border x:Name="SettingsHeader"
                     Grid.Row="0"
                     Padding="20,22,20,0">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="5">
-                  <TextBlock x:Name="SettingsEyebrow"
-                             Classes="app-eyebrow"
-                             Text="{Binding TurnEyebrowText}" />
-                  <TextBlock x:Name="SettingsTitle"
-                             Classes="modal-title"
-                             Text="Настройки" />
-                </StackPanel>
-                <Button x:Name="SettingsCloseButton"
-                        Grid.Column="1"
-                        Classes="app-icon-btn"
-                        AutomationProperties.Name="Закрыть настройки"
-                        ToolTip.Tip="Закрыть без сохранения">
-                  <Path Width="16"
-                        Height="16"
-                        Stretch="Uniform"
-                        Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" />
-                </Button>
-              </Grid>
+              <StackPanel Spacing="5">
+                <TextBlock x:Name="SettingsEyebrow"
+                           Classes="app-eyebrow"
+                           Text="{Binding TurnEyebrowText}" />
+                <TextBlock x:Name="SettingsTitle"
+                           Classes="modal-title"
+                           Text="Настройки" />
+              </StackPanel>
             </Border>
 
             <!-- Прокрутка и низ экрана — внутри самого вида настроек: общий вид сам делит место

@@ -36,10 +36,9 @@ public sealed class LessonViewModel : INotifyPropertyChanged
         nameof(StepTitle), nameof(StepText), nameof(StepCounter), nameof(Message), nameof(HasMessage), nameof(Shapes), nameof(SelectedShape), nameof(SelectedShapeIndex), nameof(HasSeveralShapes),
             nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsMessageGood), nameof(Board), nameof(ToMoveColor), nameof(HintPoint), nameof(Highlight), nameof(CanHint),
-        nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted), nameof(IsStepTask),
+        nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted), nameof(IsStepTask), nameof(IsLessonCompleted),
         nameof(CanGoPreviousLesson), nameof(CanGoNextLesson),
-        nameof(StepCount), nameof(StepNumber), nameof(AcceptedPoints),
-        nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor)
+        nameof(StepCount), nameof(StepNumber), nameof(AcceptedPoints)
     ];
 
     private readonly IReadOnlyList<Lesson> _lessons;
@@ -276,6 +275,7 @@ public sealed class LessonViewModel : INotifyPropertyChanged
                 _lastMove = point;
                 _lastCaptured = _session.Board.CapturedStones;
                 _lastCapturedColor = _session.ToMove.Opponent();
+                NotifyLastMove();
 
                 // Показываем форму, которую построил ход урока: тем же механизмом, что в задачах
                 // (замечание пользователя 2026-10-11 — подсветка форм и в уроках).
@@ -502,12 +502,25 @@ public sealed class LessonViewModel : INotifyPropertyChanged
         _lastMove = null;
         _lastCaptured = [];
         _lastCapturedColor = StoneColor.Empty;
+        NotifyLastMove();
+    }
+
+    /// <summary>Сообщает виду о смене последнего хода: анимация идёт только при смене шага.</summary>
+    /// <remarks>
+    /// Отдельный набор, а не <see cref="NotifyAll"/>: иначе подсказка и повторный клик
+    /// перезапускали анимацию прежнего камня (регрессия аудита режимов обучения).
+    /// </remarks>
+    private void NotifyLastMove()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastMove)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCaptured)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCapturedColor)));
     }
 
     /// <summary>Сообщает виду о смене выбранной формы: только свойства формы, без хода и позиции.</summary>
     /// <remarks>
-    /// <see cref="NotifyAll"/> поднимает и <see cref="LastMove"/> — вид на него перезапускает
-    /// анимацию камня. Нажатие чипа не должно заново анимировать последний ход (D-116).
+    /// Последний ход поднимается только при реальной смене позиции (<see cref="NotifyLastMove"/>),
+    /// а не в <see cref="NotifyAll"/>: нажатие чипа не должно заново анимировать последний ход (D-116).
     /// </remarks>
     private void NotifyShapeSelection()
     {

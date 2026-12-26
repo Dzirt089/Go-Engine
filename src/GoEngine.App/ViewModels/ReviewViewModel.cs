@@ -48,8 +48,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(HintPoint), nameof(CanHint), nameof(CanGoNext), nameof(CanGoBack), nameof(IsCompleted),
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
-        nameof(LastMove), nameof(LastCaptured), nameof(LastCapturedColor),
-        nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
+        nameof(IsGameCompleted), nameof(Cost), nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
         nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
         nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(HasPositionScore), nameof(PositionAssessmentText),
         nameof(ReviewHeading)
@@ -116,21 +115,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _selectedIndex = Math.Max(IndexOf(_progress.LastGame), 0);
         _session = new ReviewSession(games[_selectedIndex], evaluator);
 
-        var saved = _progress.ForGame(games[_selectedIndex].Id);
-
-        if (saved is { Step: > 0 } && !saved.Completed)
-        {
-            _ = _session.GoTo(saved.Step);
-
-            // Формы восстанавливаются сразу: иначе после перезапуска приложения разбор
-            // открывается на сохранённом ходе без чипов и подсветки до первого «Далее»/«Назад»
-            // (находка живой проверки D-116).
-            RefreshShapes();
-
-            // Цена хода на восстановленной позиции нужна сразу, как после «Далее»: иначе
-            // панель пуста до первого перехода и требование C1 нарушено (аудит перепроверки).
-            StartCostAnalysis();
-        }
+        _ = Resume(_progress.ForGame(games[_selectedIndex].Id));
     }
 
 
@@ -576,7 +561,11 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_session.Back())
         {
-            ResetMove();
+            // Возврат на ход назад снова показывает метку последнего сыгранного хода: позиция
+            // стала прежней, и старая анимация к ней не относится. На 0-м ходе Remember сам
+            // сбрасывает метку.
+            _hint = null;
+            Remember();
             SaveProgress();
 
             // Возврат на ход назад тоже смена позиции: цена нового последнего хода должна
@@ -629,9 +618,14 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _session = new ReviewSession(_games[index], _evaluator);
         ResetMove();
 
-        // Новая партия открывается с 0-го хода: StartCostAnalysis сбрасывает цену прежней
-        // партии и ничего не запускает, пока ход не сыгран.
-        StartCostAnalysis();
+        // Выбранная партия открывается с сохранённого места — тем же путём, что и при запуске.
+        // Без сохранённого хода StartCostAnalysis сбрасывает цену прежней партии и ничего
+        // не запускает, пока ход не сыгран.
+        if (!Resume(_progress.ForGame(_session.Game.Id)))
+        {
+            StartCostAnalysis();
+        }
+
         AppLogMessages.ReviewStarted(_log, _session.Game.Id);
 
         SaveProgress();
@@ -639,14 +633,49 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         NotifyAll();
     }
 
+    /// <summary>Продолжает партию с сохранённого хода.</summary>
+    /// <param name="saved">Сохранённый прогресс партии или <c>null</c>.</param>
+    /// <returns><c>true</c>, если партия восстановлена на сохранённом ходе.</returns>
+    /// <remarks>
+    /// Общий путь для запуска и выбора партии: иначе переключение партии создавало сессию
+    /// с нулевого хода и записывало <c>SaveGame(id, 0, false)</c>, затирая место и отметку «✓».
+    /// Пройденная партия начинается заново: отметка о прохождении хранится отдельно.
+    /// </remarks>
+    private bool Resume(StudyItemProgress? saved)
+    {
+        if (saved is null || saved.Completed || saved.Step <= 0 || !_session.GoTo(saved.Step))
+        {
+            return false;
+        }
+
+        // Восстановленный ход тоже оставляет метку последнего хода: иначе после перезапуска
+        // приложения доска открывается без отметки хода до первого «Далее»/«Назад».
+        Remember();
+
+        // Формы восстанавливаются сразу: иначе после перезапуска приложения разбор
+        // открывается на сохранённом ходе без чипов и подсветки до первого «Далее»/«Назад»
+        // (находка живой проверки D-116).
+        RefreshShapes();
+
+        // Цена хода на восстановленной позиции нужна сразу, как после «Далее»: иначе
+        // панель пуста до первого перехода и требование C1 нарушено (аудит перепроверки).
+        StartCostAnalysis();
+
+        return true;
+    }
+
     /// <summary>Запоминает, где игрок остановился, и сообщает об этом оболочке.</summary>
     /// <remarks>
     /// Записывается каждый ход: файл крошечный, а «продолжить разбор» обязано работать даже
-    /// после внезапного закрытия приложения.
+    /// после внезапного закрытия приложения. Отметка «✓» не снимается при повторном открытии
+    /// пройденной партии — как в <c>LessonViewModel.SaveProgress</c>.
     /// </remarks>
     private void SaveProgress()
     {
-        _progress.SaveGame(_session.Game.Id, _session.MoveNumber, _session.IsCompleted);
+        var game = _session.Game;
+        var alreadyCompleted = _progress.ForGame(game.Id)?.Completed ?? false;
+
+        _progress.SaveGame(game.Id, _session.MoveNumber, _session.IsCompleted || alreadyCompleted);
 
         _labels = BuildLabels();
         ProgressChanged?.Invoke(this, EventArgs.Empty);
@@ -737,6 +766,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _lastMove = _session.LastMove.Point;
         _lastCaptured = _session.Board.CapturedStones;
         _lastCapturedColor = _session.LastMove.Color.Opponent();
+        NotifyLastMove();
     }
 
     /// <summary>Снимает метку последнего хода: позиция сменилась, старая метка к ней не относится.</summary>
@@ -746,6 +776,19 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _lastMove = null;
         _lastCaptured = [];
         _lastCapturedColor = StoneColor.Empty;
+        NotifyLastMove();
+    }
+
+    /// <summary>Сообщает виду о смене последнего хода: только тогда вид перезапускает анимацию.</summary>
+    /// <remarks>
+    /// Отдельный набор, а не <see cref="NotifyAll"/>: иначе подсказка и прочие действия,
+    /// не менявшие позицию, заново анимировали камень (регрессия аудита режимов обучения).
+    /// </remarks>
+    private void NotifyLastMove()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastMove)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCaptured)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCapturedColor)));
     }
 
     /// <summary>Запускает оценку последнего хода в новой позиции.</summary>
@@ -1029,6 +1072,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Сообщает виду о смене цены хода и ходе оценки.</summary>
     private void NotifyCost()
     {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Cost)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CostText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasCost)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsCost)));
@@ -1066,8 +1110,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Сообщает виду о смене выбранной формы: только свойства формы, без хода и позиции.</summary>
     /// <remarks>
-    /// <see cref="NotifyAll"/> поднимает и <see cref="LastMove"/> — вид на него перезапускает
-    /// анимацию камня. Нажатие чипа не должно заново анимировать последний ход (D-116).
+    /// Последний ход поднимается только при реальной смене позиции (<see cref="NotifyLastMove"/>),
+    /// а не в <see cref="NotifyAll"/>: нажатие чипа не должно заново анимировать последний ход (D-116).
     /// </remarks>
     private void NotifyShapeSelection()
     {

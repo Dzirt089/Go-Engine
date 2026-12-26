@@ -385,7 +385,7 @@ public sealed class MainViewModelTests
 
         Assert.True(loaded.IsSuccess, loaded.Error);
         var tryPlay = typeof(MainViewModel).GetMethod("TryPlay", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Assert.True((bool)tryPlay.Invoke(model, [Move.Resign(StoneColor.White), 0.0, false])!);
+        Assert.True((bool)tryPlay.Invoke(model, [Move.Resign(StoneColor.White), 0.0, false, false])!);
 
         var built = model.ToSgfTree();
 

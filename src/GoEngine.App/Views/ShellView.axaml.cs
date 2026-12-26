@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using GoEngine.App.Services;
@@ -21,16 +23,16 @@ namespace GoEngine.App.Views;
 /// Все разделы живут одновременно: виды не пересоздаются, меняется только видимость. Поэтому
 /// переключение раздела не сбрасывает партию — вернувшись в «Партию», игрок видит ту же позицию.
 /// Тот же вид используется настольным окном и мобильной головой (<c>GoEngine.App.Android</c>).
-/// Раскладка выбирается по ширине вида (<see cref="BoardLayoutRules.DecideLayout"/>): на широком
-/// экране — строка режимов сверху, на телефоне — нижняя навигация с четырьмя разделами.
+/// Единственный хаб навигации — главный экран с четырьмя карточками (<see cref="HomeView"/>);
+/// на остальных экранах возврат идёт стрелкой «←» в их шапках. Дублирующих полос навигации
+/// и нативного меню окна нет.
 /// </para>
 /// <para>
-/// При запуске оболочка открывается на главном экране — выборе режима крупными карточками
-/// (<see cref="HomeView"/>); полоса режимов сверху на нём скрыта, чтобы не дублировать выбор
-/// (замечание пользователя по скриншоту 2026-11-09). Партия с ИИ сама не начинается: ребёнок
-/// сначала выбирает, во что играть. Настройки и меню партии в навигации не стоят:
-/// они принадлежат партии и открываются из её шапки (<see cref="BoardView"/>). Общее меню —
-/// раздел приложения (<see cref="AppMenuView"/>): выбор экрана, оформление, «О программе» и выход.
+/// При запуске оболочка открывается на главном экране — выборе режима крупными карточками.
+/// Партия с ИИ сама не начинается: ребёнок сначала выбирает, во что играть. Настройки и меню
+/// партии принадлежат партии и открываются из её шапки (<see cref="BoardView"/>). Общее меню —
+/// раздел приложения (<see cref="AppMenuView"/>): оформление, «О программе», словарь и выход;
+/// выбор оформления живёт только там.
 /// </para>
 /// <para>
 /// Сетевая игра — не режим оболочки, а полноэкранный слой (<see cref="ShowNetworkLobby"/>).
@@ -40,25 +42,16 @@ namespace GoEngine.App.Views;
 public sealed partial class ShellView : UserControl
 {
     private readonly Panel? _content;
-    private readonly ToggleButton? _gameButton;
-    private readonly ToggleButton? _lessonButton;
-    private readonly ToggleButton? _networkModeButton;
     private readonly Border? _studyHeader;
     private readonly Border? _studyTabs;
     private readonly Grid? _studyTabsGrid;
     private readonly Button? _studyLessonsTab;
     private readonly Button? _studyReviewsTab;
     private readonly Button? _studyProblemsTab;
-    private readonly Button? _studyThemeCedarButton;
-    private readonly Button? _studyThemeObsidianButton;
-    private readonly Border? _desktopBar;
-    private readonly Border? _mobileNav;
     private readonly Border? _aboutOverlay;
     private readonly Border? _glossaryOverlay;
     private readonly Border? _glossaryTopBar;
     private readonly TextBlock? _glossaryTitle;
-    private readonly Button? _glossaryThemeCedarButton;
-    private readonly Button? _glossaryThemeObsidianButton;
     private readonly GlossaryView? _glossaryArea;
     private readonly Border? _networkOverlay;
     private NetworkLobbyView? _networkArea;
@@ -86,6 +79,16 @@ public sealed partial class ShellView : UserControl
     /// <summary>Применённая раскладка: <c>null</c> — ещё не выбрана.</summary>
     private LayoutMode? _layout;
 
+    /// <summary>Старт партии с экрана настройки уже идёт: повторное нажатие не запускает второй.</summary>
+    private bool _aiSetupStarting;
+
+    /// <summary>Подписки на модели и виды частей активны.</summary>
+    /// <remarks>Конструктор подписывает сразу: проверки оболочки работают без окна и подключения к дереву.</remarks>
+    private bool _lifecycleSubscribed;
+
+    /// <summary>Поколение старта с экрана настройки: уход с экрана отменяет поздний переход на доску.</summary>
+    private int _aiSetupStartVersion;
+
     /// <summary>Логгер оболочки: сюда попадают отказы сохранения оформления.</summary>
     private readonly ILogger _log = AppLog.For<ShellView>();
 
@@ -95,8 +98,14 @@ public sealed partial class ShellView : UserControl
     /// <summary>Сохранение настроек новой партии: по умолчанию в файл, в тестах подменяется.</summary>
     internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
 
+    /// <summary>Применение настроек новой партии: по умолчанию в модель партии, в тестах подменяется.</summary>
+    internal Func<AppSettings, Task>? ApplySettings { get; set; }
+
     /// <summary>Фоновая остановка лобби, закрытого кнопкой «Назад»: проверка без окна ждёт её.</summary>
     internal Task NetworkCloseTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Задача старта партии с экрана настройки: проверка без окна ждёт её завершения.</summary>
+    internal Task AiSetupStartTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>Создаёт оболочку с готовой моделью.</summary>
     /// <param name="shell">Модель оболочки: модели режимов, настройки партии и модель обновления.</param>
@@ -110,26 +119,33 @@ public sealed partial class ShellView : UserControl
 
         DataContext = shell;
 
+        if (OperatingSystem.IsAndroid())
+        {
+            // Fullscreen на Android рисует под вырезом камеры (36 dp в центре сверху):
+            // продолжаем фон шапки и опускаем содержимое, чтобы кнопки и пилюля хода
+            // не оказались под объективом.
+            if (this.FindControl<Grid>("Root") is { } root)
+            {
+                root.Margin = new Thickness(0, 36, 0, 0);
+            }
+
+            if (this.FindControl<Border>("AndroidSafeTop") is { } safeTop)
+            {
+                safeTop.IsVisible = true;
+            }
+        }
+
         _content = this.FindControl<Panel>("ModeContent");
-        _gameButton = this.FindControl<ToggleButton>("GameModeButton");
-        _lessonButton = this.FindControl<ToggleButton>("LessonModeButton");
-        _networkModeButton = this.FindControl<ToggleButton>("NetworkModeButton");
         _studyHeader = this.FindControl<Border>("StudyHeader");
         _studyTabs = this.FindControl<Border>("StudyTabs");
         _studyTabsGrid = this.FindControl<Grid>("StudyTabsGrid");
         _studyLessonsTab = this.FindControl<Button>("LessonsTab");
         _studyReviewsTab = this.FindControl<Button>("ReviewsTab");
         _studyProblemsTab = this.FindControl<Button>("ProblemsTab");
-        _studyThemeCedarButton = this.FindControl<Button>("StudyThemeCedarButton");
-        _studyThemeObsidianButton = this.FindControl<Button>("StudyThemeObsidianButton");
-        _desktopBar = this.FindControl<Border>("DesktopBar");
-        _mobileNav = this.FindControl<Border>("MobileNav");
         _aboutOverlay = this.FindControl<Border>("AboutOverlay");
         _glossaryOverlay = this.FindControl<Border>("GlossaryOverlay");
         _glossaryTopBar = this.FindControl<Border>("GlossaryTopBar");
         _glossaryTitle = this.FindControl<TextBlock>("GlossaryTitle");
-        _glossaryThemeCedarButton = this.FindControl<Button>("GlossaryThemeCedarButton");
-        _glossaryThemeObsidianButton = this.FindControl<Button>("GlossaryThemeObsidianButton");
         _glossaryArea = this.FindControl<GlossaryView>("GlossaryArea");
         _networkOverlay = this.FindControl<Border>("NetworkOverlay");
         _networkHostPanel = this.FindControl<Panel>("NetworkHost");
@@ -148,22 +164,23 @@ public sealed partial class ShellView : UserControl
         if (_aboutArea is not null)
         {
             _aboutArea.Attach(shell.Updates);
-            _aboutArea.CloseRequested += OnAboutCloseRequested;
         }
 
         if (this.FindControl<Panel>("HomeHost") is { } homeHost)
         {
             // Главный экран не зависит от моделей: он только поднимает события выбора.
             HomeArea = new HomeView();
-            HomeArea.SetTheme(shell.Theme);
             homeHost.Children.Add(HomeArea);
         }
 
         if (this.FindControl<Panel>("AiSetupHost") is { } aiSetupHost)
         {
-            // Экран настройки партии с ИИ получает модель с текущими настройками партии и общим
-            // генератором случайности оболочки: цвет «Случайно» выбирается им же при старте.
-            AiSetupArea = new AiSetupView(new AiSetupViewModel(shell.Settings, shell.Random));
+            // Экран настройки партии с ИИ получает модель с текущими настройками партии, общим
+            // генератором случайности оболочки (цвет «Случайно» выбирается им же при старте)
+            // и проверкой наличия нейросети для выбранной доски: без модели колесо показывает
+            // только доступные уровни, а не позволяет выбрать падающий при старте партии.
+            AiSetupArea = new AiSetupView(
+                new AiSetupViewModel(shell.Settings, shell.Random, shell.Game.HasModelFor));
             AiSetupArea.SetTheme(shell.Theme);
             aiSetupHost.Children.Add(AiSetupArea);
         }
@@ -175,20 +192,12 @@ public sealed partial class ShellView : UserControl
             // Оценщик виду не передаётся: модель партии уже собрана композиционным корнем
             // и несёт его в себе. Раньше здесь читался App.Evaluator, хотя при готовой модели
             // аргумент не использовался.
-            GameArea = new BoardView(shell.Settings, viewModel: shell.Game, shell: shell);
-
-            // Тема в настройках партии применяется сразу, как и в настольном окне: подписка
-            // одна на оба хозяина вида и живёт в помощнике вида настроек.
-            if (GameArea.Settings is { } settings)
-            {
-                SettingsView.ApplyThemeOnChange(settings, shell);
-            }
+            GameArea = new BoardView(shell.Settings, shell.Game);
 
             ProblemArea = new ProblemView(shell.Problems);
             LessonArea = new LessonView(shell.Lessons);
             ReviewArea = new ReviewView(shell.Reviews);
             MenuArea = new AppMenuView(shell);
-            MenuArea.SetTheme(shell.Theme);
 
             _content.Children.Add(GameArea);
             _content.Children.Add(ProblemArea);
@@ -206,30 +215,48 @@ public sealed partial class ShellView : UserControl
             updateHost.Children.Add(_updateBanner);
         }
 
-        if (_gameButton is not null)
-        {
-            _gameButton.Click += OnGameClick;
-        }
-
-        if (_lessonButton is not null)
-        {
-            _lessonButton.Click += OnLessonClick;
-        }
-
-        if (_networkModeButton is not null)
-        {
-            _networkModeButton.Click += OnNetworkModeClick;
-        }
-
-        WireButton("NavGameButton", OnNavGameClick);
-        WireButton("NavLessonButton", OnNavLessonClick);
-        WireButton("NavMenuButton", OnNavMenuClick);
         WireButton("GlossaryBackButton", OnGlossaryBackClick);
         WireButton("ExitCancelButton", OnExitCancelClick);
         WireButton("ExitConfirmButton", OnExitConfirmClick);
         WireButton("NetworkLeaveCancelButton", OnNetworkLeaveCancelClick);
         WireButton("NetworkLeaveConfirmButton", OnNetworkLeaveConfirmClick);
         WireButton("RecoveryDismissButton", OnRecoveryDismissClick);
+
+        WireButton("StudyBackButton", OnStudyBackClick);
+        WireButton("LessonsTab", OnStudyLessonsClick);
+        WireButton("ReviewsTab", OnStudyReviewsClick);
+        WireButton("ProblemsTab", OnStudyProblemsClick);
+
+        SubscribeLifecycle();
+
+        // Раскладка применяется здесь: до первого измерения Bounds пуст, и решать по нулю нельзя
+        // (см. комментарий в ApplyLayout).
+        UpdateMode();
+        ApplyLayout(Bounds.Width, Bounds.Height);
+
+        // Проверка обновления при первом показе оболочки: приложение offline-first, поэтому она
+        // идёт в фоне и при отказе молчит — игрок в это время уже может ходить по доске.
+        _ = ViewTasks.RunAsync(Shell.CheckUpdatesOnStartAsync, _log, "Проверка обновлений при запуске");
+    }
+
+    /// <summary>Подписывает оболочку на модели, виды частей и изменение размеров.</summary>
+    /// <remarks>
+    /// Вызывается из конструктора и при возврате в дерево видов. Повторный вызов ничего не делает:
+    /// иначе повторное подключение удвоило бы обработчики и переходы.
+    /// </remarks>
+    private void SubscribeLifecycle()
+    {
+        if (_lifecycleSubscribed)
+        {
+            return;
+        }
+
+        _lifecycleSubscribed = true;
+
+        if (_aboutArea is not null)
+        {
+            _aboutArea.CloseRequested += OnAboutCloseRequested;
+        }
 
         if (HomeArea is not null)
         {
@@ -239,7 +266,6 @@ public sealed partial class ShellView : UserControl
             HomeArea.NetworkRequested += OnHomeNetworkRequested;
             HomeArea.LessonsRequested += OnHomeLessonsRequested;
             HomeArea.MenuRequested += OnHomeMenuRequested;
-            HomeArea.ThemeRequested += OnHomeThemeRequested;
         }
 
         if (AiSetupArea is not null)
@@ -248,7 +274,6 @@ public sealed partial class ShellView : UserControl
             // настройки и переключает раздел оболочка — так же, как у остальных экранов.
             AiSetupArea.BackRequested += OnAiSetupBackRequested;
             AiSetupArea.StartRequested += OnAiSetupStartRequested;
-            AiSetupArea.ThemeRequested += OnAiSetupThemeRequested;
         }
 
         if (MenuArea is not null)
@@ -269,11 +294,13 @@ public sealed partial class ShellView : UserControl
             GameArea.NetworkReturnHomeRequested += OnNetworkReturnHomeRequested;
             GameArea.HomeRequested += OnGameHomeRequested;
 
-            // «Разбор партии» в окне результата открывает существующий раздел разбора:
-            // вид партии про разделы приложения не знает, навигацию решает оболочка.
+            // «Разбор партии» и «Новая партия» в окне результата: вид партии про разделы
+            // приложения не знает, навигацию решает оболочка. «Новая партия» ведёт на экран
+            // настройки ИИ с текущими настройками партии, а не перезапускает её молча.
             if (GameArea.ResultBannerView is { } resultBanner)
             {
                 resultBanner.ReviewRequested += OnGameReviewRequested;
+                resultBanner.NewGameRequested += OnGameNewGameRequested;
             }
         }
 
@@ -289,43 +316,93 @@ public sealed partial class ShellView : UserControl
             ReviewArea.GlossaryRequested += OnGlossaryRequested;
         }
 
-        WireButton("StudyBackButton", OnStudyBackClick);
-        WireButton("LessonsTab", OnStudyLessonsClick);
-        WireButton("ReviewsTab", OnStudyReviewsClick);
-        WireButton("ProblemsTab", OnStudyProblemsClick);
-        WireButton("StudyThemeCedarButton", OnStudyCedarThemeClick);
-        WireButton("StudyThemeObsidianButton", OnStudyObsidianThemeClick);
-        WireButton("GlossaryThemeCedarButton", OnGlossaryCedarThemeClick);
-        WireButton("GlossaryThemeObsidianButton", OnGlossaryObsidianThemeClick);
-
         // Смену оформления применяет приложение: оболочка только сообщает о выборе игрока.
-        shell.ThemeChanged += OnThemeChanged;
+        Shell.ThemeChanged += OnThemeChanged;
 
-        // Системная тема меняется и сама, без выбора игрока: отметка скина обязана следовать
-        // за фактической темой приложения (кедр для светлой системы, обсидиан для тёмной).
+        // Системная тема меняется и сама, без выбора игрока: предпросмотр настройки партии
+        // обязан следовать за фактической темой приложения (кедр для светлой, обсидиан для тёмной).
         ActualThemeVariantChanged += OnActualThemeVariantChanged;
 
         // Прогресс обучения записывает вид: модели уроков и разбора только сообщают об изменениях.
-        shell.ProgressChanged += OnStudyProgressChanged;
+        Shell.ProgressChanged += OnStudyProgressChanged;
 
-        shell.PropertyChanged += OnShellPropertyChanged;
-        shell.Game.PropertyChanged += OnGamePropertyChanged;
+        Shell.PropertyChanged += OnShellPropertyChanged;
+        Shell.Game.PropertyChanged += OnGamePropertyChanged;
         SizeChanged += OnViewSizeChanged;
+    }
 
-        UpdateStudyThemeState();
+    /// <summary>Снимает подписки оболочки на модели, виды частей и изменение размеров.</summary>
+    private void UnsubscribeLifecycle()
+    {
+        if (!_lifecycleSubscribed)
+        {
+            return;
+        }
 
-        // Раскладка применяется здесь: до первого измерения Bounds пуст, и решать по нулю нельзя
-        // (см. комментарий в ApplyLayout).
-        UpdateMode();
-        ApplyLayout(Bounds.Width, Bounds.Height);
+        _lifecycleSubscribed = false;
 
-        // Проверка обновления при первом показе оболочки: приложение offline-first, поэтому она
-        // идёт в фоне и при отказе молчит — игрок в это время уже может ходить по доске.
-        _ = ViewTasks.RunAsync(Shell.CheckUpdatesOnStartAsync, _log, "Проверка обновлений при запуске");
+        if (_aboutArea is not null)
+        {
+            _aboutArea.CloseRequested -= OnAboutCloseRequested;
+        }
+
+        if (HomeArea is not null)
+        {
+            HomeArea.GameRequested -= OnHomeGameRequested;
+            HomeArea.NetworkRequested -= OnHomeNetworkRequested;
+            HomeArea.LessonsRequested -= OnHomeLessonsRequested;
+            HomeArea.MenuRequested -= OnHomeMenuRequested;
+        }
+
+        if (AiSetupArea is not null)
+        {
+            AiSetupArea.BackRequested -= OnAiSetupBackRequested;
+            AiSetupArea.StartRequested -= OnAiSetupStartRequested;
+        }
+
+        if (MenuArea is not null)
+        {
+            MenuArea.HomeRequested -= OnHomeRequested;
+            MenuArea.AboutRequested -= OnAboutRequested;
+            MenuArea.GlossaryRequested -= OnGlossaryRequested;
+            MenuArea.ExitRequested -= OnExitRequested;
+        }
+
+        if (GameArea is not null)
+        {
+            GameArea.NetworkReturnHomeRequested -= OnNetworkReturnHomeRequested;
+            GameArea.HomeRequested -= OnGameHomeRequested;
+
+            if (GameArea.ResultBannerView is { } resultBanner)
+            {
+                resultBanner.ReviewRequested -= OnGameReviewRequested;
+                resultBanner.NewGameRequested -= OnGameNewGameRequested;
+            }
+        }
+
+        if (LessonArea is not null)
+        {
+            LessonArea.GlossaryRequested -= OnGlossaryRequested;
+        }
+
+        if (ReviewArea is not null)
+        {
+            ReviewArea.GlossaryRequested -= OnGlossaryRequested;
+        }
+
+        Shell.ThemeChanged -= OnThemeChanged;
+        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+        Shell.ProgressChanged -= OnStudyProgressChanged;
+        Shell.PropertyChanged -= OnShellPropertyChanged;
+        Shell.Game.PropertyChanged -= OnGamePropertyChanged;
+        SizeChanged -= OnViewSizeChanged;
     }
 
     /// <summary>Модель оболочки.</summary>
     public ShellViewModel Shell { get; }
+
+    /// <summary>Подписки жизненного цикла оболочки сейчас активны (для проверок повторного подключения).</summary>
+    internal bool IsLifecycleSubscribed => _lifecycleSubscribed;
 
     /// <summary>Главный экран: выбор режима крупными карточками.</summary>
     public HomeView? HomeArea { get; }
@@ -425,11 +502,6 @@ public sealed partial class ShellView : UserControl
         {
             _content.IsVisible = !IsAboutShown && !IsGlossaryShown;
         }
-
-        // Оболочка перестраивает обрамление при смене слоя: на телефоне нижняя навигация обязана
-        // уйти под модальную карточку «О программе», иначе остаётся видимой и кликабельной поверх
-        // затемнения, а шторка снизу перекрыта. Словарь — вложенный экран, навигация остаётся.
-        UpdateChrome();
     }
 
     /// <summary>Показывает подтверждение выхода из игры.</summary>
@@ -483,9 +555,9 @@ public sealed partial class ShellView : UserControl
     /// <summary>Включает и выключает фон под модальным подтверждением оболочки.</summary>
     /// <param name="enabled"><c>false</c> — фон не принимает фокус и нажатия.</param>
     /// <remarks>
-    /// Отключаются содержимое раздела, верхняя полоса режимов, нижняя навигация и переключатель
-    /// подразделов обучения. Сами подтверждения — соседи этих элементов в корне оболочки,
-    /// поэтому остаются активными, а Tab и указатель не уходят на фон (G1#6).
+    /// Отключаются содержимое раздела и шапка подразделов обучения. Сами подтверждения —
+    /// соседи этих элементов в корне оболочки, поэтому остаются активными, а Tab и указатель
+    /// не уходят на фон (G1#6).
     /// </remarks>
     private void SetConfirmBackgroundEnabled(bool enabled)
     {
@@ -494,38 +566,10 @@ public sealed partial class ShellView : UserControl
             _content.IsEnabled = enabled;
         }
 
-        if (_desktopBar is not null)
-        {
-            _desktopBar.IsEnabled = enabled;
-        }
-
-        if (_mobileNav is not null)
-        {
-            _mobileNav.IsEnabled = enabled;
-        }
-
         if (_studyHeader is not null)
         {
             _studyHeader.IsEnabled = enabled;
         }
-    }
-
-    /// <summary>Показывает режим партии с ИИ.</summary>
-    /// <param name="sender">Кнопка режима.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGameClick(object? sender, RoutedEventArgs e)
-    {
-        CloseNetworkLobby();
-        Shell.ShowGame();
-    }
-
-    /// <summary>Показывает режим обучения.</summary>
-    /// <param name="sender">Кнопка режима.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnLessonClick(object? sender, RoutedEventArgs e)
-    {
-        CloseNetworkLobby();
-        Shell.ShowLessons();
     }
 
     /// <summary>Возвращает игрока на главный экран из шапки обучения.</summary>
@@ -548,74 +592,6 @@ public sealed partial class ShellView : UserControl
     /// <param name="e">Событие нажатия.</param>
     private void OnStudyProblemsClick(object? sender, RoutedEventArgs e) => Shell.ShowStudy(StudyPart.Problems);
 
-    /// <summary>Игрок выбрал светлый скин в шапке обучения.</summary>
-    /// <param name="sender">Кнопка-капля кедра.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnStudyCedarThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
-
-    /// <summary>Игрок выбрал тёмный скин в шапке обучения.</summary>
-    /// <param name="sender">Кнопка-капля обсидиана.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnStudyObsidianThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
-
-    /// <summary>Игрок выбрал светлый скин в шапке словаря.</summary>
-    /// <param name="sender">Кнопка-капля кедра.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGlossaryCedarThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
-
-    /// <summary>Игрок выбрал тёмный скин в шапке словаря.</summary>
-    /// <param name="sender">Кнопка-капля обсидиана.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGlossaryObsidianThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
-
-    /// <summary>Открывает раздел партии из нижней навигации.</summary>
-    /// <param name="sender">Кнопка раздела.</param>
-    /// <param name="e">Событие нажатия.</param>
-    /// <remarks>
-    /// Уход из раздела закрывает то, что партии не принадлежит: шторку меню партии и «О программе».
-    /// </remarks>
-    private void OnNavGameClick(object? sender, RoutedEventArgs e)
-    {
-        CloseNetworkLobby();
-        HideAbout();
-        HideGlossary();
-        GameArea?.HideAbortConfirm();
-        GameArea?.CloseMenu();
-        Shell.ShowGame();
-    }
-
-    /// <summary>Открывает раздел обучения из нижней навигации.</summary>
-    /// <param name="sender">Кнопка раздела.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnNavLessonClick(object? sender, RoutedEventArgs e)
-    {
-        CloseNetworkLobby();
-        HideAbout();
-        HideGlossary();
-        GameArea?.HideAbortConfirm();
-        GameArea?.CloseSettingsScreen();
-        GameArea?.CloseMenu();
-        Shell.ShowLessons();
-    }
-
-    /// <summary>Открывает раздел общего меню.</summary>
-    /// <param name="sender">Кнопка «Меню».</param>
-    /// <param name="e">Событие нажатия.</param>
-    /// <remarks>
-    /// Раздел занимает место содержимого: партия и обучение остаются в памяти и не сбрасываются,
-    /// а «О программе» и подтверждение выхода закрываются, чтобы раздел открывался с начала.
-    /// </remarks>
-    private void OnNavMenuClick(object? sender, RoutedEventArgs e)
-    {
-        CloseNetworkLobby();
-        HideAbout();
-        HideGlossary();
-        HideExitConfirm();
-        GameArea?.HideAbortConfirm();
-        GameArea?.CloseMenu();
-        Shell.ShowMenu();
-    }
-
     /// <summary>Игрок выбрал партию с ИИ на главном экране.</summary>
     /// <param name="sender">Главный экран.</param>
     /// <param name="e">Признак выбора.</param>
@@ -628,23 +604,19 @@ public sealed partial class ShellView : UserControl
         _ = sender;
         _ = e;
 
-        AiSetupArea?.Reset(Shell.Game.Settings);
-        Shell.ShowAiSetup();
+        ShowAiSetupWithCurrentSettings();
     }
 
-    /// <summary>Игрок выбрал скин на экране настройки партии с ИИ.</summary>
-    /// <param name="sender">Экран настройки партии.</param>
-    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
+    /// <summary>Открывает экран настройки ИИ с текущими настройками партии.</summary>
     /// <remarks>
-    /// Тему применяет и запоминает модель оболочки (<see cref="ShellViewModel.SelectTheme"/>):
-    /// она же поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
-    /// перекрашивает приложение, экраны и пишет файл оформления. Второго пути смены темы нет.
+    /// Один путь для карточки главного экрана и для «Новой партии» из карточки итога: экран
+    /// настройки сбрасывается к текущим настройкам, чтобы не показать устаревший выбор.
     /// </remarks>
-    private void OnAiSetupThemeRequested(object? sender, ThemeChoice choice)
+    private void ShowAiSetupWithCurrentSettings()
     {
-        _ = sender;
-
-        Shell.SelectTheme(choice);
+        CancelAiSetupStart();
+        AiSetupArea?.Reset(Shell.Game.Settings);
+        Shell.ShowAiSetup();
     }
 
     /// <summary>Игрок вернулся с экрана настройки партии на главный экран.</summary>
@@ -655,6 +627,7 @@ public sealed partial class ShellView : UserControl
         _ = sender;
         _ = e;
 
+        CancelAiSetupStart();
         Shell.ShowHome();
     }
 
@@ -662,16 +635,95 @@ public sealed partial class ShellView : UserControl
     /// <param name="sender">Экран настройки партии.</param>
     /// <param name="settings">Выбранные настройки новой партии.</param>
     /// <remarks>
-    /// Путь тот же, что у «Новой партии» из настроек: выбор записывается в файл, партия
-    /// применяет настройки и начинает первый ход соперника в фоне, а оболочка показывает доску.
+    /// Обработчик только запускает асинхронный путь: пока настройки применяются и сохраняются,
+    /// доска не показывается, а повторные нажатия «Начать партию» игнорируются.
     /// </remarks>
     private void OnAiSetupStartRequested(object? sender, AppSettings settings)
     {
         _ = sender;
 
-        SaveChosenSettings(settings);
-        _ = ViewTasks.RunAsync(() => Shell.Game.ApplySettingsAsync(settings), _log, "Новая партия по настройкам");
-        Shell.ShowGame();
+        if (_aiSetupStarting)
+        {
+            return;
+        }
+
+        _aiSetupStarting = true;
+        var version = ++_aiSetupStartVersion;
+        AiSetupStartTask = ViewTasks.RunAsync(
+            () => StartGameFromSetupAsync(settings, version),
+            _log,
+            "Новая партия по настройкам");
+    }
+
+    /// <summary>Применяет выбранные настройки, сохраняет их и только потом показывает доску.</summary>
+    /// <param name="settings">Выбранные настройки новой партии.</param>
+    /// <param name="version">Поколение старта: уход с экрана делает поздний переход на доску недействительным.</param>
+    /// <returns>Задача старта.</returns>
+    /// <remarks>
+    /// Отдельным методом, а не телом обработчика: проверка без окна ждёт именно его. Переход на
+    /// доску публикуется через <c>Dispatcher.UIThread.Post</c>:
+    /// продолжение после <c>await</c> в UI-контексте гарантией не считается (D-129). Раньше доска
+    /// показывалась сразу, а настройки применялись в фоне — игрок видел партию до применения выбора.
+    /// Назад/Esc во время применения настроек отменяет старт: файл настроек не пишется, доска
+    /// не открывается. Уже начатую внутри <see cref="MainViewModel.ApplySettingsAsync"/> партию
+    /// не откатываем — её прежние настройки и позиция не сохраняются в виде, а откат в модели
+    /// партии менял бы контракт применения настроек.
+    /// </remarks>
+    internal async Task StartGameFromSetupAsync(AppSettings settings, int version)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var completed = false;
+
+        try
+        {
+            var applying = ApplySettings is { } apply
+                ? apply(settings)
+                : Shell.Game.ApplySettingsAsync(settings);
+
+            await applying.ConfigureAwait(true);
+
+            // Пока настройки применялись и считался первый ход, игрок мог нажать «Назад»/Esc:
+            // тогда старт отменён — не сохраняем выбор и не показываем доску.
+            if (version != _aiSetupStartVersion)
+            {
+                return;
+            }
+
+            SaveChosenSettings(settings);
+            completed = true;
+        }
+        finally
+        {
+            // Исключение не должно навсегда оставить экран в состоянии «старт уже идёт».
+            if (!completed && version == _aiSetupStartVersion)
+            {
+                _aiSetupStarting = false;
+            }
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (version != _aiSetupStartVersion)
+            {
+                return;
+            }
+
+            _aiSetupStarting = false;
+
+            // Игрок мог уйти с экрана настройки, пока настройки применялись: тогда не уводим его на доску.
+            if (Shell.IsAiSetupSection)
+            {
+                Shell.ShowGame();
+            }
+        });
+    }
+
+    /// <summary>Отменяет отложенный переход на доску, если игрок ушёл с экрана настройки.</summary>
+    private void CancelAiSetupStart()
+    {
+        _aiSetupStartVersion++;
+        _aiSetupStarting = false;
     }
 
     /// <summary>Сохраняет выбранные настройки и показывает причину отказа, если запись не удалась.</summary>
@@ -716,21 +768,6 @@ public sealed partial class ShellView : UserControl
         Shell.ShowMenu();
     }
 
-    /// <summary>Игрок выбрал скин на главном экране.</summary>
-    /// <param name="sender">Главный экран.</param>
-    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
-    /// <remarks>
-    /// Тему применяет и запоминает оболочка модели (<see cref="ShellViewModel.SelectTheme"/>):
-    /// она же поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
-    /// перекрашивает приложение и пишет файл оформления. Второго пути смены темы нет.
-    /// </remarks>
-    private void OnHomeThemeRequested(object? sender, ThemeChoice choice)
-    {
-        _ = sender;
-
-        Shell.SelectTheme(choice);
-    }
-
     /// <summary>Возвращает игрока на главный экран из общего меню.</summary>
     /// <param name="sender">Вид общего меню.</param>
     /// <param name="e">Признак запроса.</param>
@@ -747,12 +784,15 @@ public sealed partial class ShellView : UserControl
     /// </remarks>
     private void ReturnToHome()
     {
+        CancelAiSetupStart();
         CloseNetworkLobby();
         HideAbout();
         HideGlossary();
         HideExitConfirm();
         HideNetworkLeaveConfirm();
+        GameArea?.HideDetails();
         GameArea?.HideAbortConfirm();
+        GameArea?.HideFinishConfirm();
         GameArea?.CloseSettingsScreen();
         GameArea?.CloseMenu();
         global::GoEngine.App.App.KeepScreenOn = false;
@@ -793,6 +833,25 @@ public sealed partial class ShellView : UserControl
 
         GameArea?.CloseMenu();
         Shell.ShowStudy(StudyPart.Reviews);
+    }
+
+    /// <summary>Игрок нажал «Новая партия» в итоге: открывает настройку ИИ с текущими настройками.</summary>
+    /// <param name="sender">Окно результата.</param>
+    /// <param name="e">Признак запроса.</param>
+    /// <remarks>
+    /// Так «Новая партия» из партии и итога возвращает на экран настройки ИИ, а не перезапускает
+    /// партию со старыми настройками; для сетевой игры остаётся «Выйти из сетевой игры».
+    /// </remarks>
+    private void OnGameNewGameRequested(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        GameArea?.CloseMenu();
+        GameArea?.HideDetails();
+        GameArea?.HideAbortConfirm();
+        GameArea?.HideFinishConfirm();
+        ShowAiSetupWithCurrentSettings();
     }
 
     /// <summary>Открывает «О программе» из раздела «Меню».</summary>
@@ -898,13 +957,9 @@ public sealed partial class ShellView : UserControl
 
         global::GoEngine.App.App.ApplyTheme(choice);
 
-        // Отметка на переключателе скина главного экрана, настройки партии и меню следует за
-        // темой, выбранной где угодно: в меню, настройках партии или на самих этих экранах.
-        HomeArea?.SetTheme(choice);
+        // Выбор оформления живёт только в общем меню; предпросмотру настройки партии тема
+        // нужна, чтобы доска до первого хода выглядела материалом выбранного скина.
         AiSetupArea?.SetTheme(choice);
-        MenuArea?.SetTheme(choice);
-        _networkArea?.SetTheme(choice);
-        UpdateStudyThemeState();
 
         // Тема применена, но отказ записи в файл игрок обязан увидеть в меню: иначе после
         // перезапуска выбор пропадёт, и он не поймёт почему (G1#2).
@@ -921,12 +976,11 @@ public sealed partial class ShellView : UserControl
         MenuArea?.ShowThemeError(reason);
     }
 
-    /// <summary>Отмечает фактический скин, если тема следует за системой.</summary>
+    /// <summary>Обновляет предпросмотр партии, если тема следует за системой.</summary>
     /// <param name="sender">Вид оболочки.</param>
     /// <param name="e">Признак смены темы.</param>
     /// <remarks>
-    /// При явном выборе Light/Dark отметку уже поставил <see cref="OnThemeChanged"/>;
-    /// системная тема меняется по расписанию ОС, и об этом сообщает только это событие.
+    /// Системная тема меняется по расписанию ОС, и об этом сообщает только это событие.
     /// </remarks>
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)
     {
@@ -935,44 +989,7 @@ public sealed partial class ShellView : UserControl
 
         if (Shell.IsSystemTheme)
         {
-            HomeArea?.SetTheme(Shell.Theme);
             AiSetupArea?.SetTheme(Shell.Theme);
-            MenuArea?.SetTheme(Shell.Theme);
-            _networkArea?.SetTheme(Shell.Theme);
-            UpdateStudyThemeState();
-        }
-    }
-
-    /// <summary>Отмечает активный скин на переключателях в шапках обучения и словаря.</summary>
-    private void UpdateStudyThemeState()
-    {
-        var actual = Application.Current?.ActualThemeVariant;
-        var dark = Shell.Theme == ThemeChoice.Dark
-            || (Shell.Theme == ThemeChoice.System && actual == ThemeVariant.Dark);
-
-        _studyThemeCedarButton?.Classes.Set("active", !dark);
-        _studyThemeObsidianButton?.Classes.Set("active", dark);
-        _glossaryThemeCedarButton?.Classes.Set("active", !dark);
-        _glossaryThemeObsidianButton?.Classes.Set("active", dark);
-
-        if (_studyThemeCedarButton is not null)
-        {
-            AutomationProperties.SetItemStatus(_studyThemeCedarButton, dark ? "не выбрано" : "выбрано");
-        }
-
-        if (_studyThemeObsidianButton is not null)
-        {
-            AutomationProperties.SetItemStatus(_studyThemeObsidianButton, dark ? "выбрано" : "не выбрано");
-        }
-
-        if (_glossaryThemeCedarButton is not null)
-        {
-            AutomationProperties.SetItemStatus(_glossaryThemeCedarButton, dark ? "не выбрано" : "выбрано");
-        }
-
-        if (_glossaryThemeObsidianButton is not null)
-        {
-            AutomationProperties.SetItemStatus(_glossaryThemeObsidianButton, dark ? "выбрано" : "не выбрано");
         }
     }
 
@@ -1022,15 +1039,14 @@ public sealed partial class ShellView : UserControl
     private void OnViewSizeChanged(object? sender, SizeChangedEventArgs e) =>
         ApplyLayout(e.NewSize.Width, e.NewSize.Height);
 
-    /// <summary>Показывает настольную или мобильную оболочку по ширине вида.</summary>
+    /// <summary>Передаёт видам раскладку по ширине вида и переключает общие компактные классы.</summary>
     /// <param name="width">Ширина вида.</param>
     /// <param name="height">Высота вида.</param>
     /// <remarks>
-    /// Содержимое у раскладок общее: меняется только обрамление — строка режимов сверху
-    /// или нижняя навигация. Поэтому переключение раскладки не пересоздаёт виды разделов
-    /// и не сбрасывает партию. Раскладку главного экрана выбирает та же ширина:
-    /// у экрана нет своего измерения, чтобы пороги не разошлись. Обрамление показывает
-    /// <see cref="UpdateChrome"/>: на главном экране полоса режимов скрыта.
+    /// Содержимое у раскладок общее: меняется только плотность шапок, вкладок и форм
+    /// подтверждений. Поэтому переключение раскладки не пересоздаёт виды разделов и не сбрасывает
+    /// партию. Раскладку главного экрана выбирает та же ширина: у экрана нет своего измерения,
+    /// чтобы пороги не разошлись.
     /// </remarks>
     private void ApplyLayout(double width, double height)
     {
@@ -1085,8 +1101,6 @@ public sealed partial class ShellView : UserControl
                 : new ColumnDefinitions("Auto,Auto,Auto");
         }
 
-        UpdateChrome();
-
         if (_updateBanner is not null)
         {
             // На телефоне кнопки приглашения крупнее: цель нажатия там — палец, а не курсор.
@@ -1126,7 +1140,7 @@ public sealed partial class ShellView : UserControl
         title?.Classes.Set("compact", compact);
     }
 
-    /// <summary>Показывает выбранный раздел и приводит кнопки в согласованное состояние.</summary>
+    /// <summary>Показывает выбранный раздел и обновляет состояние оболочки.</summary>
     private void UpdateMode()
     {
         if (HomeArea is not null)
@@ -1191,37 +1205,7 @@ public sealed partial class ShellView : UserControl
             MenuArea.IsVisible = Shell.IsMenuSection;
         }
 
-        UpdateChrome();
         SyncModeButtons();
-    }
-
-    /// <summary>Показывает обрамление раскладки с учётом текущего экрана.</summary>
-    /// <remarks>
-    /// На главном экране полоса режимов не нужна: выбор режима уже сделан крупными карточками,
-    /// и вторая строка того же выбора над ними только спорила бы с ними (замечание пользователя
-    /// по скриншоту 2026-11-09). На остальных экранах раскладка прежняя: строка режимов сверху
-    /// на широком окне, нижняя навигация на телефоне.
-    /// </remarks>
-    private void UpdateChrome()
-    {
-        if (_desktopBar is not null)
-        {
-            // На обучении верхнюю строку заменяет общая шапка StudyHeader с возвратом на
-            // главную и сегментами подразделов: вторая строка того же выбора не нужна.
-            // В сетевом лобби свою шапку «← Партия с другом» рисует NetworkLobbyView, поэтому
-            // строка режимов там тоже лишняя.
-            _desktopBar.IsVisible = _layout == LayoutMode.Desktop
-                && !Shell.IsHomeMode
-                && !Shell.IsLessonSection
-                && _networkOverlay?.IsVisible != true;
-        }
-
-        if (_mobileNav is not null)
-        {
-            // Модальная карточка «О программе» перекрывает экран целиком, поэтому на телефоне
-            // нижняя навигация под ней не рисуется и не ловит нажатия; после закрытия возвращается.
-            _mobileNav.IsVisible = _layout == LayoutMode.Mobile && !IsAboutShown;
-        }
     }
 
     /// <summary>Подписывается на системную кнопку «Назад», пока вид показан.</summary>
@@ -1235,14 +1219,25 @@ public sealed partial class ShellView : UserControl
     {
         base.OnAttachedToVisualTree(e);
 
+        var wasSubscribed = _lifecycleSubscribed;
+        SubscribeLifecycle();
+
         if (TopLevel.GetTopLevel(this) is { } top)
         {
             top.BackRequested -= OnBackRequested;
             top.BackRequested += OnBackRequested;
         }
+
+        if (!wasSubscribed)
+        {
+            // После повторного подключения вид догоняет состояние модели: пока он был отсоединён,
+            // подписки сняты и переключения разделов его не обновляли.
+            UpdateMode();
+            ApplyLayout(Bounds.Width, Bounds.Height);
+        }
     }
 
-    /// <summary>Снимает подписку на системную кнопку «Назад».</summary>
+    /// <summary>Снимает подписки на системную кнопку «Назад» и события моделей.</summary>
     /// <param name="e">Признак отключения от дерева видов.</param>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -1250,6 +1245,8 @@ public sealed partial class ShellView : UserControl
         {
             top.BackRequested -= OnBackRequested;
         }
+
+        UnsubscribeLifecycle();
 
         base.OnDetachedFromVisualTree(e);
     }
@@ -1259,18 +1256,34 @@ public sealed partial class ShellView : UserControl
     /// <param name="e">Событие запроса.</param>
     private void OnBackRequested(object? sender, RoutedEventArgs e) => e.Handled = HandleBack();
 
+    /// <inheritdoc />
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        // Esc — та же «Назад», что системный жест на телефоне: закрывает словарь, подтверждение
+        // и возвращает из обучения и задач. Окна и шторки партии закрывает сам BoardView,
+        // и его обработанное событие сюда не доходит.
+        if (!e.Handled && e.Key == Key.Escape && HandleBack())
+        {
+            e.Handled = true;
+        }
+    }
+
     /// <summary>Закрывает верхний открытый слой и говорит, был ли он.</summary>
     /// <returns><c>true</c> — «Назад» обработан видом; <c>false</c> — закрывать нечего.</returns>
     /// <remarks>
     /// <para>
-    /// Порядок обратный открытию: сетевое лобби, подтверждения (выход из игры, выход из сети,
-    /// отмена партии, конец партии), словарь, «О программе», шторка меню партии,
-    /// «Настройка партии», выпадающий список и только потом раздел «Меню» уступает текущему
-    /// экрану. Дальше «Назад» идёт вверх по иерархии экранов, а не закрывает приложение:
-    /// из раздела — на главный экран, с экрана сетевой партии — вопрос «Выйти из сетевой игры?»,
-    /// на главном — подтверждение выхода из игры. Сеть, идущая в фоне с другого раздела,
-    /// иерархию не перебивает. Раньше из раздела кнопка завершала активность Android: игрок
-    /// терял партию, а следующий запуск мог упасть на пересоздании активности.
+    /// Порядок обратный открытию: сетевое лобби, подтверждения оболочки (выход из игры, выход
+    /// из сети), словарь, «О программе», окна и шторка партии (<see cref="BoardView.TryHandleBack"/>:
+    /// подробности, настройки, отмена, конец, меню, карточка итога), выпадающий список и только
+    /// потом раздел «Меню» уступает текущему экрану. Дальше «Назад» идёт вверх по иерархии
+    /// экранов, а не закрывает приложение:
+    /// с экрана настройки партии с ИИ — на главный экран, из обучения и партии — на главный
+    /// экран, с экрана сетевой партии — вопрос «Выйти из сетевой игры?», на главном —
+    /// подтверждение выхода из игры. Сеть, идущая в фоне с другого раздела, иерархию не
+    /// перебивает. Раньше из раздела кнопка завершала активность Android: игрок терял партию,
+    /// а следующий запуск мог упасть на пересоздании активности.
     /// </para>
     /// <para>
     /// Отдельным методом, а не телом обработчика: оконной платформы в тестах нет, верхнего уровня
@@ -1317,31 +1330,8 @@ public sealed partial class ShellView : UserControl
             return true;
         }
 
-        if (GameArea?.IsFinishConfirmShown == true)
+        if (GameArea?.TryHandleBack() == true)
         {
-            GameArea.HideFinishConfirm();
-
-            return true;
-        }
-
-        if (GameArea?.IsAbortConfirmShown == true)
-        {
-            GameArea.HideAbortConfirm();
-
-            return true;
-        }
-
-        if (GameArea?.IsMenuShown == true)
-        {
-            GameArea.CloseMenu();
-
-            return true;
-        }
-
-        if (GameArea?.IsSettingsShown == true)
-        {
-            GameArea.CloseSettingsScreen();
-
             return true;
         }
 
@@ -1361,6 +1351,15 @@ public sealed partial class ShellView : UserControl
         {
             // «Меню» — не экран приложения: закрываем его и возвращаем игрока туда, где он был.
             Shell.CloseMenu();
+
+            return true;
+        }
+
+        if (Shell.IsAiSetupSection)
+        {
+            // Настройка партии — шаг перед главным экраном: «Назад» не должен начинать партию
+            // со старыми настройками, а возвращает к выбору карточек.
+            ReturnToHome();
 
             return true;
         }
@@ -1402,22 +1401,7 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    /// <summary>Режим «Партия с другом» в верхней строке: открывает лобби.</summary>
-    /// <param name="sender">Кнопка режима.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnNetworkModeClick(object? sender, RoutedEventArgs e)
-    {
-        if (_networkOverlay?.IsVisible == true)
-        {
-            // Кнопка ToggleButton уже сняла галочку кликом; возвращаем подсветку.
-            SyncModeButtons();
-            return;
-        }
-
-        ShowNetworkLobby();
-    }
-
-    /// <summary>Открывает сетевое лобби: используется карточкой главного экрана и меню окна.</summary>
+    /// <summary>Открывает сетевое лобби карточкой главного экрана.</summary>
     /// <remarks>
     /// Лобби — не режим оболочки, а слой поверх содержимого: игрок может открыть его с любого
     /// экрана, а закрыв — вернуться туда, откуда пришёл (<see cref="OnNetworkClosed"/>).
@@ -1445,11 +1429,9 @@ public sealed partial class ShellView : UserControl
         {
             // Зависимости явные: модель партии и генератор оболочки, без скрытого общего генератора.
             _networkArea = new NetworkLobbyView(new NetworkLobbyViewModel(Shell.Game, Shell.Random));
-            _networkArea.SetTheme(Shell.Theme);
             _networkArea.ApplyLayout(Bounds.Width);
             _networkArea.Closed += OnNetworkClosed;
             _networkArea.BackRequested += OnNetworkBackRequested;
-            _networkArea.ThemeRequested += OnNetworkThemeRequested;
             _networkHostPanel.Children.Add(_networkArea);
         }
 
@@ -1457,7 +1439,6 @@ public sealed partial class ShellView : UserControl
         _networkReturnHome = Shell.IsHomeSection;
         _networkReturnStudy = Shell.IsLessonMode ? Shell.SelectedStudy : null;
         _networkOverlay.IsVisible = true;
-        UpdateChrome();
         SyncModeButtons();
 
         if (_networkArea is { } networkArea)
@@ -1475,21 +1456,6 @@ public sealed partial class ShellView : UserControl
         _ = e;
 
         CloseNetworkLobbyByBack();
-    }
-
-    /// <summary>Игрок выбрал скин в шапке лобби.</summary>
-    /// <param name="sender">Вид лобби.</param>
-    /// <param name="choice">Светлый кедр или тёмный обсидиан.</param>
-    /// <remarks>
-    /// Тему применяет и запоминает модель оболочки (<see cref="ShellViewModel.SelectTheme"/>):
-    /// она поднимает <see cref="ShellViewModel.ThemeChanged"/>, а <see cref="OnThemeChanged"/>
-    /// перекрашивает приложение, экраны и пишет файл оформления. Второго пути смены темы нет.
-    /// </remarks>
-    private void OnNetworkThemeRequested(object? sender, ThemeChoice choice)
-    {
-        _ = sender;
-
-        Shell.SelectTheme(choice);
     }
 
     /// <summary>Лобби закрылось: партия началась или игрок вышел.</summary>
@@ -1580,7 +1546,6 @@ public sealed partial class ShellView : UserControl
         _networkArea = null;
         area.Closed -= OnNetworkClosed;
         area.BackRequested -= OnNetworkBackRequested;
-        area.ThemeRequested -= OnNetworkThemeRequested;
         _networkHostPanel?.Children.Remove(area);
         return area;
     }
@@ -1617,7 +1582,6 @@ public sealed partial class ShellView : UserControl
             _networkOverlay.IsVisible = false;
         }
 
-        UpdateChrome();
         SyncModeButtons();
     }
 
@@ -1628,7 +1592,7 @@ public sealed partial class ShellView : UserControl
         {
             if (!Shell.Game.IsNetworkGame)
             {
-                // Из сети вышли другим путём (меню/Desktop/итог): подтверждение выхода
+                // Из сети вышли другим путём (меню/итог): подтверждение выхода
                 // больше не актуально и не должно висеть поверх экрана.
                 HideNetworkLeaveConfirm();
             }
@@ -1655,36 +1619,10 @@ public sealed partial class ShellView : UserControl
 
     private void SyncModeButtons()
     {
-        // Пока идёт сетевая партия, режим «Партия с другом» остаётся выбранным, даже когда
-        // лобби уже закрылось: иначе строка режимов врёт, что идёт партия с ИИ.
+        // Состояние сетевого раздела читают модель и проверки: лобби открыто или идёт сетевая
+        // партия. Дублирующих кнопок режимов в оболочке больше нет — навигация только с главной.
         var networkOpen = _networkOverlay?.IsVisible == true || Shell.Game.IsNetworkGame;
         Shell.SetNetworkSection(networkOpen);
-
-        if (_gameButton is not null)
-        {
-            _gameButton.IsChecked = !networkOpen && Shell.IsGameMode;
-        }
-
-        if (_lessonButton is not null)
-        {
-            _lessonButton.IsChecked = !networkOpen && Shell.IsLessonMode;
-        }
-
-        if (_networkModeButton is not null)
-        {
-            _networkModeButton.IsChecked = networkOpen;
-        }
-
-        var lobbyOpen = _networkOverlay?.IsVisible == true;
-        if (this.FindControl<TextBlock>("ModeHintText") is { } hint)
-        {
-            hint.IsVisible = !lobbyOpen;
-        }
-
-        if (this.FindControl<TextBlock>("NetworkModeHintText") is { } networkHint)
-        {
-            networkHint.IsVisible = lobbyOpen;
-        }
     }
 
     /// <summary>Уходит из лобби перед переключением на другой раздел.</summary>

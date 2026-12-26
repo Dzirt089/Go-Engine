@@ -21,13 +21,13 @@
 
   <!-- Кнопка действия в шторке и на экране настроек телефона: «Сохранить», «Загрузить»,
        «Настройки», «Назад». Высота 48 — палец; отступы у всех кнопок ряда одинаковые,
-       иначе ряд выглядит рваным. -->
+       иначе ряд выглядит рваным. Радиус не переопределяется: у ролей один радиус 12
+       на обеих платформах, иначе безусловное правило превращало настольные кнопки в 8. -->
   <Style Selector="Button.app-action">
     <Setter Property="MinHeight" Value="{DynamicResource AppMobileTapTarget}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="{DynamicResource AppMobilePaddingAction}" />
     <Setter Property="FontSize" Value="{DynamicResource AppMobileFontBody}" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSmall}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -39,7 +39,6 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="{DynamicResource AppMobilePaddingAction}" />
     <Setter Property="FontSize" Value="{DynamicResource AppMobileFontBody}" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSmall}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -101,11 +100,11 @@
     <Setter Property="FontSize" Value="{DynamicResource AppFontDisplayMobile}" />
   </Style>
 
-  <!-- Сегменты на телефоне по макету: .segmented — радиус 12 и padding 3, .seg-btn — 12px.
-       Файл подключается после UiStyles, но для обеих платформ, поэтому телефонные значения
-       включаются классом compact (его ставит вид на Border.app-segmented или на саму кнопку
-       по ширине экрана, как у TextBlock.app-title.compact): иначе настольные сегменты тоже
-       стали бы 12/12/3 вместо 13/14/4. -->
+  <!-- Сегменты на телефоне по макету: .segmented — радиус 12 и padding 3, вложенный .seg-btn —
+       концентрический радиус 9 (12 − 3) и кегль 12. Файл подключается после UiStyles, но для
+       обеих платформ, поэтому телефонные значения включаются классом compact (его ставит вид
+       на Border.app-segmented или на саму кнопку по ширине экрана, как у TextBlock.app-title.compact):
+       иначе настольные сегменты тоже стали бы 12/9/3 вместо 14/10/4. -->
   <Style Selector="Border.app-segmented.compact">
     <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
     <Setter Property="Padding" Value="3" />
@@ -113,27 +112,30 @@
 
   <Style Selector="Border.app-segmented.compact Button.app-seg-btn">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
   </Style>
 
   <Style Selector="Border.app-segmented.compact ToggleButton.app-seg-btn">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
   </Style>
 
   <Style Selector="Button.app-seg-btn.compact">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
   </Style>
 
   <Style Selector="ToggleButton.app-seg-btn.compact">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
   </Style>
 
   <!-- Главное действие телефона: пас и «Посчитать». Размеры те же, что у кнопок действия, —
-       палец не должен искать мелкую кнопку среди крупных. -->
+       палец не должен искать мелкую кнопку среди крупных; радиус общий 12 из UiStyles. -->
   <Style Selector="Button.app-primary">
     <Setter Property="MinHeight" Value="{DynamicResource AppMobileTapTarget}" />
     <Setter Property="Padding" Value="{DynamicResource AppMobilePaddingPrimary}" />
     <Setter Property="FontSize" Value="{DynamicResource AppMobileFontBody}" />
-    <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSmall}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />

@@ -214,31 +214,31 @@ public sealed class HomeViewStyleTests
     }
 
     [Fact]
-    public void Кнопки_Скина_Не_Меньше_48()
+    public void На_Главном_Нет_Переключателя_Скина_В_Разметке()
     {
-        var skin = StyleBlock("Button.skin-swatch");
-        var width = double.Parse(Value(skin, "Width"), CultureInfo.InvariantCulture);
-        var height = double.Parse(Value(skin, "Height"), CultureInfo.InvariantCulture);
-
-        Assert.True(width >= 48, $"ширина кнопки скина {width} меньше 48");
-        Assert.True(height >= 48, $"высота кнопки скина {height} меньше 48");
+        Assert.DoesNotContain("skin-switch", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("skin-swatch", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("skin-drop", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("SkinCedarButton", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("SkinObsidianButton", Markup, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Активный_Скин_Выделяется_Рамкой_Акцента()
+    public void На_Главном_Нет_Подписи_О_Двух_Скинах_В_Разметке()
     {
-        var active = StyleBlock("Button.skin-swatch.active Border.skin-drop");
-
-        Assert.Equal("{DynamicResource AppAccentBrush}", Value(active, "BorderBrush"));
-        Assert.Equal("2", Value(active, "BorderThickness"));
+        Assert.DoesNotContain("HomeFootText", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("home-foot-text", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("один стиль на всю игру", Markup, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Скины_Берут_Кисти_Из_Темы()
+    public void Знак_Бренда_Берёт_Кисти_Из_Токенов_Темы()
     {
-        Assert.Contains("AppSkinCedarBrush", Markup, StringComparison.Ordinal);
-        Assert.Contains("AppSkinObsidianBrush", Markup, StringComparison.Ordinal);
+        // Токены скинов (AppSkinCedarBrush/AppSkinObsidianBrush) остаются в UiTheme.axaml,
+        // но главный экран больше не показывает переключатель и не дублирует их.
         Assert.Contains("AppStoneBrush", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("AppSkinCedarBrush", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("AppSkinObsidianBrush", Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -254,6 +254,14 @@ public sealed class HomeViewStyleTests
     {
         // Тестовая среда без платформы падает на ICursorFactory, поэтому курсор в стилях не задаётся.
         Assert.DoesNotContain("Cursor", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Компактная_Иконка_Берёт_Радиус_Из_Токена()
+    {
+        var icon = StyleBlock("Button.home-card.compact Border.home-card-icon");
+
+        Assert.Equal("{DynamicResource AppRadiusSmall}", Value(icon, "CornerRadius"));
     }
 
     [Fact]

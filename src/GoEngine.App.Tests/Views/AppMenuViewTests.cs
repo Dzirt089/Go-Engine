@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,11 +16,12 @@ namespace GoEngine.App.Tests;
 /// <summary>Тесты общего меню приложения по макету menu: шапка, карточка, оформление, справка, словарь и выход.</summary>
 /// <remarks>
 /// <para>
-/// Меню — верхняя полоса с возвратом на главную, заголовком «Меню» и переключателем скина,
-/// ниже карточка по центру с заголовком «Меню», сегментом «Оформление» из трёх вариантов,
-/// строками-пунктами «О программе», «Словарь терминов» и «Выход» и подвалом с версией и
-/// подписью об офлайн-игре. Старые секции «Экран» и «Партия с другом» удалены вместе со своими
-/// строками: выбор экрана живёт на главном экране и в навигации, а меню — про приложение.
+/// Меню — верхняя полоса с возвратом на главную и заголовком «Меню», ниже карточка по центру
+/// с заголовком «Меню», единственным сегментом «Оформление» из трёх вариантов, строками-пунктами
+/// «О программе», «Словарь терминов» и «Выход» и подвалом с версией и подписью об офлайн-игре.
+/// Переключателя скина в шапке нет: сегмент в карточке — единственное место выбора оформления.
+/// Старые секции «Экран» и «Партия с другом» удалены вместе со своими строками: выбор экрана
+/// живёт на главном экране, а меню — про приложение.
 /// </para>
 /// <para>
 /// «О программе», словарь и подтверждение выхода перекрывают оболочку целиком, поэтому вид
@@ -27,24 +30,42 @@ namespace GoEngine.App.Tests;
 /// </remarks>
 public sealed class AppMenuViewTests
 {
+    /// <summary>Ожидаемый единственный набор кнопок выбора темы в меню.</summary>
+    private static readonly string[] ThemeButtonNames =
+        ["ThemeAutoButton", "ThemeCedarButton", "ThemeObsidianButton"];
+
     [Fact]
-    public void Меню_Показывает_Верхнюю_Полосу_С_Возвратом_И_Переключателем_Скина()
+    public void Меню_Показывает_Верхнюю_Полосу_С_Возвратом_И_Заголовком_Без_Скина()
     {
         var (view, _) = Create();
 
         var bar = view.FindControl<Border>("MenuTopBar")!;
         var back = view.FindControl<Button>("MenuBackButton")!;
         var title = view.FindControl<TextBlock>("MenuShellTitle")!;
-        var cedar = view.FindControl<Button>("SkinCedarButton")!;
-        var obsidian = view.FindControl<Button>("SkinObsidianButton")!;
 
         Assert.Contains("menu-topbar", bar.Classes);
         Assert.Equal("Назад", AutomationProperties.GetName(back));
         Assert.Contains("app-icon-btn", back.Classes);
         Assert.Equal("Меню", title.Text);
         Assert.Contains("menu-shell-title", title.Classes);
-        Assert.Equal("Тёплый кедр", AutomationProperties.GetName(cedar));
-        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian));
+        Assert.Null(view.FindControl<Button>("SkinCedarButton"));
+        Assert.Null(view.FindControl<Button>("SkinObsidianButton"));
+    }
+
+    [Fact]
+    public void В_Меню_Ровно_Один_Набор_Кнопок_Темы()
+    {
+        var (view, _) = Create();
+        var buttons = view.GetLogicalDescendants().OfType<Button>().ToArray();
+        var themeButtons = buttons
+            .Where(button => button.Name?.StartsWith("Theme", StringComparison.Ordinal) == true)
+            .Select(button => button.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(ThemeButtonNames, themeButtons);
+        Assert.DoesNotContain(buttons, button => button.Name?.Contains("Skin", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(buttons, button => button.Classes.Contains("skin-swatch"));
     }
 
     [Fact]
@@ -57,37 +78,6 @@ public sealed class AppMenuViewTests
         Click(view.FindControl<Button>("MenuBackButton")!);
 
         Assert.True(requested);
-    }
-
-    [Fact]
-    public void Капли_Скина_Выбирают_Светлое_И_Тёмное_Оформление()
-    {
-        var (view, shell) = Create();
-        ThemeChoice? selected = null;
-        shell.ThemeChanged += (_, choice) => selected = choice;
-
-        Click(view.FindControl<Button>("SkinCedarButton")!);
-        Assert.Equal(ThemeChoice.Light, selected);
-
-        selected = null;
-        Click(view.FindControl<Button>("SkinObsidianButton")!);
-        Assert.Equal(ThemeChoice.Dark, selected);
-    }
-
-    [Fact]
-    public void Капли_Скина_Отмечают_Текущую_Тему()
-    {
-        var (view, _) = Create();
-
-        view.SetTheme(ThemeChoice.Dark);
-
-        Assert.Contains("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
-        Assert.DoesNotContain("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
-
-        view.SetTheme(ThemeChoice.Light);
-
-        Assert.Contains("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.DoesNotContain("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
     }
     [Fact]
     public void Меню_Показывает_Карточку_С_Заголовком()
@@ -103,6 +93,22 @@ public sealed class AppMenuViewTests
         Assert.Equal(VerticalAlignment.Center, card.VerticalAlignment);
         Assert.Equal("Меню", title.Text);
         Assert.Contains("app-title", title.Classes);
+    }
+
+    [Fact]
+    public void Строки_Меню_Имеют_Нормальный_Горизонтальный_Отступ()
+    {
+        var directory = Path.GetDirectoryName(typeof(AppMenuViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "AppMenuView.axaml"));
+        var match = Regex.Match(
+            markup,
+            "<Style\\s+Selector=\"Button\\.app-menu-row\\.menu-item\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(match.Success, "в меню нет стиля строки-пункта");
+        Assert.Contains("Property=\"Padding\" Value=\"14,0\"", match.Groups["body"].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value=\"2,0\"", match.Groups["body"].Value, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -5,7 +5,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
-using Avalonia.Styling;
 using GoEngine.App.Services;
 using GoEngine.App.Services.Updates;
 using GoEngine.App.Views;
@@ -16,10 +15,10 @@ namespace GoEngine.App.Tests;
 /// <summary>Тесты главного экрана: верхняя полоса, заголовок и четыре карточки выбора.</summary>
 /// <remarks>
 /// <para>
-/// Экран не принимает решений: карточки и переключатель скина только поднимают события, а раздел
-/// и тему показывает оболочка. Поэтому здесь проверяются сами элементы, события выбора,
-/// доступность и раскладка в размеры телефона (360) и настольного окна (920), без окна
-/// и графической платформы.
+/// Экран не принимает решений: карточки только поднимают события, а раздел показывает оболочка.
+/// Поэтому здесь проверяются сами элементы, события выбора, доступность и раскладка в размеры
+/// телефона (360) и настольного окна (920), без окна и графической платформы. Переключателя
+/// скина на главной нет — выбор оформления живёт только в общем меню.
 /// </para>
 /// <para>
 /// «Меню» — такая же карточка в сетке, как режимы, без отдельной нижней кнопки: на рабочем
@@ -101,104 +100,34 @@ public sealed class HomeViewTests
     }
 
     [Fact]
-    public void Подвал_Показывает_Подпись_Двух_Скинов()
+    public void На_Главном_Экране_Нет_Подписи_О_Скинах()
     {
         var home = new HomeView();
 
-        Assert.Equal(
-            "Тёплый кедр ↔ Обсидиан и нефрит · один стиль на всю игру",
-            home.FindControl<TextBlock>("HomeFootText")!.Text);
-    }
-
-    [Theory]
-    [InlineData("SkinCedarButton", "Тёплый кедр")]
-    [InlineData("SkinObsidianButton", "Обсидиан и нефрит")]
-    public void Кнопка_Скина_Озвучена_Для_Экранного_Диктора(string buttonName, string expectedName)
-    {
-        var home = new HomeView();
-        var button = home.FindControl<Button>(buttonName);
-
-        Assert.NotNull(button);
-        Assert.Equal(expectedName, AutomationProperties.GetName(button));
+        Assert.Null(home.FindControl<TextBlock>("HomeFootText"));
+        Assert.DoesNotContain(
+            home.GetLogicalDescendants().OfType<TextBlock>(),
+            text => (text.Text ?? string.Empty).Contains("один стиль на всю игру", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Клик_По_Кедру_Просит_Светлую_Тему()
+    public void На_Главном_Экране_Нет_Кнопок_Скина()
     {
         var home = new HomeView();
-        ThemeChoice? reported = null;
-        home.ThemeRequested += (_, choice) => reported = choice;
+        var buttons = home.GetLogicalDescendants().OfType<Button>().ToArray();
 
-        Click(home.FindControl<Button>("SkinCedarButton")!);
-
-        Assert.Equal(ThemeChoice.Light, reported);
-    }
-
-    [Fact]
-    public void Клик_По_Обсидиану_Просит_Тёмную_Тему()
-    {
-        var home = new HomeView();
-        ThemeChoice? reported = null;
-        home.ThemeRequested += (_, choice) => reported = choice;
-
-        Click(home.FindControl<Button>("SkinObsidianButton")!);
-
-        Assert.Equal(ThemeChoice.Dark, reported);
-    }
-
-    [Fact]
-    public void Светлая_Тема_Отмечает_Кедр()
-    {
-        var home = new HomeView();
-
-        home.SetTheme(ThemeChoice.Light);
-
-        Assert.Contains("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
-    }
-
-    [Fact]
-    public void Тёмная_Тема_Отмечает_Обсидиан()
-    {
-        var home = new HomeView();
-
-        home.SetTheme(ThemeChoice.Dark);
-
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
-    }
-
-    [Fact]
-    public void Системная_Светлая_Тема_Отмечает_Кедр()
-    {
-        var home = new HomeView();
-
-        home.SetTheme(ThemeChoice.System, ThemeVariant.Light);
-
-        Assert.Contains("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
-    }
-
-    [Fact]
-    public void Системная_Тёмная_Тема_Отмечает_Обсидиан()
-    {
-        var home = new HomeView();
-
-        home.SetTheme(ThemeChoice.System, ThemeVariant.Dark);
-
-        Assert.DoesNotContain("active", home.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.Contains("active", home.FindControl<Button>("SkinObsidianButton")!.Classes);
+        Assert.Null(home.FindControl<Button>("SkinCedarButton"));
+        Assert.Null(home.FindControl<Button>("SkinObsidianButton"));
+        Assert.DoesNotContain(buttons, button => button.Classes.Contains("skin-swatch"));
+        Assert.Equal(4, buttons.Length);
     }
 
     [Fact]
     public void Главный_Экран_Показывает_Ровно_Четыре_Карточки()
     {
         var home = Layout(PhoneWidth);
-        var cards = home
-            .GetLogicalDescendants()
-            .OfType<Button>()
-            .Where(button => button.Classes.Contains("home-card"))
-            .ToArray();
+        var buttons = home.GetLogicalDescendants().OfType<Button>().ToArray();
+        var cards = buttons.Where(button => button.Classes.Contains("home-card")).ToArray();
 
         Assert.NotNull(home.FindControl<Button>("AiCard"));
         Assert.NotNull(home.FindControl<Button>("NetworkCard"));
@@ -206,6 +135,7 @@ public sealed class HomeViewTests
         Assert.NotNull(home.FindControl<Button>("MenuCard"));
         Assert.Null(home.FindControl<Button>("ProblemCard"));
         Assert.Equal(4, cards.Length);
+        Assert.Equal(4, buttons.Length);
     }
 
     [Theory]

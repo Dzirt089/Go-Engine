@@ -99,7 +99,6 @@
             <Border x:Name="VerdictChip"
                     Classes="verdict-chip"
                     BorderThickness="1"
-                    CornerRadius="999"
                     HorizontalAlignment="Left"
                     IsVisible="{Binding HasVerdictChip}"
                     AutomationProperties.Name="{Binding VerdictChipText}">
@@ -159,7 +158,8 @@
               </StackPanel>
             </Border>
 
-            <!-- Полный вердикт хода без обрезки и многоточия: его можно дочитать целиком. -->
+            <!-- Полный вердикт хода без обрезки и многоточия: его можно дочитать целиком,
+                 даже если закреплённая полоса ниже обрезала строку. -->
             <TextBlock x:Name="Verdict"
                        Text="{Binding Verdict}"
                        IsVisible="{Binding HasVerdict}"
@@ -175,8 +175,9 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Вердикт и управление: эта часть не прокручивается. Строка вердикта показывает
-             полный текст с переносом, без MaxLines и многоточия. -->
+        <!-- Вердикт и управление: эта часть не прокручивается. В закреплённой полосе вердикт
+             занимает не больше двух строк с многоточием (docs/03-application.md:194-195), чтобы
+             длинный разбор не вытеснял кнопки; полный текст — выше, в прокрутке. -->
         <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,8,0,0">
 
           <Border x:Name="VerdictBar"
@@ -187,6 +188,8 @@
             <TextBlock x:Name="VerdictPinned"
                        Text="{Binding Verdict}"
                        TextWrapping="Wrap"
+                       MaxLines="2"
+                       TextTrimming="CharacterEllipsis"
                        AutomationProperties.LiveSetting="Polite"
                        FontSize="{DynamicResource AppFontCaption}"
                        FontWeight="SemiBold" />

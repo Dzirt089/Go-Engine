@@ -2,11 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="GoEngine.App.Views.SettingsView">
 
-  <!-- Настройки по макету `design/game-redesign-prototype.html` (модальное окно `settings`):
-       один ScrollViewer с секциями «Оформление», «Партия» и «Материал доски» вместо вкладок.
-       Тот же вид показывают настольное окно (SettingsWindow) и модальная карточка партии
-       (BoardView): логика одна. «Сохранить» применяет выбор, «Отмена» закрывает без изменений;
-       тема, система подсчёта и звук действуют сразу — их откат делает хозяин вида по снимку. -->
+  <!-- Короткие настройки партии: только «Звук ходов» и «Материал доски» да «Отмена»/«Сохранить».
+       Поля настройки ИИ (доска, уровень, цвет, коми, подсчёт) живут на экране настройки ИИ,
+       выбор оформления — только в общем меню. Тот же вид показывает встроенный оверлей партии
+       (BoardView) и настольное окно SettingsWindow: логика одна. -->
   <UserControl.Styles>
     <!-- Подпись секции по макетному .section-label: 11 px, прописные, трекинг .1em
          (1.1 DIP при кегле 11). Текст прописными задан в разметке: у Avalonia TextBlock
@@ -25,137 +24,20 @@
     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="20,18" Spacing="18">
 
-        <!-- Оформление: сегменты «Авто / Тёплый кедр / Обсидиан» и подпись про системную тему. -->
-        <StackPanel Spacing="8">
-          <TextBlock x:Name="ThemeSectionLabel"
-                     Classes="app-section"
-                     Text="ОФОРМЛЕНИЕ"
-                     Margin="0" />
-          <Border x:Name="ThemeSegments"
-                  Classes="app-segmented"
-                  AutomationProperties.Name="Оформление">
-            <Grid ColumnDefinitions="*,*,*">
-              <Button x:Name="ThemeSystemButton"
-                      Grid.Column="0"
-                      Content="Авто"
-                      AutomationProperties.Name="Оформление: Авто"
-                      Classes="app-seg-btn"
-                      Margin="0,0,2,0" />
-              <Button x:Name="ThemeLightButton"
-                      Grid.Column="1"
-                      Content="Тёплый кедр"
-                      AutomationProperties.Name="Оформление: Тёплый кедр"
-                      Classes="app-seg-btn"
-                      Margin="2,0,2,0" />
-              <Button x:Name="ThemeDarkButton"
-                      Grid.Column="2"
-                      Content="Обсидиан"
-                      AutomationProperties.Name="Оформление: Обсидиан"
-                      Classes="app-seg-btn"
-                      Margin="2,0,0,0" />
-            </Grid>
-          </Border>
-          <TextBlock x:Name="ThemeCaption"
-                     Classes="app-label"
-                     TextWrapping="Wrap"
-                     Text="Авто: светлая тема — кедр, тёмная — обсидиан" />
-        </StackPanel>
-
-        <!-- Партия: чем играем, звук и система подсчёта. Подсказки про коми, цвет и уровень
-             сохранены: первые настройки новичка должны объясняться (находки QA L2, L3, L8). -->
-        <StackPanel Spacing="10">
-          <TextBlock x:Name="GameSectionLabel"
-                     Classes="app-section"
-                     Text="ПАРТИЯ"
-                     Margin="0" />
-
-          <TextBlock Text="Размер доски" FontWeight="SemiBold" />
-          <ComboBox x:Name="SizeBox"
-                    AutomationProperties.Name="Размер доски"
-                    HorizontalAlignment="Stretch"
-                    MinHeight="48" />
-
-          <TextBlock Text="Уровень AI" FontWeight="SemiBold" />
-          <ComboBox x:Name="LevelBox"
-                    AutomationProperties.Name="Уровень AI"
-                    HorizontalAlignment="Stretch"
-                    MinHeight="48"
-                    ToolTip.Tip="Кю и дан — сила соперника: с загруженной нейросетью ранги откалиброваны под выбранную доску, без неё — перебор и номинальные ранги. Меньше кю — сильнее, 30 кю — самый слабый; 1 кю сильнее 10 кю, дан сильнее любого кю." />
-          <TextBlock x:Name="LevelHintText"
-                     Classes="app-label"
-                     TextWrapping="Wrap"
-                     Text="Кю и дан — сила соперника: с загруженной нейросетью ранги откалиброваны под выбранную доску, без неё — перебор и номинальные ранги. 30 кю — самый слабый, 1 кю сильнее 10 кю, дан сильнее любого кю. «Нейросеть» — соперник оценивает позицию обученной сетью, «перебор» — считает варианты ходы за ходом." />
-
-          <TextBlock Text="Мой цвет" FontWeight="SemiBold" />
-          <ComboBox x:Name="ColorBox"
-                    AutomationProperties.Name="Мой цвет"
-                    HorizontalAlignment="Stretch"
-                    MinHeight="48" />
-          <TextBlock x:Name="ColorHintText"
-                     Classes="app-label"
-                     TextWrapping="Wrap"
-                     Text="Вы играете этим цветом, соперник — противоположным. Первыми всегда ходят чёрные." />
-
-          <TextBlock Text="Коми" FontWeight="SemiBold" />
-          <NumericUpDown x:Name="KomiBox"
-                         AutomationProperties.Name="Коми"
-                         Minimum="0"
-                         Maximum="20"
-                         Increment="0.5"
-                         FormatString="0.0"
-                         MinHeight="48"
-                         HorizontalAlignment="Stretch"
-                         ToolTip.Tip="Коми — компенсация белым за то, что чёрные ходят первыми" />
-          <TextBlock x:Name="KomiHintText"
-                     Classes="app-label"
-                     TextWrapping="Wrap"
-                     Text="Коми — компенсация белым за то, что чёрные ходят первыми: эти очки прибавляются белым при подсчёте. Для 9×9 обычно 5.5." />
-
-          <!-- Звук ходов: переключатель-пилюля макета. Цель нажатия — 48 DIP (D-158). -->
-          <ToggleButton x:Name="SoundBox"
-                        Classes="app-switch"
-                        AutomationProperties.Name="Звук ходов"
-                        MinHeight="48"
-                        HorizontalAlignment="Stretch"
-                        IsChecked="True">
-            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-              <TextBlock Text="Звук ходов" VerticalAlignment="Center" />
-              <Border Grid.Column="1" Classes="app-switch-track" VerticalAlignment="Center">
-                <Border Classes="app-switch-knob" />
-              </Border>
-            </Grid>
-          </ToggleButton>
-
-          <TextBlock x:Name="ScoringSectionLabel"
-                     Classes="app-section"
-                     Text="СИСТЕМА ПОДСЧЁТА"
-                     Margin="0" />
-          <Border x:Name="ScoringSegments"
-                  Classes="app-segmented"
-                  AutomationProperties.Name="Система подсчёта">
-            <Grid ColumnDefinitions="*,*">
-              <Button x:Name="ScoringJapaneseButton"
-                      Grid.Column="0"
-                      Content="Японская"
-                      AutomationProperties.Name="Система подсчёта: Японская"
-                      Classes="app-seg-btn"
-                      Margin="0,0,2,0" />
-              <Button x:Name="ScoringChineseButton"
-                      Grid.Column="1"
-                      Content="Китайская"
-                      AutomationProperties.Name="Система подсчёта: Китайская"
-                      Classes="app-seg-btn"
-                      Margin="2,0,0,0" />
-            </Grid>
-          </Border>
-          <TextBlock x:Name="ScoringHintText" Classes="app-label" TextWrapping="Wrap" />
-
-          <TextBlock x:Name="NewGameHintText"
-                     Classes="app-label"
-                     TextWrapping="Wrap"
-                     Margin="0,4,0,0"
-                     Text="«Сохранить» применяет выбор: уровень AI начинает играть со следующего хода соперника, а новый размер доски, цвет или коми начинают новую партию. Система подсчёта, звук и оформление действуют сразу; «Отмена» возвращает их к прежним значениям и закрывает настройки, ничего не меняя." />
-        </StackPanel>
+        <!-- Звук ходов: переключатель-пилюля макета. Цель нажатия — 48 DIP (D-158). -->
+        <ToggleButton x:Name="SoundBox"
+                      Classes="app-switch"
+                      AutomationProperties.Name="Звук ходов"
+                      MinHeight="48"
+                      HorizontalAlignment="Stretch"
+                      IsChecked="True">
+          <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <TextBlock Text="Звук ходов" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="app-switch-track" VerticalAlignment="Center">
+              <Border Classes="app-switch-knob" />
+            </Border>
+          </Grid>
+        </ToggleButton>
 
         <!-- Материал доски: необязательное переопределение темы. Выбор применяется по «Сохранить». -->
         <StackPanel Spacing="8">
@@ -202,12 +84,16 @@
                 Grid.Column="0"
                 Content="Отмена"
                 Classes="app-ghost"
-                Margin="0,0,4,0" />
+                Margin="0,0,4,0"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center" />
         <Button x:Name="SaveButton"
                 Grid.Column="1"
                 Content="Сохранить"
                 Classes="app-primary"
                 Margin="4,0,0,0"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
                 IsDefault="True" />
       </Grid>
     </Border>

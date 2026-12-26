@@ -17,15 +17,15 @@ namespace GoEngine.App.Views;
 /// настроек в самом виде нет.
 /// </para>
 /// <para>
-/// Это раздел «Меню» нижней навигации телефона. Всё, что здесь есть, принадлежит приложению,
-/// а не партии: оформление, справка, словарь, сведения о сборке и выход. Меню партии и
-/// «Настройка партии» живут в разделе «Партия» — они действуют на партию (замечание пользователя
-/// 2026-10-06; <c>DECISIONS.md</c>, D-075).
+/// Это раздел общего меню приложения, открываемый карточкой «Меню» главного экрана. Всё, что
+/// здесь есть, принадлежит приложению, а не партии: оформление, справка, словарь, сведения
+/// о сборке и выход. Меню партии и «Настройка партии» живут в разделе «Партия» — они действуют
+/// на партию (замечание пользователя 2026-10-06; <c>DECISIONS.md</c>, D-075).
 /// </para>
 /// <para>
-/// Своих решений вид не принимает: возврат на главную, выбор темы, «О программе», словарь и
-/// выход — события или вызовы модели оболочки. Экраны поверх оболочки показывает она
-/// (<see cref="ShellView"/>), а вид только сообщает о нажатии.
+/// Сегмент «Оформление» в теле карточки — единственный переключатель темы во всей игре:
+/// из шапок экранов дубли убраны. Своих решений вид не принимает: возврат на главную, выбор
+/// темы, «О программе», словарь и выход — события или вызовы модели оболочки.
 /// </para>
 /// </remarks>
 public sealed partial class AppMenuView : UserControl
@@ -45,8 +45,6 @@ public sealed partial class AppMenuView : UserControl
     private readonly TextBlock? _title;
     private readonly Border? _segments;
     private readonly TextBlock? _obsidianLabel;
-    private readonly Button? _skinCedarButton;
-    private readonly Button? _skinObsidianButton;
 
     /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
     private bool _layoutApplied;
@@ -72,8 +70,6 @@ public sealed partial class AppMenuView : UserControl
         _title = this.FindControl<TextBlock>("TitleText");
         _segments = this.FindControl<Border>("ThemeSegments");
         _obsidianLabel = this.FindControl<TextBlock>("ThemeObsidianLabel");
-        _skinCedarButton = this.FindControl<Button>("SkinCedarButton");
-        _skinObsidianButton = this.FindControl<Button>("SkinObsidianButton");
 
         // Версия — та же, что на экране «О программе» и на главном: игрок видит одно и то же число.
         if (this.FindControl<TextBlock>("VersionText") is { } versionText)
@@ -82,16 +78,12 @@ public sealed partial class AppMenuView : UserControl
         }
 
         WireButton("MenuBackButton", OnHomeClick);
-        WireButton("SkinCedarButton", OnSkinCedarClick);
-        WireButton("SkinObsidianButton", OnSkinObsidianClick);
         WireButton("ThemeAutoButton", OnSystemThemeClick);
         WireButton("ThemeCedarButton", OnLightThemeClick);
         WireButton("ThemeObsidianButton", OnDarkThemeClick);
         WireButton("AboutRow", OnAboutClick);
         WireButton("GlossaryRow", OnGlossaryClick);
         WireButton("ExitRow", OnExitClick);
-
-        SetTheme(shell.Theme);
 
         // До первого измерения размер неизвестен: оставляем настольную раскладку из разметки.
         ApplyLayout(0);
@@ -126,24 +118,6 @@ public sealed partial class AppMenuView : UserControl
 
         error.Text = message ?? string.Empty;
         error.IsVisible = !string.IsNullOrWhiteSpace(message);
-    }
-
-    /// <summary>Отмечает на переключателе скина фактический внешний вид.</summary>
-    /// <param name="theme">Выбранное оформление: авто, светлое или тёмное.</param>
-    /// <param name="actualTheme">
-    /// Фактическая тема при системном режиме; <c>null</c> — взять текущую тему приложения
-    /// (<see cref="Application.ActualThemeVariant"/>) или светлую, если приложения ещё нет.
-    /// </param>
-    public void SetTheme(ThemeChoice theme, ThemeVariant? actualTheme = null)
-    {
-        ArgumentNullException.ThrowIfNull(theme);
-
-        var actual = actualTheme ?? Application.Current?.ActualThemeVariant;
-        var dark = theme == ThemeChoice.Dark
-            || (theme == ThemeChoice.System && actual == ThemeVariant.Dark);
-
-        _skinCedarButton?.Classes.Set("active", !dark);
-        _skinObsidianButton?.Classes.Set("active", dark);
     }
 
     /// <summary>Раскладывает шапку и карточку меню по ширине вида: стол или телефон.</summary>
@@ -194,16 +168,6 @@ public sealed partial class AppMenuView : UserControl
     /// <param name="sender">Кнопка «←» в шапке меню.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnHomeClick(object? sender, RoutedEventArgs e) => HomeRequested?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Включает светлое оформление «Тёплый кедр» каплей в шапке.</summary>
-    /// <param name="sender">Капля «Тёплый кедр».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnSkinCedarClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Light);
-
-    /// <summary>Включает тёмное оформление «Обсидиан и нефрит» каплей в шапке.</summary>
-    /// <param name="sender">Капля «Обсидиан и нефрит».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnSkinObsidianClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
 
     /// <summary>Включает оформление «Авто»: скин следует системной теме.</summary>
     /// <param name="sender">Сегмент «Авто».</param>

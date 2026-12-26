@@ -414,11 +414,14 @@
   <x:Double x:Key="AppFontNav">11</x:Double>
 
   <!-- Радиусы: один ритм на всё приложение. Small — кнопки и поля (макет 12), Medium — карточки
-       и сегменты (14), Large — крупные карточки (22), Panel — панели-диалоги и шторки (26),
+       и контейнер сегментов (14), Segment — вложенный сегмент (концентрический: 14 − 4 = 10),
+       Large — крупные карточки (22), Panel — панели-диалоги и шторки (26),
        Pill — круглые подложки значков и чипы (999). С метрикой Desktop совпадает только Medium:
        AppRadiusSmall — дизайн-токен макета, а не метрика платформы (UiThemeMetricsTests). -->
   <CornerRadius x:Key="AppRadiusSmall">12</CornerRadius>
   <CornerRadius x:Key="AppRadiusMedium">14</CornerRadius>
+  <CornerRadius x:Key="AppRadiusSegment">10</CornerRadius>
+  <CornerRadius x:Key="AppMobileRadiusSegment">9</CornerRadius>
   <CornerRadius x:Key="AppRadiusLarge">22</CornerRadius>
   <CornerRadius x:Key="AppRadiusPanel">26</CornerRadius>
   <CornerRadius x:Key="AppRadiusPill">999</CornerRadius>

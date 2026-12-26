@@ -137,58 +137,34 @@ public sealed class GlossaryViewTests
     }
 
     [Fact]
-    public void Шапка_Словаря_Показывает_Заголовок_И_Переключатель_Скина()
+    public void Шапка_Словаря_Показывает_Заголовок_И_Кнопку_Назад_Без_Скина()
     {
         var (view, _) = CreateShell();
         var bar = view.FindControl<Border>("GlossaryTopBar");
         var title = view.FindControl<TextBlock>("GlossaryTitle");
         var back = view.FindControl<Button>("GlossaryBackButton");
-        var cedar = view.FindControl<Button>("GlossaryThemeCedarButton");
-        var obsidian = view.FindControl<Button>("GlossaryThemeObsidianButton");
 
         Assert.NotNull(bar);
         Assert.NotNull(title);
         Assert.NotNull(back);
-        Assert.NotNull(cedar);
-        Assert.NotNull(obsidian);
         Assert.Contains("glossary-topbar", bar!.Classes);
         Assert.Equal("Словарь терминов", title!.Text);
         Assert.Contains("app-title", title.Classes);
         Assert.Contains("glossary-title", title.Classes);
-        Assert.Contains("app-icon", back!.Classes);
-        Assert.Contains("app-icon-btn", back.Classes);
-        Assert.Equal("Тёплый кедр", AutomationProperties.GetName(cedar!));
-        Assert.Equal("Обсидиан и нефрит", AutomationProperties.GetName(obsidian!));
-        Assert.All(new[] { cedar, obsidian }, button => Assert.Contains("glossary-swatch", button!.Classes));
-        Assert.All(
-            new[] { cedar, obsidian },
-            button => Assert.Contains(
-                button!.GetLogicalDescendants().OfType<Border>(),
-                drop => drop.Classes.Contains("glossary-drop")));
+        Assert.Contains("app-icon-btn", back!.Classes);
+        Assert.DoesNotContain("app-icon", back.Classes);
+        Assert.Equal("Назад", AutomationProperties.GetName(back));
     }
 
     [Fact]
-    public void Капли_Скина_В_Шапке_Словаря_Меняют_Тему_И_Отмечают_Активную()
+    public void В_Словаре_Нет_Дубля_Переключателя_Темы()
     {
-        var (view, shell) = CreateShell();
-        var cedar = view.FindControl<Button>("GlossaryThemeCedarButton")!;
-        var obsidian = view.FindControl<Button>("GlossaryThemeObsidianButton")!;
+        var (view, _) = CreateShell();
 
-        Click(obsidian);
-
-        Assert.True(shell.IsDarkTheme);
-        Assert.Contains("active", obsidian.Classes);
-        Assert.DoesNotContain("active", cedar.Classes);
-        Assert.Equal("выбрано", AutomationProperties.GetItemStatus(obsidian));
-        Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(cedar));
-
-        Click(cedar);
-
-        Assert.True(shell.IsLightTheme);
-        Assert.Contains("active", cedar.Classes);
-        Assert.DoesNotContain("active", obsidian.Classes);
-        Assert.Equal("выбрано", AutomationProperties.GetItemStatus(cedar));
-        Assert.Equal("не выбрано", AutomationProperties.GetItemStatus(obsidian));
+        Assert.Null(view.FindControl<Button>("GlossaryThemeCedarButton"));
+        Assert.Null(view.FindControl<Button>("GlossaryThemeObsidianButton"));
+        Assert.Null(view.FindControl<Button>("StudyThemeCedarButton"));
+        Assert.Null(view.FindControl<Button>("StudyThemeObsidianButton"));
     }
 
     [Fact]

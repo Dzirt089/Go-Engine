@@ -46,7 +46,7 @@
 
           <Button x:Name="HintButton"
                   Grid.Column="1"
-                  Classes="app-icon"
+                  Classes="app-icon-btn"
                   Margin="8,0,0,0"
                   AutomationProperties.Name="Подсказка"
                   ToolTip.Tip="Показать ход"
@@ -57,7 +57,7 @@
 
           <Button x:Name="ResetButton"
                   Grid.Column="2"
-                  Classes="app-icon"
+                  Classes="app-icon-btn"
                   Margin="8,0,0,0"
                   AutomationProperties.Name="Заново"
                   ToolTip.Tip="Начать разбор заново">

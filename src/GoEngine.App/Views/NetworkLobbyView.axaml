@@ -5,10 +5,11 @@
              x:DataType="vm:NetworkLobbyViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Сетевое лобби по макету network: шапка «← Партия с другом» с переключателем скина,
-       ниже на рабочем столе две карточки рядом (создание комнаты и комнаты рядом, не шире
-       460 каждая), на телефоне — столбец. Вид не хранит состояния комнат: строки, код KEDR,
-       статус и подсказки приходят из NetworkLobbyViewModel, а сеть ведёт модель лобби.
+  <!-- Сетевое лобби по макету network: шапка «← Партия с другом» без переключателя скина
+       (выбор оформления живёт только в общем меню), ниже на рабочем столе две карточки рядом
+       (создание комнаты и комнаты рядом, не шире 460 каждая), на телефоне — столбец. Вид не
+       хранит состояния комнат: строки, код KEDR, статус и подсказки приходят из
+       NetworkLobbyViewModel, а сеть ведёт модель лобби.
        Цели нажатия не меньше 48 DIP (D-158), цвета и радиусы — только из токенов темы. -->
   <UserControl.Styles>
 
@@ -36,80 +37,6 @@
 
     <Style Selector="Border.network-topbar.compact TextBlock.network-shell-title">
       <Setter Property="FontSize" Value="14" />
-    </Style>
-
-    <!-- Переключатель скина: тот же, что на главном экране, в настройке партии и меню —
-         подложка сегментированного переключателя и две круглые кнопки-капли. Цель нажатия
-         48 DIP (D-158), сам круг 26. -->
-    <Style Selector="Border.skin-switch">
-      <Setter Property="Background" Value="{DynamicResource AppSegmentedBgBrush}" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="Padding" Value="4" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Border.network-topbar.compact Border.skin-switch">
-      <Setter Property="Padding" Value="3" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch">
-      <Setter Property="Width" Value="48" />
-      <Setter Property="Height" Value="48" />
-      <Setter Property="MinWidth" Value="48" />
-      <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-    </Style>
-
-    <Style Selector="Border.skin-drop">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
-    <Style Selector="Border.network-topbar.compact Border.skin-drop">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-    </Style>
-
-    <Style Selector="Border.skin-drop-highlight">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="4,4,0,0" />
-    </Style>
-
-    <Style Selector="Border.network-topbar.compact Border.skin-drop-highlight">
-      <Setter Property="Width" Value="7" />
-      <Setter Property="Height" Value="7" />
-      <Setter Property="Margin" Value="3,3,0,0" />
-    </Style>
-
-    <Style Selector="Button.skin-swatch.active Border.skin-drop">
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
     </Style>
 
     <!-- Заголовок карточки: 24 на столе, 20 на телефоне (класс compact). -->
@@ -260,10 +187,11 @@
       <Setter Property="Margin" Value="0,12,0,0" />
     </Style>
 
-    <!-- Компактные кнопки строк и заявки: цель нажатия остаётся 48 DIP (D-158). -->
+    <!-- Компактные кнопки строк и заявки: цель нажатия остаётся 48 DIP (D-158), поля 12,0
+         согласованы с остальными кнопками ролей. -->
     <Style Selector="Button.network-join-btn">
       <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
       <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -271,8 +199,10 @@
 
     <Style Selector="Button.network-guest-btn">
       <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
@@ -292,7 +222,7 @@
     <Border x:Name="NetworkTopBar"
             Grid.Row="0"
             Classes="network-topbar">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
         <Button x:Name="NetworkBackButton"
                 Grid.Column="0"
                 Classes="app-icon-btn"
@@ -310,36 +240,6 @@
                    Classes="network-shell-title"
                    Margin="12,0,0,0"
                    Text="Партия с другом" />
-
-        <Border Grid.Column="3"
-                Classes="app-segmented skin-switch"
-                Margin="12,0,0,0"
-                AutomationProperties.Name="Оформление">
-          <StackPanel x:Name="SkinSwitchButtons"
-                      Orientation="Horizontal"
-                      Spacing="8">
-            <Button x:Name="SkinCedarButton"
-                    Classes="skin-swatch"
-                    AutomationProperties.Name="Тёплый кедр"
-                    ToolTip.Tip="Тёплый кедр">
-              <Border Classes="skin-drop"
-                      Background="{DynamicResource AppSkinCedarBrush}">
-                <Border Classes="skin-drop-highlight"
-                        Background="{DynamicResource AppSkinCedarHighlightBrush}" />
-              </Border>
-            </Button>
-            <Button x:Name="SkinObsidianButton"
-                    Classes="skin-swatch"
-                    AutomationProperties.Name="Обсидиан и нефрит"
-                    ToolTip.Tip="Обсидиан и нефрит">
-              <Border Classes="skin-drop"
-                      Background="{DynamicResource AppSkinObsidianBrush}">
-                <Border Classes="skin-drop-highlight"
-                        Background="{DynamicResource AppSkinObsidianHighlightBrush}" />
-              </Border>
-            </Button>
-          </StackPanel>
-        </Border>
       </Grid>
     </Border>
 
@@ -451,33 +351,41 @@
               </Grid>
             </Border>
 
-            <!-- Заявка гостя: зверь просится в комнату, хозяин пускает или отказывает. -->
+            <!-- Заявка гостя: зверь просится в комнату, хозяин пускает или отказывает.
+                 На 360 DIP аватар и две кнопки в одной строке сжимали текст заявки,
+                 поэтому кнопки вынесены во вторую строку двумя равными колонками. -->
             <Border x:Name="JoinRequestPanel"
                     Classes="network-guest-panel"
                     IsVisible="False"
                     Margin="0,12,0,0">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <Border Grid.Column="0"
-                        Classes="network-avatar"
-                        Margin="0,0,10,0">
-                  <TextBlock x:Name="GuestAvatarText"
-                             Classes="network-avatar-text"
-                             Text="{Binding GuestAvatarText}" />
-                </Border>
-                <TextBlock x:Name="GuestRequestText"
-                           Grid.Column="1"
-                           Classes="network-guest-text"
-                           Margin="0,0,8,0"
-                           Text="{Binding GuestRequestText}" />
-                <Button x:Name="AcceptGuestButton"
-                        Grid.Column="2"
-                        Content="Пустить"
-                        Classes="app-primary network-guest-btn"
-                        Margin="0,0,8,0" />
-                <Button x:Name="RejectGuestButton"
-                        Grid.Column="3"
-                        Content="Не сейчас"
-                        Classes="app-ghost network-guest-btn" />
+              <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+                  <Border Grid.Column="0"
+                          Classes="network-avatar"
+                          Margin="0,0,10,0">
+                    <TextBlock x:Name="GuestAvatarText"
+                               Classes="network-avatar-text"
+                               Text="{Binding GuestAvatarText}" />
+                  </Border>
+                  <TextBlock x:Name="GuestRequestText"
+                             Grid.Column="1"
+                             Classes="network-guest-text"
+                             Text="{Binding GuestRequestText}" />
+                </Grid>
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8">
+                  <Button x:Name="AcceptGuestButton"
+                          Grid.Column="0"
+                          Content="Пустить"
+                          Classes="app-primary network-guest-btn"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" />
+                  <Button x:Name="RejectGuestButton"
+                          Grid.Column="1"
+                          Content="Не сейчас"
+                          Classes="app-ghost network-guest-btn"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" />
+                </Grid>
               </Grid>
             </Border>
 

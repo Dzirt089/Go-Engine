@@ -9,7 +9,7 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты баннера итога партии: подключение к модели и кнопки новой партии и разбора.</summary>
+/// <summary>Тесты баннера итога партии: подключение к модели, события новой партии и разбора.</summary>
 /// <remarks>
 /// Регрессия D-065 §6: оба баннера создаёт разметка конструктором без параметров, поэтому модель
 /// приходит только через <see cref="GameResultBanner.Attach"/>. Без подключения баннер не показывал
@@ -216,25 +216,32 @@ public sealed class GameResultBannerTests
     }
 
     [Fact]
-    public void Кнопка_Баннера_Начинает_Новую_Партию()
+    public void Кнопка_Новой_Партии_Поднимает_Событие_И_Не_Меняет_Партию_Сама()
     {
+        // «Новая партия» из итога ведёт на экран настройки ИИ: баннер только сообщает оболочке
+        // о желании, а модель и партия остаются как были до старта с экрана настройки.
         var model = FinishedModel();
-        var banner = new GameResultBanner();
-        banner.Attach(model);
+        var banner = new GameResultBanner(model);
+        var requested = 0;
+        banner.NewGameRequested += (_, _) => requested++;
+        var moves = model.MoveNumber;
 
         ClickNewGame(banner);
 
-        Assert.Equal("0", model.MoveNumber);
+        Assert.Equal(1, requested);
+        Assert.Equal(moves, model.MoveNumber);
+        Assert.True(banner.IsVisible);
     }
 
     [Fact]
-    public void Новая_Партия_Прячет_Баннер()
+    public async Task Новая_Партия_Прячет_Баннер()
     {
         var model = FinishedModel();
         var banner = new GameResultBanner();
         banner.Attach(model);
+        Assert.True(banner.IsVisible);
 
-        ClickNewGame(banner);
+        await model.StartNewGameAsync();
 
         Assert.False(banner.IsVisible);
     }
@@ -277,25 +284,38 @@ public sealed class GameResultBannerTests
     [Fact]
     public void Повторный_Attach_Не_Удваивает_Обработчики()
     {
-        // Одно нажатие = одна новая партия: каждый лишний обработчик кнопки запускал бы
-        // партию ещё раз, и это видно по числу уведомлений о номере хода.
+        // Одно нажатие = одно событие «Новая партия»: лишний обработчик кнопки поднял бы
+        // событие дважды и открыл настройку ИИ поверх уже открытой.
         var model = FinishedModel();
         var banner = new GameResultBanner();
         banner.Attach(model);
         banner.Attach(model);
 
         var starts = 0;
-        model.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(MainViewModel.MoveNumber))
-            {
-                starts++;
-            }
-        };
+        banner.NewGameRequested += (_, _) => starts++;
 
         ClickNewGame(banner);
 
         Assert.Equal(1, starts);
+    }
+
+    [Fact]
+    public void TryDismiss_Закрывает_Принятый_Итог()
+    {
+        var model = FinishedModel();
+        var banner = new GameResultBanner(model);
+
+        Assert.True(banner.TryDismiss());
+        Assert.False(banner.IsVisible);
+    }
+
+    [Fact]
+    public void TryDismiss_Не_Закрывает_Недоигранную_Партию()
+    {
+        var banner = new GameResultBanner(UnfinishedModel());
+
+        Assert.False(banner.TryDismiss());
+        Assert.True(banner.IsVisible);
     }
 
     [Fact]

@@ -142,13 +142,14 @@ public sealed class AboutWindowHeadlessTests
     }
 
     [Fact]
-    public async Task Главное_Окно_Открывает_О_Программе_С_Моделью_Оболочки()
+    public async Task Общее_Меню_Открывает_О_Программе_С_Моделью_Оболочки()
     {
         var custom = new UpdateViewModel(null);
         await custom.CheckAsync();
         Assert.NotEqual(string.Empty, custom.StatusText);
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
         var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), updates: custom);
+        shell.ShowMenu();
 
         using var session = HeadlessSession.Start();
 
@@ -159,22 +160,30 @@ public sealed class AboutWindowHeadlessTests
             try
             {
                 window.Show();
-                var aboutItem = window.FindControl<MenuItem>("AboutItem");
-                Assert.NotNull(aboutItem);
+                Assert.Null(window.FindControl<MenuItem>("AboutItem"));
 
-                aboutItem!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                var host = window.FindControl<ContentControl>("ModeShellHost");
+                Assert.NotNull(host);
+                var shellView = Assert.IsType<ShellView>(host!.Content);
+                var aboutRow = shellView.MenuArea!.FindControl<Button>("AboutRow");
+                Assert.NotNull(aboutRow);
+
+                aboutRow!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 HeadlessScreen.Pump();
 
-                var dialog = window.OwnedWindows.OfType<AboutWindow>().FirstOrDefault();
-                Assert.NotNull(dialog);
-                var about = dialog!.FindControl<AboutView>("AboutArea");
+                Assert.True(shellView.IsAboutShown, "«О программе» не открылось поверх оболочки");
+                Assert.False(
+                    window.OwnedWindows.OfType<AboutWindow>().Any(),
+                    "окно не должно открывать «О программе» отдельным диалогом");
+                var about = shellView.FindControl<AboutView>("AboutArea");
                 Assert.NotNull(about);
                 var status = about!.FindControl<TextBlock>("UpdateStatusText");
                 Assert.NotNull(status);
                 Assert.Equal(custom.StatusText, status!.Text);
 
-                dialog.Close();
+                shellView.HideAbout();
                 HeadlessScreen.Pump();
+                Assert.False(shellView.IsAboutShown);
             }
             finally
             {

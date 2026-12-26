@@ -8,12 +8,13 @@ using GoEngine.App.Views;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Вердикт задачи: полный текст без многоточия и чип только после настоящей попытки.</summary>
+/// <summary>Вердикт задачи: полный текст в прокрутке, закреплённая полоса — две строки с многоточием.</summary>
 /// <remarks>
-/// Замечание ревью Task 9: строка вердикта обрезалась многоточием и показывала заглушку до
-/// первого хода. Теперь чип «Верно!» / «Пока не то» привязан к состоянию реальной попытки
-/// (<see cref="ProblemViewModel.HasVerdictChip"/>), скрыт до хода и после смены задачи,
-/// а полный текст вердикта показывается с переносом без <c>MaxLines</c> и обрезки.
+/// Замечание ревью Task 9: строка вердикта показывала заглушку до первого хода. Теперь чип
+/// «Верно!» / «Пока не то» привязан к состоянию реальной попытки
+/// (<see cref="ProblemViewModel.HasVerdictChip"/>), скрыт до хода и после смены задачи.
+/// По <c>docs/03-application.md:194-195</c> длинный разбор не вытесняет кнопки: в закреплённой
+/// полосе вердикт занимает две строки с многоточием, а полный текст остаётся в прокрутке условия.
 /// </remarks>
 public sealed class ProblemVerdictBarTests
 {
@@ -49,16 +50,19 @@ public sealed class ProblemVerdictBarTests
     }
 
     [Fact]
-    public void Вердикт_Выводится_Полностью_Без_Многоточия()
+    public void Вердикт_В_Закреплённой_Полосе_Две_Строки_С_Многоточием()
     {
+        // Документация (docs/03-application.md:194-195): в закреплённой полосе — две строки
+        // с многоточием, чтобы длинный разбор не вытеснял «Задача решена» и кнопки за экран.
+        // Полный текст при этом остаётся в прокрутке (см. следующий тест).
         var model = new ProblemViewModel();
         var view = new ProblemView(model);
         Solve(model);
 
         var pinned = view.FindControl<TextBlock>("VerdictPinned")!;
 
-        Assert.Equal(0, pinned.MaxLines);
-        Assert.NotEqual(TextTrimming.CharacterEllipsis, pinned.TextTrimming);
+        Assert.Equal(2, pinned.MaxLines);
+        Assert.Equal(TextTrimming.CharacterEllipsis, pinned.TextTrimming);
         Assert.Equal(TextWrapping.Wrap, pinned.TextWrapping);
         Assert.Equal(model.Verdict, pinned.Text ?? string.Empty);
     }

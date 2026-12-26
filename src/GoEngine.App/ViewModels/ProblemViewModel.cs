@@ -53,12 +53,12 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
     /// </remarks>
     private static readonly string[] PropertyNames =
     [
-        nameof(Current), nameof(Board), nameof(LastMove), nameof(Title), nameof(GoalText), nameof(ToMoveText), nameof(ToMoveColor),
+        nameof(Current), nameof(Board), nameof(Title), nameof(GoalText), nameof(ToMoveText), nameof(ToMoveColor),
         nameof(SizeText), nameof(Verdict), nameof(HasVerdict), nameof(Explanation), nameof(HasExplanation), nameof(ShapePoints), nameof(ShapeIsGood), nameof(Shapes), nameof(SelectedShape), nameof(SelectedShapeIndex), nameof(HasSeveralShapes),
             nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsSolved), nameof(CanBack), nameof(CanHint), nameof(HintPoint), nameof(CanGoPrevious),
-        nameof(CanGoNext), nameof(StatusText), nameof(SelectedIndex), nameof(LastCaptured),
-        nameof(LastCapturedColor), nameof(ProblemCategory), nameof(ProblemHeading), nameof(ProblemEyebrow),
+        nameof(CanGoNext), nameof(StatusText), nameof(SelectedIndex),
+        nameof(ProblemCategory), nameof(ProblemHeading), nameof(ProblemEyebrow),
         nameof(AttemptCount), nameof(AttemptCountText),
         nameof(HasAttempt), nameof(HasVerdictChip), nameof(IsVerdictCorrect), nameof(IsCorrect),
         nameof(VerdictChipText)
@@ -581,6 +581,7 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
             _lastMove = played;
             _lastCaptured = takenBySolver;
             _lastCapturedColor = solver.Opponent();
+            NotifyLastMove();
 
             return;
         }
@@ -591,6 +592,7 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         _lastMove = reply is { } stone && stone != played ? stone : played;
         _lastCaptured = takenByReply;
         _lastCapturedColor = takenByReply.Count > 0 ? solver : StoneColor.Empty;
+        NotifyLastMove();
     }
 
     /// <summary>Точки цвета, которые были заняты до хода и опустели после него.</summary>
@@ -619,6 +621,19 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
         _lastMove = null;
         _lastCaptured = [];
         _lastCapturedColor = StoneColor.Empty;
+        NotifyLastMove();
+    }
+
+    /// <summary>Сообщает виду о смене последнего хода: анимация запускается только при смене позиции.</summary>
+    /// <remarks>
+    /// Отдельный набор, а не <see cref="NotifyAll"/>: иначе подсказка и отклонённый ход
+    /// перезапускали анимацию прежнего камня (регрессия аудита режимов обучения).
+    /// </remarks>
+    private void NotifyLastMove()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastMove)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCaptured)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastCapturedColor)));
     }
 
     /// <summary>Ищет камень, появившийся на доске после хода.</summary>
@@ -659,8 +674,8 @@ public sealed class ProblemViewModel : INotifyPropertyChanged
 
     /// <summary>Сообщает виду о смене выбранной формы: только свойства формы, без хода и позиции.</summary>
     /// <remarks>
-    /// Отдельный набор обязателен: <see cref="NotifyAll"/> поднимает и <see cref="LastMove"/>,
-    /// а вид на него перезапускает анимацию камня. Нажатие чипа не должно заново анимировать
+    /// Последний ход поднимается только при реальной смене позиции (<see cref="NotifyLastMove"/>),
+    /// а не в <see cref="NotifyAll"/>: нажатие чипа не должно заново анимировать
     /// последний ход (находка ревью D-116).
     /// </remarks>
     private void NotifyShapeSelection()

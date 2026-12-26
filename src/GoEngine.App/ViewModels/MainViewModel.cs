@@ -116,8 +116,32 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Поиск сериализуется: <see cref="Random"/> не потокобезопасен, и двух «раздумий» быть не должно.</summary>
     private readonly object _aiLock = new();
 
+    /// <summary>Состояние одного работника ИИ: заявка, поколение и признак работы цикла.</summary>
+    private readonly object _aiGate = new();
+
+    /// <summary>Поколение заявки ИИ: растёт при каждой новой заявке и отмене.</summary>
+    private int _aiGeneration;
+
+    /// <summary>Текущая заявка на ход соперника или <c>null</c>, если работник свободен.</summary>
+    private AiRequest? _aiRequest;
+
+    /// <summary>Цикл работника ИИ уже запущен: второй цикл не создаётся.</summary>
+    private bool _aiWorkerRunning;
+
     /// <summary>Поиск хода соперника идёт прямо сейчас.</summary>
     private bool _isThinking;
+
+    /// <summary>Кэш итога партии: один расчёт до следующего изменения состояния.</summary>
+    private FinalScore? _cachedScore;
+
+    /// <summary>Сколько раз итог партии действительно считался (для проверок кэша).</summary>
+    private int _scoreCalculationCount;
+
+    /// <summary>Победитель по способу завершения посчитан для текущего состояния.</summary>
+    private bool _decisiveWinnerCached;
+
+    /// <summary>Кэш победителя по способу завершения (сдача, лимит ходов).</summary>
+    private StoneColor? _decisiveWinnerCache;
 
     /// <summary>Серийный номер сделанных ходов для анимации и звука вида.</summary>
     private int _moveRevision;
@@ -188,6 +212,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <inheritdoc />
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Пакет изменений состояния партии завершён.</summary>
+    /// <remarks>
+    /// Поднимается один раз в конце <see cref="NotifyAll"/> и <see cref="NotifyScoringChanged"/>,
+    /// а также после пакетной смены сетевых сообщений. Вид пересобирает панель по этому событию,
+    /// а не на каждое из десятков свойств: иначе один ход вызывал десятки полных пересборок.
+    /// </remarks>
+    public event EventHandler? StateChanged;
 
     /// <summary>Текущая позиция.</summary>
     public Board Board => _game.Board;
@@ -437,6 +469,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             // Пересчёт полный, включая мёртвые группы: иначе завершённая партия оставалась
             // со счётом прежней системы (находка QA-дан5 2026-10-17).
             _scoring.Sync(_game.Board, _game.Status);
+            InvalidateScoreCache();
             NotifyAll();
         }
     }
@@ -663,8 +696,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return null;
         }
 
+        if (_decisiveWinnerCached)
+        {
+            return _decisiveWinnerCache;
+        }
+
         var finished = _game.Finish();
-        return finished.IsSuccess ? finished.Value.Winner : null;
+        _decisiveWinnerCache = finished.IsSuccess ? finished.Value.Winner : null;
+        _decisiveWinnerCached = true;
+
+        return _decisiveWinnerCache;
     }
 
     /// <summary>Итог завершённой партии или пустая строка, пока партия идёт.</summary>
@@ -1198,6 +1239,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public bool IsThinking => _isThinking;
 
+    /// <summary>Текущий CTS поиска хода соперника или <c>null</c> (для проверок освобождения).</summary>
+    internal CancellationTokenSource? ActiveAiCancellation
+    {
+        get
+        {
+            lock (_aiGate)
+            {
+                return _aiCancellation;
+            }
+        }
+    }
+
     /// <summary>Сообщение игроку об отказе соперника сделать ход; <c>null</c> — отказа не было.</summary>
     /// <remarks>
     /// Заполняется, когда поиск хода сорвался (отказ нейросети, нарушение инварианта AI,
@@ -1258,12 +1311,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return await PlayNetworkMoveAsync(Move.Play(point, _game.ToMove)).ConfigureAwait(true);
         }
 
-        if (!CanPlayMove || _isThinking || !TryPlay(Move.Play(point, _game.ToMove)))
+        if (!CanPlayMove || _isThinking || !TryPlay(Move.Play(point, _game.ToMove), deferFinishedScoring: true))
         {
             return false;
         }
 
         MarkStartedIfNeeded();
+
+        if (_game.Status != GameStatus.InProgress)
+        {
+            await CompleteFinishedScoringAsync().ConfigureAwait(true);
+        }
+
         NotifyAll();
         await PlayAiTurnAsync().ConfigureAwait(true);
 
@@ -1303,12 +1362,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return await PlayNetworkMoveAsync(Move.Pass(_game.ToMove)).ConfigureAwait(true);
         }
 
-        if (!CanPlayMove || _isThinking || !TryPlay(Move.Pass(_game.ToMove)))
+        if (!CanPlayMove || _isThinking || !TryPlay(Move.Pass(_game.ToMove), deferFinishedScoring: true))
         {
             return false;
         }
 
         MarkStartedIfNeeded();
+
+        if (_game.Status != GameStatus.InProgress)
+        {
+            await CompleteFinishedScoringAsync().ConfigureAwait(true);
+        }
+
         NotifyAll();
         await PlayAiTurnAsync().ConfigureAwait(true);
 
@@ -1575,7 +1640,51 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
         _clock.Stop();
+        LogFinishedIfNeeded();
+        NotifyAll();
+
+        return true;
+    }
+
+    /// <summary>Завершает партию по согласию, считая мёртвые группы в фоне.</summary>
+    /// <returns><c>true</c>, если партия завершена этим вызовом.</returns>
+    /// <remarks>
+    /// Путь интерфейса: полный перебор <see cref="Endgame.ProposeDead(Board)"/> на плотной доске
+    /// 19×19 занимает заметное время, поэтому предложение мёртвых считается по неизменяемому
+    /// снимку в <see cref="Task.Run(Action)"/> и применяется в потоке интерфейса, только если
+    /// партия всё ещё на той же позиции. Синхронный <see cref="FinishGame"/> оставлен тестам и API.
+    /// </remarks>
+    public async Task<bool> FinishGameAsync()
+    {
+        if (!CanFinishGame)
+        {
+            return false;
+        }
+
+        CancelThinking();
+
+        if (!_game.FinishByAgreement().IsSuccess)
+        {
+            return false;
+        }
+
+        var board = _game.Board;
+        var status = _game.Status;
+
+        _scoring.Sync(board, status);
+        InvalidateScoreCache();
+        _clock.Stop();
+
+        var proposal = await Task.Run(() => ScoringState.ComputeProposal(board, status)).ConfigureAwait(true);
+
+        if (!_scoring.TryStoreProposal(board, status, proposal))
+        {
+            // Пока считали, началась другая партия или сделан ход: старый итог не применяется.
+            return false;
+        }
+
         LogFinishedIfNeeded();
         NotifyAll();
 
@@ -1611,6 +1720,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
         SyncClockWithGame();
         NotifyAll();
 
@@ -1666,18 +1776,37 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public bool Undo()
     {
-        CancelThinking();
-
-        if (!CanUndo || !TryUndo())
+        if (!UndoState())
         {
             return false;
         }
 
-        _scoring.Sync(_game.Board, _game.Status);
         ShowAiMoveIfNeeded();
         SyncClockWithGame();
 
         NotifyAll();
+
+        return true;
+    }
+
+    /// <summary>Отменяет ход игрока и доигрывает ход соперника вне потока интерфейса.</summary>
+    /// <returns><c>true</c>, если ход отменён.</returns>
+    /// <remarks>
+    /// Путь вида: синхронный <see cref="Undo"/> мог ждать фоновый поиск под общим замком
+    /// в потоке интерфейса. Здесь отмена только запрещает применять старый результат,
+    /// а возможный ответ соперника считается работником ИИ в фоне.
+    /// </remarks>
+    public async Task<bool> UndoAsync()
+    {
+        if (!UndoState())
+        {
+            return false;
+        }
+
+        SyncClockWithGame();
+        NotifyAll();
+
+        await PlayAiTurnAsync().ConfigureAwait(true);
 
         return true;
     }
@@ -1687,6 +1816,56 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>Если возврат не доводит очередь до игрока, состояние не меняется.</remarks>
     public bool Redo()
     {
+        if (!RedoState())
+        {
+            return false;
+        }
+
+        SyncClockWithGame();
+        NotifyAll();
+
+        return true;
+    }
+
+    /// <summary>Возвращает отменённый ход и считает ответ соперника в фоне.</summary>
+    /// <returns><c>true</c>, если ход возвращён.</returns>
+    /// <remarks>Путь вида: синхронный <see cref="Redo"/> оставлен тестам и API.</remarks>
+    public async Task<bool> RedoAsync()
+    {
+        if (!RedoState())
+        {
+            return false;
+        }
+
+        SyncClockWithGame();
+        NotifyAll();
+
+        await PlayAiTurnAsync().ConfigureAwait(true);
+
+        return true;
+    }
+
+    /// <summary>Откатывает ходы до очереди игрока — общая часть синхронного и фонового путей отмены.</summary>
+    /// <returns><c>true</c>, если отмена удалась.</returns>
+    private bool UndoState()
+    {
+        CancelThinking();
+
+        if (!CanUndo || !TryUndo())
+        {
+            return false;
+        }
+
+        _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
+
+        return true;
+    }
+
+    /// <summary>Возвращает отменённые ходы до очереди игрока — общая часть путей возврата.</summary>
+    /// <returns><c>true</c>, если возврат удался.</returns>
+    private bool RedoState()
+    {
         CancelThinking();
 
         if (!CanRedo || !TryRedo())
@@ -1695,8 +1874,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         _scoring.Sync(_game.Board, _game.Status);
-        SyncClockWithGame();
-        NotifyAll();
+        InvalidateScoreCache();
 
         return true;
     }
@@ -2020,6 +2198,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return prepared;
         }
 
+        if (_game.Status != GameStatus.InProgress)
+        {
+            await CompleteFinishedScoringAsync().ConfigureAwait(true);
+        }
+
         NotifyAll();
         await PlayAiTurnAsync().ConfigureAwait(true);
 
@@ -2050,6 +2233,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _settings.ToBoardMaterial());
 
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
 
         // Загруженная партия — это игра: время в ней считается с этого мгновения. Если партия
         // в файле уже завершена, часы тут же остановятся на нуле (см. StopClockIfFinished).
@@ -2190,6 +2374,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(settings);
 
         _settings = settings;
+        InvalidateScoreCache();
         OnPropertyChanged(nameof(BoardMaterial));
     }
 
@@ -2212,6 +2397,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _loadedRootProperties = null;
 
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
         LogNewGame();
     }
 
@@ -2385,16 +2571,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Играет ходы соперника, пока очередь за ним; поиск идёт в фоне.</summary>
     /// <returns>Задача, завершающаяся, когда соперник ответил или поиск отменён.</returns>
     /// <remarks>
-    /// Поиск вынесен в <see cref="Task.Run{TResult}(Func{TResult}, CancellationToken)"/>: селектор
-    /// синхронный, а поток интерфейса занят отрисовкой. Отмена не прерывает уже начатый поиск —
-    /// она запрещает применять его результат, поэтому перед применением проверяются и токен,
-    /// и то, что партия не изменилась.
+    /// <para>
+    /// Один работник и одно поколение заявки: повторный вызов на той же позиции присоединяется
+    /// к уже идущему поиску, а вызов на новой позиции отменяет прежнюю заявку и заменяет её.
+    /// Так быстрые нажатия не накапливают задачи, ждущие общий замок <c>_aiLock</c>.
+    /// </para>
+    /// <para>
+    /// Поиск вынесен в <see cref="Task.Run{TResult}(Func{TResult})"/>: селектор синхронный,
+    /// а поток интерфейса занят отрисовкой. Отмена не прерывает уже начатый поиск — она
+    /// запрещает применять его результат, поэтому перед применением проверяется актуальность
+    /// заявки и номера хода.
+    /// </para>
     /// </remarks>
-    public async Task PlayAiTurnAsync()
+    public Task PlayAiTurnAsync()
     {
         if (_networkMode)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var playerColor = _settings.ToPlayerColor();
@@ -2402,42 +2595,210 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // На паузе соперник не думает: его ход не должен прийти в остановленную партию.
         if (_clock.IsPaused || _game.Status != GameStatus.InProgress || _game.ToMove == playerColor)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        CancelThinking();
-        SetAiErrorMessage(null);
+        AiRequest request;
+        AiRequest? superseded = null;
+        var startWorker = false;
 
-        using var cancellation = new CancellationTokenSource();
-        _aiCancellation = cancellation;
+        lock (_aiGate)
+        {
+            var key = CaptureAiRequestKey();
+
+            // Тот же ход уже считается: второй вызов ждёт тот же поиск, а не заводит новый.
+            if (_aiRequest is { Cancelled: false } current && current.Key == key)
+            {
+                return current.Completion.Task;
+            }
+
+            if (_aiRequest is { } old)
+            {
+                old.Cancelled = true;
+                superseded = old;
+            }
+
+            _aiGeneration++;
+            request = new AiRequest(_aiGeneration, key);
+            _aiRequest = request;
+            _aiCancellation = request.Cancellation;
+
+            if (!_aiWorkerRunning)
+            {
+                _aiWorkerRunning = true;
+                startWorker = true;
+            }
+        }
+
+        SetAiErrorMessage(null);
         SetThinking(true);
-        var moveNumber = _game.MoveNumber;
+
+        if (superseded is not null)
+        {
+            CancelAndDisposeRequest(superseded);
+        }
+
+        if (startWorker)
+        {
+            _ = RunAiWorkerAsync();
+        }
+
+        return request.Completion.Task;
+    }
+
+    /// <summary>Единственный цикл расчёта ходов соперника: следующий поиск после предыдущего.</summary>
+    /// <returns>Задача цикла, завершающаяся, когда заявок больше нет.</returns>
+    /// <remarks>
+    /// Цикл ждёт окончания текущего <see cref="Task.Run(Action)"/> до запуска следующего,
+    /// поэтому за замком <c>_aiLock</c> не выстраивается очередь задач. Устаревшая заявка
+    /// не применяет свой результат и не трогает чужой CTS или признак раздумий.
+    /// </remarks>
+    private async Task RunAiWorkerAsync()
+    {
+        while (true)
+        {
+            AiRequest? request;
+
+            lock (_aiGate)
+            {
+                request = _aiRequest;
+
+                if (request is null || request.Cancelled)
+                {
+                    _aiWorkerRunning = false;
+                    return;
+                }
+
+                request.Started = true;
+            }
+
+            Exception? failure = null;
+
+            // Завершение заявки — в finally: исключение в post-processing (например, сбой
+            // подписчика PropertyChanged/StateChanged) не должно оставлять работника занятым,
+            // а ожидающий вызов — висеть без Completion.
+            try
+            {
+                await ProcessAiRequestAsync(request).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                // Отмена — ожидаемый исход: результат поиска больше не нужен.
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure = exception;
+            }
+            catch (OutOfMemoryException exception)
+            {
+                failure = exception;
+            }
+            finally
+            {
+                FinishAiRequest(request, failure);
+            }
+        }
+    }
+
+    /// <summary>Завершает заявку: снимает её, освобождает CTS, будит ожидающих и сбрасывает раздумья.</summary>
+    /// <param name="request">Завершаемая заявка.</param>
+    /// <param name="failure">Ошибка обработки заявки или <c>null</c>.</param>
+    /// <remarks>
+    /// Уведомление <see cref="IsThinking"/> может бросить исключение из подписчика вида; оно
+    /// логируется и не мешает очистке заявки и завершению <see cref="AiRequest.Completion"/>.
+    /// Иначе следующий <see cref="PlayAiTurnAsync"/> не запустил бы работника и повис бы навсегда.
+    /// </remarks>
+    private void FinishAiRequest(AiRequest request, Exception? failure)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var wasCurrent = false;
+
+        lock (_aiGate)
+        {
+            if (ReferenceEquals(_aiRequest, request))
+            {
+                _aiRequest = null;
+                _aiCancellation = null;
+                wasCurrent = true;
+            }
+        }
+
+        try
+        {
+            DisposeRequestCancellation(request);
+        }
+        finally
+        {
+            try
+            {
+                if (wasCurrent)
+                {
+                    try
+                    {
+                        SetThinking(false);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        LogAiNotificationFailed(_log, exception.GetType().Name);
+                    }
+                }
+            }
+            finally
+            {
+                if (failure is not null)
+                {
+                    // Нехватку памяти ожидающий вызов обязан увидеть, как и раньше.
+                    request.Completion.TrySetException(failure);
+                }
+                else
+                {
+                    request.Completion.TrySetResult();
+                }
+            }
+        }
+    }
+
+    /// <summary>Играет ходы одной заявки, пока очередь за соперником и заявка актуальна.</summary>
+    /// <param name="request">Заявка на ход соперника.</param>
+    /// <returns>Задача, завершающаяся, когда соперник ответил, заявка отменена или партия изменилась.</returns>
+    private async Task ProcessAiRequestAsync(AiRequest request)
+    {
+        var playerColor = _settings.ToPlayerColor();
 
         try
         {
             // Пауза во время раздумий выходит из цикла: необязательно ждать, пока поиск заметит отмену.
-            while (_game.Status == GameStatus.InProgress && _game.ToMove != playerColor && !_clock.IsPaused)
+            while (IsRequestCurrent(request)
+                && _game.Status == GameStatus.InProgress
+                && _game.ToMove != playerColor
+                && !_clock.IsPaused)
             {
-                moveNumber = _game.MoveNumber;
+                var moveNumber = _game.MoveNumber;
 
                 // Снимок берётся в потоке интерфейса до Task.Run: пока фон считает ход, партия
                 // может быть отменена или пересоздана, и фон не имеет права читать живой _game.
                 var position = CaptureAiPosition();
                 var from = AppLog.Time.GetTimestamp();
-                var move = await Task.Run(() => ComputeAiMove(position), cancellation.Token).ConfigureAwait(true);
+                var move = await Task.Run(() => ComputeAiMove(position)).ConfigureAwait(true);
                 var milliseconds = AppLog.Time.GetElapsedTime(from).TotalMilliseconds;
 
-                if (cancellation.IsCancellationRequested || _game.MoveNumber != moveNumber)
+                if (!IsRequestCurrent(request) || _game.MoveNumber != moveNumber)
                 {
                     // Партия изменилась, пока считали: устаревший ход не играем.
                     AppLogMessages.AiSearchCancelled(_log);
-
                     return;
                 }
 
-                if (!TryPlay(move, milliseconds) && !TryPlay(Move.Pass(_game.ToMove)))
+                if (!await TryPlayWithScoringAsync(move, milliseconds).ConfigureAwait(true)
+                    && !await TryPlayWithScoringAsync(Move.Pass(_game.ToMove)).ConfigureAwait(true))
                 {
                     break;
+                }
+
+                if (!IsRequestCurrent(request))
+                {
+                    return;
                 }
 
                 NotifyAll();
@@ -2451,7 +2812,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             // Поздний отказ отменённого или устаревшего поиска относится к прошлой партии:
             // его ошибка и пас испортили бы новую партию, а сброс IsThinking — новую задачу.
-            if (!IsCurrentAiSearch(cancellation, moveNumber))
+            if (!IsRequestCurrent(request))
             {
                 return;
             }
@@ -2460,17 +2821,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             // раньше выходил из fire-and-forget задачи и терялся, а партия зависала на ходе
             // соперника. Причина попадает в лог и на экран, а безопасный пас возвращает ход
             // игроку, чтобы партия осталась играбельной.
-            HandleAiFailure(exception, playerColor);
-        }
-        finally
-        {
-            // Сбрасывает признак раздумий только актуальная задача: старый поиск, завершившийся
-            // после старта новой партии, не должен гасить IsThinking нового поиска.
-            if (ReferenceEquals(_aiCancellation, cancellation))
-            {
-                _aiCancellation = null;
-                SetThinking(false);
-            }
+            await HandleAiFailureAsync(exception, playerColor).ConfigureAwait(true);
         }
     }
 
@@ -2494,19 +2845,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Проверяет, что поиск всё ещё актуален для текущей партии.</summary>
-    /// <param name="cancellation">Отмена проверяемого поиска.</param>
-    /// <param name="moveNumber">Номер хода, для которого считался ход.</param>
-    /// <returns><c>true</c>, если поиск не отменён, его отмена текущая и партия не изменилась.</returns>
-    private bool IsCurrentAiSearch(CancellationTokenSource cancellation, int moveNumber) =>
-        !cancellation.IsCancellationRequested
-        && ReferenceEquals(_aiCancellation, cancellation)
-        && _game.MoveNumber == moveNumber;
+    /// <summary>Проверяет, что заявка всё ещё текущая и её результат можно применять.</summary>
+    /// <param name="request">Проверяемая заявка.</param>
+    /// <returns><c>true</c>, если заявка не отменена и остаётся единственной активной.</returns>
+    private bool IsRequestCurrent(AiRequest request)
+    {
+        lock (_aiGate)
+        {
+            return ReferenceEquals(_aiRequest, request) && !request.Cancelled;
+        }
+    }
+
+    /// <summary>Снимает неизменяемый ключ позиции для объединения одинаковых заявок ИИ.</summary>
+    /// <returns>Ключ, по которому видно, что два вызова просят ход для одной и той же позиции.</returns>
+    private AiRequestKey CaptureAiRequestKey() => new(
+        _game,
+        _game.Board,
+        _game.ToMove,
+        _game.MoveNumber,
+        _game.Status,
+        EffectiveLevel(),
+        _settings.ToBoardSize(),
+        global::GoEngine.App.App.ModelsDirectory);
 
     /// <summary>Обрабатывает сбой поиска хода соперника: лог, сообщение игроку и безопасный пас.</summary>
     /// <param name="exception">Исключение, которое сорвало поиск.</param>
     /// <param name="playerColor">Цвет игрока: пас делает соперник, пока очередь не у игрока.</param>
-    private void HandleAiFailure(Exception exception, StoneColor playerColor)
+    /// <returns>Задача обработки отказа.</returns>
+    private async Task HandleAiFailureAsync(Exception exception, StoneColor playerColor)
     {
         var expected = exception is AiException or DomainException;
         var reason = expected ? exception.Message : "внутренняя ошибка";
@@ -2525,18 +2891,94 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (_game.Status == GameStatus.InProgress
             && _game.ToMove != playerColor
             && !_clock.IsPaused
-            && TryPlay(Move.Pass(_game.ToMove)))
+            && await TryPlayWithScoringAsync(Move.Pass(_game.ToMove)).ConfigureAwait(true))
         {
             NotifyAll();
         }
     }
 
-    /// <summary>Запрещает применять результат идущего поиска.</summary>
+    /// <summary>Запрещает применять результат идущего поиска и освобождает отмену.</summary>
     /// <remarks>
     /// Сам поиск не прерывается: селектор синхронный и токена не принимает. Поэтому отмена
-    /// означает «результат не применять» — очередь остаётся за игроком.
+    /// означает «результат не применять» — очередь остаётся за игроком. CTS освобождается сразу,
+    /// а работник при завершении проверяет, что его заявка всё ещё текущая, и не трогает чужую.
     /// </remarks>
-    public void CancelThinking() => _aiCancellation?.Cancel();
+    public void CancelThinking()
+    {
+        AiRequest? request;
+
+        lock (_aiGate)
+        {
+            request = _aiRequest;
+            _aiRequest = null;
+            _aiCancellation = null;
+
+            if (request is null)
+            {
+                return;
+            }
+
+            request.Cancelled = true;
+        }
+
+        CancelAndDisposeRequest(request);
+        SetThinking(false);
+    }
+
+    /// <summary>Отменяет заявку, освобождает её CTS и завершает ожидающий вызов.</summary>
+    /// <param name="request">Отменяемая заявка.</param>
+    private void CancelAndDisposeRequest(AiRequest request)
+    {
+        bool cancel;
+
+        lock (_aiGate)
+        {
+            cancel = !request.Disposed;
+
+            if (cancel)
+            {
+                request.Disposed = true;
+            }
+
+            request.Cancelled = true;
+        }
+
+        if (cancel)
+        {
+            request.Cancellation.Cancel();
+            request.Cancellation.Dispose();
+        }
+
+        // Уже считающуюся заявку завершит работник после возврата из Task.Run: ожидающий
+        // вызов обязан увидеть конец расчёта, как и раньше. Заявка, которую работник ещё
+        // не начинал, не запустится вовсе — её ожидание завершается сразу.
+        if (!request.Started)
+        {
+            request.Completion.TrySetResult();
+        }
+    }
+
+    /// <summary>Освобождает CTS заявки после нормального завершения поиска.</summary>
+    /// <param name="request">Завершённая заявка.</param>
+    private void DisposeRequestCancellation(AiRequest request)
+    {
+        bool dispose;
+
+        lock (_aiGate)
+        {
+            dispose = !request.Disposed;
+
+            if (dispose)
+            {
+                request.Disposed = true;
+            }
+        }
+
+        if (dispose)
+        {
+            request.Cancellation.Dispose();
+        }
+    }
 
     /// <summary>Снимает неизменяемую копию позиции для расчёта хода, пока поток владеет партией.</summary>
     /// <returns>Копия доски с историей суперко, очередь, коми, ходы, уровень и каталог моделей.</returns>
@@ -2700,9 +3142,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="move">Ход.</param>
     /// <param name="aiMilliseconds">Время поиска хода соперника; 0 — ход игрока или пас.</param>
     /// <param name="autoPass">Вынужденный пас по таймеру: партию не завершает.</param>
+    /// <param name="deferFinishedScoring">
+    /// При завершении партии не писать итог в журнал и не считать мёртвые синхронно: вызывающий
+    /// сначала подготовит предложение в фоне (<see cref="CompleteFinishedScoringAsync"/>).
+    /// </param>
     /// <returns><c>true</c>, если правила его приняли.</returns>
     /// <remarks>Снятые камни всегда принадлежат сопернику ходившего: пас ничего не снимает.</remarks>
-    private bool TryPlay(Move move, double aiMilliseconds = 0, bool autoPass = false)
+    private bool TryPlay(Move move, double aiMilliseconds = 0, bool autoPass = false, bool deferFinishedScoring = false)
     {
         var played = autoPass ? _game.PlayAutoPass(move) : _game.Play(move);
 
@@ -2726,13 +3172,62 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // любого принятого хода согласование начинается заново. Заодно партия сама сообщает,
         // не завершилась ли она двумя пасами, — по этому признаку и включается согласование.
         _scoring.Sync(_game.Board, _game.Status);
+        InvalidateScoreCache();
 
         LogMove(move, aiMilliseconds);
-        LogFinishedIfNeeded();
+
+        // Асинхронный путь сначала считает мёртвые в фоне и только потом пишет итог в журнал
+        // и уведомляет вид: иначе первый же Score запустил бы перебор в потоке интерфейса.
+        if (!deferFinishedScoring || _game.Status == GameStatus.InProgress)
+        {
+            LogFinishedIfNeeded();
+        }
 
         // Партия завершилась этим ходом — время партии больше не считается.
         StopClockIfFinished();
 
+        return true;
+    }
+
+    /// <summary>Играет ход и при завершении партии готовит мёртвые в фоне.</summary>
+    /// <param name="move">Ход.</param>
+    /// <param name="aiMilliseconds">Время поиска хода соперника; 0 — ход игрока или пас.</param>
+    /// <param name="autoPass">Вынужденный пас по таймеру: партию не завершает.</param>
+    /// <returns><c>true</c>, если правила приняли ход.</returns>
+    private async Task<bool> TryPlayWithScoringAsync(Move move, double aiMilliseconds = 0, bool autoPass = false)
+    {
+        if (!TryPlay(move, aiMilliseconds, autoPass, deferFinishedScoring: true))
+        {
+            return false;
+        }
+
+        if (_game.Status != GameStatus.InProgress)
+        {
+            await CompleteFinishedScoringAsync().ConfigureAwait(true);
+        }
+
+        return true;
+    }
+
+    /// <summary>Считает мёртвые для завершённой позиции в фоне и применяет результат в UI.</summary>
+    /// <returns><c>true</c>, если результат применён к текущей партии.</returns>
+    /// <remarks>
+    /// Полный перебор мёртвых не выполняется в потоке интерфейса: снимок доски неизменяем,
+    /// а результат принимается только при совпадении позиции и состояния — гонка с новой
+    /// партией или отменой отбрасывает устаревшее предложение.
+    /// </remarks>
+    private async Task<bool> CompleteFinishedScoringAsync()
+    {
+        var board = _game.Board;
+        var status = _game.Status;
+        var proposal = await Task.Run(() => ScoringState.ComputeProposal(board, status)).ConfigureAwait(true);
+
+        if (!_scoring.TryStoreProposal(board, status, proposal))
+        {
+            return false;
+        }
+
+        LogFinishedIfNeeded();
         return true;
     }
 
@@ -2750,6 +3245,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private void NotifyScoringChanged()
     {
+        InvalidateScoreCache();
+
         foreach (var name in new[]
         {
             nameof(DeadPoints),
@@ -2787,6 +3284,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             OnPropertyChanged(name);
         }
+
+        NotifyStateChanged();
     }
 
     /// <summary>Японская величина со слагаемыми: территория плюс пленные, у белых ещё коми.</summary>
@@ -2828,8 +3327,39 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Итог по текущему состоянию: считается по пометкам и меняется вместе с ними.</summary>
-    /// <remarks>Считает ядро; подтверждённого снимка нет — после конца партии итог уже окончательный.</remarks>
-    private FinalScore CurrentScore => _scoring.CurrentScore;
+    /// <remarks>
+    /// Итог кэшируется до следующего изменения состояния: панель читает его десятками свойств,
+    /// а каждый расчёт обходит доску и суммирует территорию с пленными. Инвалидация — в начале
+    /// <see cref="NotifyAll"/> и <see cref="NotifyScoringChanged"/>, а также сразу после
+    /// синхронизации подсчёта с новой позицией или правилом.
+    /// </remarks>
+    private FinalScore CurrentScore
+    {
+        get
+        {
+            if (_cachedScore is { } cached)
+            {
+                return cached;
+            }
+
+            var score = _scoring.CurrentScore;
+            _cachedScore = score;
+            _scoreCalculationCount++;
+
+            return score;
+        }
+    }
+
+    /// <summary>Сколько раз итог партии считался по-настоящему (для проверок кэша).</summary>
+    internal int ScoreCalculationCount => _scoreCalculationCount;
+
+    /// <summary>Сбрасывает кэш итога и победителя по способу завершения.</summary>
+    private void InvalidateScoreCache()
+    {
+        _cachedScore = null;
+        _decisiveWinnerCached = false;
+        _decisiveWinnerCache = null;
+    }
 
     /// <summary>Доска подсчёта: без помеченных мёртвых камней.</summary>
     /// <remarks>Территория и владение считаются по ней, а не по игровой доске: иначе мёртвый камень
@@ -2911,6 +3441,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>Свойства выводятся из одной партии, поэтому после хода меняются все сразу.</remarks>
     private void NotifyAll()
     {
+        InvalidateScoreCache();
         RefreshLabels();
 
         foreach (var name in new[]
@@ -3020,7 +3551,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             OnPropertyChanged(name);
         }
+
+        NotifyStateChanged();
     }
+
+    /// <summary>Сообщает виду, что пакет изменений состояния завершён.</summary>
+    private void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Сообщает об изменении свойства.</summary>
     /// <param name="propertyName">Имя свойства.</param>
@@ -3045,6 +3581,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     [LoggerMessage(EventId = 1094, Level = LogLevel.Error, Message = "Ход соперника не выполнен: не хватило памяти ({ExceptionType})")]
     private static partial void LogAiTurnOutOfMemory(ILogger logger, string exceptionType);
 
+    /// <summary>Пишет в лог сбой подписчика при завершении хода соперника: тип исключения, без стека.</summary>
+    /// <param name="logger">Логгер партии.</param>
+    /// <param name="exceptionType">Тип исключения.</param>
+    [LoggerMessage(EventId = 1097, Level = LogLevel.Warning, Message = "Сбой подписчика после хода соперника: {ExceptionType}")]
+    private static partial void LogAiNotificationFailed(ILogger logger, string exceptionType);
+
     /// <summary>Неизменяемый снимок позиции для фонового расчёта хода соперника.</summary>
     /// <param name="Board">Копия доски с копией истории суперко.</param>
     /// <param name="ToMove">Цвет, который ходит.</param>
@@ -3058,6 +3600,61 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         StoneColor ToMove,
         Komi Komi,
         IReadOnlyList<Move> Moves,
+        DifficultyLevel Level,
+        BoardSize BoardSize,
+        string? ModelsDirectory);
+
+    /// <summary>Заявка на ход соперника: поколение, ключ позиции, отмена и ожидание.</summary>
+    private sealed class AiRequest
+    {
+        /// <summary>Создаёт заявку с собственным CTS и ожиданием результата.</summary>
+        /// <param name="generation">Поколение заявки.</param>
+        /// <param name="key">Ключ позиции, для которой просят ход.</param>
+        public AiRequest(int generation, AiRequestKey key)
+        {
+            Generation = generation;
+            Key = key;
+            Cancellation = new CancellationTokenSource();
+            Completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        /// <summary>Поколение заявки.</summary>
+        public int Generation { get; }
+
+        /// <summary>Ключ позиции: совпадение позволяет присоединиться к идущему поиску.</summary>
+        public AiRequestKey Key { get; }
+
+        /// <summary>Отмена заявки: освобождается при отмене или завершении.</summary>
+        public CancellationTokenSource Cancellation { get; }
+
+        /// <summary>Ожидание вызывающего: завершается результатом, отменой или ошибкой.</summary>
+        public TaskCompletionSource Completion { get; }
+
+        /// <summary>Заявка отменена или заменена новой.</summary>
+        public bool Cancelled { get; set; }
+
+        /// <summary>Работник уже взял заявку в расчёт: её ожидание завершит он сам.</summary>
+        public bool Started { get; set; }
+
+        /// <summary>CTS уже освобождён.</summary>
+        public bool Disposed { get; set; }
+    }
+
+    /// <summary>Ключ позиции заявки ИИ: одинаковые вызовы объединяются в один поиск.</summary>
+    /// <param name="Game">Партия: новая партия — новая ссылка.</param>
+    /// <param name="Board">Позиция доски.</param>
+    /// <param name="ToMove">Цвет, который ходит.</param>
+    /// <param name="MoveNumber">Номер последнего хода.</param>
+    /// <param name="Status">Состояние партии.</param>
+    /// <param name="Level">Уровень соперника.</param>
+    /// <param name="BoardSize">Сторона доски.</param>
+    /// <param name="ModelsDirectory">Каталог моделей.</param>
+    private readonly record struct AiRequestKey(
+        GameState Game,
+        Board Board,
+        StoneColor ToMove,
+        int MoveNumber,
+        GameStatus Status,
         DifficultyLevel Level,
         BoardSize BoardSize,
         string? ModelsDirectory);

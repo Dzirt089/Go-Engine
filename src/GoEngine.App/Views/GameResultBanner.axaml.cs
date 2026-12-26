@@ -78,6 +78,14 @@ public sealed partial class GameResultBanner : UserControl
     /// </remarks>
     public event EventHandler? ReviewRequested;
 
+    /// <summary>Игрок нажал «Новая партия» в окне результата.</summary>
+    /// <remarks>
+    /// Баннер не запускает партию сам: новая партия начинается с экрана настройки ИИ, а переход
+    /// между разделами и сброс экрана настройки к текущим настройкам — дело оболочки. Так «Новая
+    /// партия» из итога ведёт туда же, куда карточка главного экрана.
+    /// </remarks>
+    public event EventHandler? NewGameRequested;
+
     /// <summary>Создаёт баннер без модели: так его создаёт XAML.</summary>
     /// <remarks>
     /// Модель приходит позже — через <see cref="Attach"/> или конструктор с параметром:
@@ -121,10 +129,13 @@ public sealed partial class GameResultBanner : UserControl
         Wire("ReviewButton", OnReviewClick);
         Wire("CloseButton", OnCloseClick);
 
-        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        viewModel.StateChanged += OnViewModelStateChanged;
 
         Refresh();
     }
+
+    /// <summary>Сколько раз баннер пересобирался (для проверок пакетного обновления).</summary>
+    internal int RefreshCount { get; private set; }
 
     /// <summary>Раскладка мобильная: карточка становится шторкой снизу, кнопки — крупнее.</summary>
     /// <remarks>
@@ -179,6 +190,8 @@ public sealed partial class GameResultBanner : UserControl
         {
             return;
         }
+
+        RefreshCount++;
 
         // Итог называется сразу, как только партия закончилась: шага подтверждения подсчёта нет.
         var show = GameStatusLines.ShowOutcome(_viewModel.HasOutcome);
@@ -260,7 +273,7 @@ public sealed partial class GameResultBanner : UserControl
     {
         if (_viewModel is { } previous)
         {
-            previous.PropertyChanged -= OnViewModelPropertyChanged;
+            previous.StateChanged -= OnViewModelStateChanged;
         }
 
         // Обработчики кнопок снимаются теми же методами, которыми ставились: лямбда не дала бы
@@ -274,26 +287,30 @@ public sealed partial class GameResultBanner : UserControl
         _viewModel = null;
     }
 
-    /// <summary>Обновляет баннер по любому изменению модели: какие именно свойства влияют на итог, решает она сама.</summary>
+    /// <summary>Обновляет баннер один раз после пакета изменений состояния партии.</summary>
     /// <param name="sender">Модель представления.</param>
-    /// <param name="e">Имя изменившегося свойства; не используется — баннер читает готовые строки.</param>
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
+    /// <param name="e">Признак события; не используется — баннер читает готовые строки.</param>
+    /// <remarks>
+    /// Раньше подписка была на каждое свойство модели и пересобирала карточку десятки раз
+    /// за один ход. Итог меняется только вместе со состоянием партии, поэтому достаточно
+    /// <see cref="MainViewModel.StateChanged"/>.
+    /// </remarks>
+    private void OnViewModelStateChanged(object? sender, EventArgs e) => Refresh();
 
-    /// <summary>Закрывает карточку: игрок смотрит итоговую доску.</summary>
-    /// <param name="sender">Кнопка «Закрыть».</param>
-    /// <param name="e">Событие нажатия.</param>
+    /// <summary>Закрывает карточку, если её можно закрыть, и говорит, закрылась ли она.</summary>
+    /// <returns><c>true</c> — карточка была видима и закрыта; <c>false</c> — закрывать нечего.</returns>
     /// <remarks>
     /// Карточка стоит на затемнении поверх доски, и разметку итога (мёртвые камни, территория)
     /// за ней не видно. Закрытие — не отказ от итога: запоминается, какой именно итог закрыт,
-    /// и <see cref="Refresh"/> вернёт карточку, когда итог станет другим.
+    /// и <see cref="Refresh"/> вернёт карточку, когда итог станет другим. Непринятый счёт
+    /// не закрывается: кнопка «Закрыть» в этом состоянии скрыта, и «Назад»/Esc не прячет
+    /// недоигранную партию (N2 отчёта QA 2026-10-17).
     /// </remarks>
-    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    public bool TryDismiss()
     {
-        // Непринятый счёт не закрывается: кнопка «Закрыть» в этом состоянии скрыта,
-        // а проверка страхует от нажатия через программный вызов.
-        if (_viewModel?.NeedsScoreConfirmation == true)
+        if (!IsVisible || _viewModel?.NeedsScoreConfirmation == true)
         {
-            return;
+            return false;
         }
 
         _dismissedOutcome = _viewModel is { } viewModel
@@ -305,6 +322,19 @@ public sealed partial class GameResultBanner : UserControl
             : null;
 
         IsVisible = false;
+
+        return true;
+    }
+
+    /// <summary>Закрывает карточку: игрок смотрит итоговую доску.</summary>
+    /// <param name="sender">Кнопка «Закрыть».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        _ = TryDismiss();
     }
 
     /// <summary>Открывает разбор партии: поднимает событие для оболочки.</summary>
@@ -366,24 +396,25 @@ public sealed partial class GameResultBanner : UserControl
         Refresh();
     }
 
-    /// <summary>Начинает новую партию по текущим настройкам.</summary>
+    /// <summary>Сообщает оболочке о желании начать новую партию через настройку ИИ.</summary>
     /// <param name="sender">Кнопка «Новая партия».</param>
     /// <param name="e">Событие нажатия.</param>
+    /// <remarks>
+    /// Баннер партию не запускает: «Новая партия» ведёт на экран настройки ИИ, а переход
+    /// выполняет оболочка, подписанная на <see cref="NewGameRequested"/>. В сетевой партии
+    /// кнопка скрыта, и проверка страхует от программного нажатия.
+    /// </remarks>
     private void OnNewGameClick(object? sender, RoutedEventArgs e)
     {
-        // Итог партии уже мог быть подтверждён, поэтому новая партия начинается тем же путём,
-        // что и кнопка панели: без разницы, откуда игрок её нажал. Задача не ожидается
-        // осознанно: обработчик нажатия синхронный (async void запрещён, AGENTS.md п. 11),
-        // а интерфейс ждать поиск хода соперника не должен.
+        _ = sender;
+        _ = e;
+
         if (_viewModel?.IsNetworkGame == true)
         {
             return;
         }
 
-        if (_viewModel is not null)
-        {
-            _ = ViewTasks.RunAsync(_viewModel.StartNewGameAsync, _log, "Новая партия из итога");
-        }
+        NewGameRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Выходит из сетевой партии прямо из карточки итога.</summary>

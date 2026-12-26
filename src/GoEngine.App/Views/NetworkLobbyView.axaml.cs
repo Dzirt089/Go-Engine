@@ -21,10 +21,10 @@ namespace GoEngine.App.Views;
 /// строки и подсказки приходят из модели, а не собираются в разметке.
 /// </para>
 /// <para>
-/// Своих решений о навигации и теме вид не принимает: «←» и капли скина поднимают события
-/// <see cref="BackRequested"/> и <see cref="ThemeRequested"/>, а закрывает лобби и применяет
-/// оформление оболочка (<see cref="ShellView"/>). Раскладка переключается по ширине вида:
-/// на рабочем столе две карточки стоят рядом, на телефоне — столбцом.
+/// Своих решений о навигации вид не принимает: «←» поднимает событие <see cref="BackRequested"/>,
+/// а закрывает лобби оболочка (<see cref="ShellView"/>). Выбор оформления живёт только в общем
+/// меню. Раскладка переключается по ширине вида: на рабочем столе две карточки стоят рядом,
+/// на телефоне — столбцом.
 /// </para>
 /// </remarks>
 public sealed partial class NetworkLobbyView : UserControl
@@ -69,8 +69,6 @@ public sealed partial class NetworkLobbyView : UserControl
     private readonly TextBox? _manualAddressBox;
     private readonly TextBox? _manualPortBox;
     private readonly TextBox? _manualCodeBox;
-    private readonly Button? _skinCedarButton;
-    private readonly Button? _skinObsidianButton;
 
     /// <summary>Раскладка уже применена: до первого вызова размеров экрана ещё нет.</summary>
     private bool _layoutApplied;
@@ -112,13 +110,9 @@ public sealed partial class NetworkLobbyView : UserControl
         _manualAddressBox = this.FindControl<TextBox>("ManualAddressBox");
         _manualPortBox = this.FindControl<TextBox>("ManualPortBox");
         _manualCodeBox = this.FindControl<TextBox>("ManualCodeBox");
-        _skinCedarButton = this.FindControl<Button>("SkinCedarButton");
-        _skinObsidianButton = this.FindControl<Button>("SkinObsidianButton");
 
         BuildAvatarChips();
         WireButton("NetworkBackButton", OnBackClick);
-        WireButton("SkinCedarButton", OnCedarThemeClick);
-        WireButton("SkinObsidianButton", OnObsidianThemeClick);
         WireButton("Size9Button", OnSize9Click);
         WireButton("Size13Button", OnSize13Click);
         WireButton("Size19Button", OnSize19Click);
@@ -143,33 +137,8 @@ public sealed partial class NetworkLobbyView : UserControl
     /// <summary>Игрок нажал «←» в шапке лобби: оболочка закрывает слой и освобождает сеть.</summary>
     public event EventHandler? BackRequested;
 
-    /// <summary>Игрок выбрал скин в шапке: светлый кедр или тёмный обсидиан.</summary>
-    /// <remarks>
-    /// Событие, а не прямая смена темы: скин применяет и запоминает оболочка
-    /// (<see cref="ShellView"/>), а вид только сообщает выбор.
-    /// </remarks>
-    public event EventHandler<ThemeChoice>? ThemeRequested;
-
     /// <summary>Экран в телефонной раскладке: карточки столбцом, заголовки компактные.</summary>
     public bool IsCompactLayout => _compact;
-
-    /// <summary>Отмечает выбранный скин на переключателе в шапке.</summary>
-    /// <param name="theme">Текущее оформление игрока: светлое, тёмное или системное.</param>
-    /// <param name="actualTheme">
-    /// Фактическая тема при системном режиме; <c>null</c> — взять текущую тему приложения
-    /// (<see cref="Application.ActualThemeVariant"/>) или светлую, если приложения ещё нет.
-    /// </param>
-    public void SetTheme(ThemeChoice theme, ThemeVariant? actualTheme = null)
-    {
-        ArgumentNullException.ThrowIfNull(theme);
-
-        var actual = actualTheme ?? Application.Current?.ActualThemeVariant;
-        var dark = theme == ThemeChoice.Dark
-            || (theme == ThemeChoice.System && actual == ThemeVariant.Dark);
-
-        _skinCedarButton?.Classes.Set("active", !dark);
-        _skinObsidianButton?.Classes.Set("active", dark);
-    }
 
     /// <summary>Применяет раскладку по ширине экрана.</summary>
     /// <param name="width">Ширина вида; 0 — размер ещё не известен.</param>
@@ -284,18 +253,6 @@ public sealed partial class NetworkLobbyView : UserControl
     /// <param name="e">Событие нажатия.</param>
     private void OnBackClick(object? sender, RoutedEventArgs e) =>
         BackRequested?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Игрок выбрал светлый скин «Тёплый кедр».</summary>
-    /// <param name="sender">Кнопка-капля кедра.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnCedarThemeClick(object? sender, RoutedEventArgs e) =>
-        ThemeRequested?.Invoke(this, ThemeChoice.Light);
-
-    /// <summary>Игрок выбрал тёмный скин «Обсидиан и нефрит».</summary>
-    /// <param name="sender">Кнопка-капля обсидиана.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnObsidianThemeClick(object? sender, RoutedEventArgs e) =>
-        ThemeRequested?.Invoke(this, ThemeChoice.Dark);
 
     /// <summary>Игрок нажал чип зверя: выбор уходит в модель.</summary>
     /// <param name="sender">Чип-кнопка.</param>

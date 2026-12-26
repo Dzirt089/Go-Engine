@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using GoEngine.AI;
 using GoEngine.App.Controls;
 using GoEngine.App.Rendering;
@@ -37,12 +39,16 @@ public sealed class AiSetupViewTests
     private const double WindowHeight = 720;
 
     [Fact]
-    public void Экран_Показывает_Надзаголовок_И_Заголовок_Карточки()
+    public void Экран_Показывает_Один_Заголовок_В_Шапке()
     {
         var view = CreateView();
 
-        Assert.Equal("НАСТРОЙКА ПАРТИИ", view.FindControl<TextBlock>("EyebrowText")!.Text);
-        Assert.Equal("Партия с ИИ", view.FindControl<TextBlock>("TitleText")!.Text);
+        Assert.Equal("Партия с ИИ", view.FindControl<TextBlock>("AiSetupTitle")!.Text);
+        Assert.Null(view.FindControl<TextBlock>("EyebrowText"));
+        Assert.Null(view.FindControl<TextBlock>("TitleText"));
+        Assert.Equal(
+            1,
+            view.GetLogicalDescendants().OfType<TextBlock>().Count(text => text.Text == "Партия с ИИ"));
     }
 
     [Fact]
@@ -68,63 +74,35 @@ public sealed class AiSetupViewTests
         Assert.Equal(1, raised);
     }
 
-    [Theory]
-    [InlineData("SkinCedarButton", "Тёплый кедр")]
-    [InlineData("SkinObsidianButton", "Обсидиан и нефрит")]
-    public void Кнопка_Скина_Озвучена_Для_Экранного_Диктора(string buttonName, string expectedName)
+    [Fact]
+    public void В_Шапке_Настройки_Нет_Кнопок_Скина()
     {
         var view = CreateView();
-        var button = view.FindControl<Button>(buttonName);
 
-        Assert.NotNull(button);
-        Assert.Equal(expectedName, AutomationProperties.GetName(button!));
+        Assert.Null(view.FindControl<Button>("SkinCedarButton"));
+        Assert.Null(view.FindControl<Button>("SkinObsidianButton"));
+        Assert.DoesNotContain(
+            view.GetLogicalDescendants().OfType<Button>(),
+            button => button.Classes.Contains("skin-swatch"));
     }
 
     [Fact]
-    public void Клик_По_Кедру_Просит_Светлую_Тему()
-    {
-        var view = CreateView();
-        ThemeChoice? reported = null;
-        view.ThemeRequested += (_, choice) => reported = choice;
-
-        Click(view.FindControl<Button>("SkinCedarButton")!);
-
-        Assert.Equal(ThemeChoice.Light, reported);
-    }
-
-    [Fact]
-    public void Клик_По_Обсидиану_Просит_Тёмную_Тему()
-    {
-        var view = CreateView();
-        ThemeChoice? reported = null;
-        view.ThemeRequested += (_, choice) => reported = choice;
-
-        Click(view.FindControl<Button>("SkinObsidianButton")!);
-
-        Assert.Equal(ThemeChoice.Dark, reported);
-    }
-
-    [Fact]
-    public void Светлая_Тема_Отмечает_Кедр_И_Красит_Предпросмотр_Кедром()
+    public void Светлая_Тема_Красит_Предпросмотр_Кедром()
     {
         var view = CreateView();
 
         view.SetTheme(ThemeChoice.Light);
 
-        Assert.Contains("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.DoesNotContain("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
         Assert.Equal(BoardMaterial.Cedar, view.FindControl<BoardControl>("PreviewBoard")!.Material);
     }
 
     [Fact]
-    public void Тёмная_Тема_Отмечает_Обсидиан_И_Красит_Предпросмотр_Обсидианом()
+    public void Тёмная_Тема_Красит_Предпросмотр_Обсидианом()
     {
         var view = CreateView();
 
         view.SetTheme(ThemeChoice.Dark);
 
-        Assert.DoesNotContain("active", view.FindControl<Button>("SkinCedarButton")!.Classes);
-        Assert.Contains("active", view.FindControl<Button>("SkinObsidianButton")!.Classes);
         Assert.Equal(BoardMaterial.Obsidian, view.FindControl<BoardControl>("PreviewBoard")!.Material);
     }
 
@@ -146,10 +124,18 @@ public sealed class AiSetupViewTests
         Assert.Equal("9×9", view.FindControl<Button>("Size9Button")!.Content);
         Assert.Equal("13×13", view.FindControl<Button>("Size13Button")!.Content);
         Assert.Equal("19×19", view.FindControl<Button>("Size19Button")!.Content);
-        Assert.Equal("10 кю", view.FindControl<Button>("Level10Button")!.Content);
-        Assert.Equal("5 кю", view.FindControl<Button>("Level5Button")!.Content);
-        Assert.Equal("1 кю", view.FindControl<Button>("Level1Button")!.Content);
-        Assert.Equal("1 дан", view.FindControl<Button>("LevelDan1Button")!.Content);
+        var wheel = view.FindControl<WheelPicker>("LevelWheel");
+        Assert.NotNull(wheel);
+        Assert.Equal(10, wheel!.Items!.Count);
+        Assert.Equal("10 кю", wheel.Items[4]);
+        Assert.Equal("5 кю", wheel.Items[6]);
+        Assert.Equal("5 дан", wheel.Items[9]);
+        Assert.Equal("Уровень соперника: 10 кю", AutomationProperties.GetName(wheel));
+        Assert.Null(view.FindControl<Button>("Level10Button"));
+        Assert.Null(view.FindControl<Button>("Level5Button"));
+        Assert.Null(view.FindControl<Button>("Level1Button"));
+        Assert.Null(view.FindControl<Button>("LevelDan1Button"));
+        Assert.Null(view.FindControl<Border>("LevelSegments"));
         Assert.Equal("Чёрные", ButtonText(view.FindControl<Button>("BlackColorButton")!));
         Assert.Equal("Белые", ButtonText(view.FindControl<Button>("WhiteColorButton")!));
         Assert.Equal("Случайно", ButtonText(view.FindControl<Button>("RandomColorButton")!));
@@ -187,12 +173,52 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public void На_Экране_Есть_Кнопки_Назад_И_Начать_Партию()
+    public void На_Экране_Одна_Кнопка_Назад_И_Кнопка_Начать_Партию()
     {
         var view = CreateView();
 
-        Assert.Equal("Назад", view.FindControl<Button>("BackButton")!.Content);
         Assert.Equal("Начать партию", view.FindControl<Button>("StartButton")!.Content);
+        Assert.NotNull(view.FindControl<Button>("AiSetupBackButton"));
+        Assert.Null(view.FindControl<Button>("BackButton"));
+        Assert.Equal(
+            1,
+            view.GetLogicalDescendants().OfType<Button>()
+                .Count(button => AutomationProperties.GetName(button) == "Назад"));
+    }
+
+    [Fact]
+    public void Нет_Дублирующих_Подписей_Выбранных_Значений()
+    {
+        var view = CreateView();
+
+        Assert.Null(view.FindControl<TextBlock>("SizeValueText"));
+        Assert.Null(view.FindControl<TextBlock>("LevelValueText"));
+        Assert.Null(view.FindControl<TextBlock>("ColorValueText"));
+        Assert.Null(view.FindControl<TextBlock>("KomiValueLabel"));
+        Assert.Null(view.FindControl<TextBlock>("ScoringValueText"));
+        Assert.Equal("5,5", view.FindControl<TextBlock>("KomiValueText")!.Text);
+    }
+
+    [Fact]
+    public void Выбранные_Значения_Показывают_Сегменты_И_Степпер()
+    {
+        var view = CreateView();
+
+        Click(view.FindControl<Button>("Size13Button")!);
+        view.ViewModel.SelectedLevelIndex = 7;
+        Click(view.FindControl<Button>("WhiteColorButton")!);
+        Click(view.FindControl<Button>("ChineseButton")!);
+        Click(view.FindControl<Button>("KomiIncreaseButton")!);
+        Dispatcher.UIThread.RunJobs();
+
+        var wheel = view.FindControl<WheelPicker>("LevelWheel")!;
+        Assert.Contains("selected", view.FindControl<Button>("Size13Button")!.Classes);
+        Assert.DoesNotContain("selected", view.FindControl<Button>("Size9Button")!.Classes);
+        Assert.Equal(7, wheel.SelectedIndex);
+        Assert.Equal("1 кю", SelectedWheelText(wheel));
+        Assert.Contains("selected", view.FindControl<Button>("WhiteColorButton")!.Classes);
+        Assert.Contains("selected", view.FindControl<Button>("ChineseButton")!.Classes);
+        Assert.Equal("6,0", view.FindControl<TextBlock>("KomiValueText")!.Text);
     }
 
     [Fact]
@@ -206,23 +232,61 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public void Клик_По_Уровню_Меняет_Модель()
+    public void Выбор_В_Колесе_Меняет_Модель()
     {
         var view = CreateView();
+        var wheel = view.FindControl<WheelPicker>("LevelWheel")!;
 
-        Click(view.FindControl<Button>("Level5Button")!);
+        wheel.SelectedIndex = 6;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(DifficultyLevel.Kyu5, view.ViewModel.Level);
+        Assert.Equal("5 кю", view.ViewModel.LevelLabel);
     }
 
     [Fact]
-    public void Клик_По_Уровню_Показывает_Его_Подсказку()
+    public void Выбор_В_Колесе_Показывает_Подсказку_Уровня()
     {
         var view = CreateView();
+        var wheel = view.FindControl<WheelPicker>("LevelWheel")!;
 
-        Click(view.FindControl<Button>("Level5Button")!);
+        wheel.SelectedIndex = 6;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.Equal("Ровный соперник для практики", view.FindControl<TextBlock>("LevelHintText")!.Text);
+    }
+
+    [Fact]
+    public void Выбор_Последнего_Уровня_Сохраняет_Ранг_5_Дан()
+    {
+        var view = CreateView();
+        AppSettings? chosen = null;
+        view.StartRequested += (_, settings) => chosen = settings;
+        var wheel = view.FindControl<WheelPicker>("LevelWheel")!;
+
+        wheel.SelectedIndex = 9;
+        Dispatcher.UIThread.RunJobs();
+        Click(view.FindControl<Button>("StartButton")!);
+
+        Assert.NotNull(chosen);
+        Assert.Equal(-5, chosen!.AiRankKyu);
+        Assert.Equal("5 дан", view.ViewModel.LevelLabel);
+    }
+
+    [Fact]
+    public void Без_Модели_Колесо_Показывает_Доступные_Уровни_И_Подсказку_Об_Ограничении()
+    {
+        var view = new AiSetupView(new AiSetupViewModel(
+            Settings(),
+            new Random(TestViewModel.Seed),
+            _ => false));
+        var wheel = view.FindControl<WheelPicker>("LevelWheel")!;
+        var hint = view.FindControl<TextBlock>("LevelAvailabilityHintText")!;
+
+        Assert.Equal(LevelChooser.Available(BoardSize.Size9, false), view.ViewModel.AvailableLevels);
+        Assert.Equal(7, wheel.Items!.Count);
+        Assert.True(hint.IsVisible);
+        Assert.Contains("кю 30–8", hint.Text);
     }
 
     [Fact]
@@ -266,18 +330,6 @@ public sealed class AiSetupViewTests
         Click(view.FindControl<Button>("ChineseButton")!);
 
         Assert.Equal(ScoringRule.Chinese, view.ViewModel.ScoringRule);
-    }
-
-    [Fact]
-    public void Назад_Поднимает_Событие()
-    {
-        var view = CreateView();
-        var raised = 0;
-        view.BackRequested += (_, _) => raised++;
-
-        Click(view.FindControl<Button>("BackButton")!);
-
-        Assert.Equal(1, raised);
     }
 
     [Fact]
@@ -360,12 +412,12 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public void На_Телефоне_Шапка_Заголовок_И_Сегменты_Компактные()
+    public void На_Телефоне_Шапка_И_Сегменты_Компактные()
     {
         var view = Layout(PhoneWidth);
 
         Assert.Contains("compact", view.FindControl<Border>("AiSetupHeader")!.Classes);
-        Assert.Contains("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
+        Assert.NotNull(view.FindControl<TextBlock>("AiSetupTitle"));
         Assert.Contains("compact", view.FindControl<Border>("SizeSegments")!.Classes);
     }
 
@@ -375,7 +427,7 @@ public sealed class AiSetupViewTests
         var view = Layout(WindowWidth);
 
         Assert.DoesNotContain("compact", view.FindControl<Border>("AiSetupHeader")!.Classes);
-        Assert.DoesNotContain("compact", view.FindControl<TextBlock>("TitleText")!.Classes);
+        Assert.NotNull(view.FindControl<TextBlock>("AiSetupTitle"));
         Assert.DoesNotContain("compact", view.FindControl<Border>("SizeSegments")!.Classes);
     }
 
@@ -422,7 +474,7 @@ public sealed class AiSetupViewTests
         var (view, shell) = Start();
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
 
-        Click(view.AiSetupArea!.FindControl<Button>("BackButton")!);
+        Click(view.AiSetupArea!.FindControl<Button>("AiSetupBackButton")!);
 
         Assert.True(shell.IsHomeSection);
         Assert.True(view.HomeArea!.IsVisible);
@@ -442,7 +494,38 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public void Начать_Партию_Применяет_Настройки_И_Открывает_Доску()
+    public void Экран_Настройки_Открывается_Карточкой_Главной_А_Назад_Возвращает_На_Главную()
+    {
+        var (view, shell) = Start();
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+
+        Assert.True(shell.IsAiSetupSection);
+        Assert.True(view.AiSetupArea!.IsVisible);
+
+        Click(view.AiSetupArea.FindControl<Button>("AiSetupBackButton")!);
+
+        Assert.True(shell.IsHomeSection);
+        Assert.True(view.HomeArea!.IsVisible);
+        Assert.False(view.AiSetupArea.IsVisible);
+    }
+
+    [Fact]
+    public void Системная_Назад_С_Экрана_Настройки_Возвращает_На_Главную()
+    {
+        var (view, shell) = Start();
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+        Assert.True(shell.IsAiSetupSection);
+
+        var handled = view.HandleBack();
+
+        Assert.True(handled);
+        Assert.True(shell.IsHomeSection);
+        Assert.True(view.HomeArea!.IsVisible);
+        Assert.False(view.AiSetupArea!.IsVisible);
+    }
+
+    [Fact]
+    public async Task Начать_Партию_Применяет_Настройки_И_Открывает_Доску()
     {
         var (view, shell) = Start();
         AppSettings? saved = null;
@@ -457,6 +540,8 @@ public sealed class AiSetupViewTests
         view.AiSetupArea.ViewModel.ScoringRule = ScoringRule.Chinese;
 
         Click(view.AiSetupArea.FindControl<Button>("StartButton")!);
+        await view.AiSetupStartTask;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.True(shell.IsGameSection);
         Assert.True(view.GameArea!.IsVisible);
@@ -469,7 +554,119 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public void Случайный_Цвет_С_Экрана_Применяется_К_Партии()
+    public async Task Старт_Применяет_Настройки_И_Сохраняет_Их_До_Показа_Доски()
+    {
+        var (view, shell) = Start();
+        var savedCount = 0;
+        view.SaveSettings = _ =>
+        {
+            savedCount++;
+            return Result.Ok();
+        };
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+        view.AiSetupArea!.ViewModel.BoardSize = BoardSize.Size13;
+
+        Click(view.AiSetupArea.FindControl<Button>("StartButton")!);
+        await view.AiSetupStartTask;
+
+        Assert.False(shell.IsGameSection, "доска показана до завершения применения настроек");
+        Assert.False(view.GameArea!.IsVisible);
+        Assert.Equal(13, shell.Game.Settings.BoardSize);
+        Assert.Equal(BoardSize.Size13, shell.Game.Board.Size);
+        Assert.Equal(1, savedCount);
+
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(shell.IsGameSection);
+        Assert.True(view.GameArea.IsVisible);
+    }
+
+    [Fact]
+    public async Task Назад_Во_Время_Применения_Настроек_Не_Сохраняет_Их_И_Не_Открывает_Доску()
+    {
+        var (view, shell) = Start();
+        var savedCount = 0;
+        view.SaveSettings = _ =>
+        {
+            savedCount++;
+            return Result.Ok();
+        };
+        var applyStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseApply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.ApplySettings = _ =>
+        {
+            applyStarted.TrySetResult();
+            return releaseApply.Task;
+        };
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+        Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
+        await applyStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(view.HandleBack());
+        Assert.True(shell.IsHomeSection);
+
+        releaseApply.TrySetResult();
+        await view.AiSetupStartTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(shell.IsGameSection);
+        Assert.False(view.GameArea!.IsVisible);
+        Assert.Equal(0, savedCount);
+    }
+
+    [Fact]
+    public async Task Повторное_Нажатие_Начать_Партию_Не_Запускает_Второй_Старт()
+    {
+        var (view, shell) = Start();
+        var savedCount = 0;
+        view.SaveSettings = _ =>
+        {
+            savedCount++;
+            return Result.Ok();
+        };
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+        var start = view.AiSetupArea!.FindControl<Button>("StartButton")!;
+
+        Click(start);
+        Click(start);
+        await view.AiSetupStartTask;
+
+        Assert.Equal(1, savedCount);
+        Assert.False(shell.IsGameSection);
+
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(shell.IsGameSection);
+    }
+
+    [Fact]
+    public async Task Повторный_Вход_Показывает_Применённые_Настройки()
+    {
+        var (view, shell) = Start();
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+        var setup = view.AiSetupArea!;
+        setup.ViewModel.BoardSize = BoardSize.Size13;
+        setup.ViewModel.Level = DifficultyLevel.Kyu8;
+        setup.ViewModel.Komi = 6.5;
+        setup.ViewModel.ScoringRule = ScoringRule.Chinese;
+
+        Click(setup.FindControl<Button>("StartButton")!);
+        await view.AiSetupStartTask;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(shell.IsGameSection);
+
+        shell.ShowHome();
+        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
+
+        Assert.Equal(BoardSize.Size13, setup.ViewModel.BoardSize);
+        Assert.Equal(DifficultyLevel.Kyu8, setup.ViewModel.Level);
+        Assert.Equal(6.5, setup.ViewModel.Komi);
+        Assert.Equal(ScoringRule.Chinese, setup.ViewModel.ScoringRule);
+        Assert.Equal("Предпросмотр · 13×13", setup.FindControl<TextBlock>("PreviewCaption")!.Text);
+    }
+
+    [Fact]
+    public async Task Случайный_Цвет_С_Экрана_Применяется_К_Партии()
     {
         var seed = TestViewModel.Seed;
         var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
@@ -485,45 +682,92 @@ public sealed class AiSetupViewTests
         Click(setup.FindControl<Button>("RandomColorButton")!);
 
         Click(setup.FindControl<Button>("StartButton")!);
+        await view.AiSetupStartTask;
 
         Assert.NotNull(saved);
         Assert.Equal(expected.Name, saved!.PlayerColor);
     }
 
     [Fact]
-    public void Кнопка_Обсидиана_На_Экране_Настройки_Меняет_Тему_И_Красит_Предпросмотр()
+    public void Разметка_Экрана_Без_Дублей_Заголовка_Значений_И_Кнопки_Назад()
     {
-        var (view, shell) = Start();
-        view.SaveTheme = _ => Result.Ok();
-        Click(view.HomeArea!.FindControl<Button>("AiCard")!);
-        var setup = view.AiSetupArea!;
+        var markup = Markup;
 
-        Click(setup.FindControl<Button>("SkinObsidianButton")!);
-
-        Assert.True(shell.IsDarkTheme);
-        Assert.Contains("active", setup.FindControl<Button>("SkinObsidianButton")!.Classes);
-        Assert.Equal(BoardMaterial.Obsidian, setup.FindControl<BoardControl>("PreviewBoard")!.Material);
+        Assert.Contains("x:Name=\"AiSetupBackButton\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"AiSetupTitle\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"StartButton\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"KomiValueText\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"LevelWheel\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"LevelHintText\"", markup, StringComparison.Ordinal);
+        foreach (var removed in new[]
+        {
+            "x:Name=\"BackButton\"",
+            "x:Name=\"TitleText\"",
+            "x:Name=\"EyebrowText\"",
+            "x:Name=\"SizeValueText\"",
+            "x:Name=\"LevelValueText\"",
+            "x:Name=\"ColorValueText\"",
+            "x:Name=\"KomiValueLabel\"",
+            "x:Name=\"ScoringValueText\"",
+            "x:Name=\"LevelSegments\"",
+            "x:Name=\"Level10Button\"",
+            "x:Name=\"Level5Button\"",
+            "x:Name=\"Level1Button\"",
+            "x:Name=\"LevelDan1Button\""
+        })
+        {
+            Assert.DoesNotContain(removed, markup, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
-    public void Кнопка_Кедра_На_Экране_Настройки_Возвращает_Светлую_Тему()
+    public void Разметка_Содержит_Одно_Колесо_И_Не_Дублирует_Строки_Уровней()
     {
+        var markup = Markup;
+
+        Assert.Equal(1, markup.Split("controls:WheelPicker", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Items=\"{Binding LevelItems}\"", markup, StringComparison.Ordinal);
+        Assert.Contains("SelectedIndex=\"{Binding SelectedLevelIndex, Mode=TwoWay}\"", markup, StringComparison.Ordinal);
+        foreach (var label in new[] { "30 кю", "10 кю", "5 кю", "1 кю", "1 дан", "5 дан" })
+        {
+            Assert.DoesNotContain($"Content=\"{label}\"", markup, StringComparison.Ordinal);
+            Assert.DoesNotContain($"Text=\"{label}\"", markup, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Смена_Темы_Оболочки_Красит_Предпросмотр_Настройки()
+    {
+        // Выбор темы живёт только в общем меню: экран настройки лишь следует за оболочкой,
+        // перекрашивая предпросмотр доски материалом выбранного скина.
         var (view, shell) = Start();
         view.SaveTheme = _ => Result.Ok();
-        shell.SelectTheme(ThemeChoice.Dark);
         Click(view.HomeArea!.FindControl<Button>("AiCard")!);
         var setup = view.AiSetupArea!;
+        Assert.Null(setup.FindControl<Button>("SkinObsidianButton"));
 
-        Click(setup.FindControl<Button>("SkinCedarButton")!);
+        shell.SelectTheme(ThemeChoice.Dark);
 
-        Assert.True(shell.IsLightTheme);
-        Assert.Equal(BoardMaterial.Cedar, setup.FindControl<BoardControl>("PreviewBoard")!.Material);
+        Assert.True(shell.IsDarkTheme);
+        Assert.Equal(BoardMaterial.Obsidian, setup.FindControl<BoardControl>("PreviewBoard")!.Material);
     }
 
     /// <summary>Создаёт экран настройки с моделью на настройках по умолчанию.</summary>
     /// <returns>Вид экрана настройки партии.</returns>
     private static AiSetupView CreateView() =>
-        new(new AiSetupViewModel(Settings(), new Random(TestViewModel.Seed)));
+        new(new AiSetupViewModel(Settings(), new Random(TestViewModel.Seed), _ => true));
+
+    /// <summary>Текст центральной выбранной строки колеса уровня.</summary>
+    /// <param name="wheel">Колесо уровня.</param>
+    /// <returns>Подпись выбранной строки.</returns>
+    private static string SelectedWheelText(WheelPicker wheel)
+    {
+        var selected = wheel.GetVisualDescendants()
+            .OfType<Border>()
+            .Single(row => row.Classes.Contains("wheel-row") && row.Classes.Contains("selected"));
+
+        return selected.GetVisualDescendants().OfType<TextBlock>().Single().Text ?? string.Empty;
+    }
 
     /// <summary>Собирает экран и раскладывает его в заданную ширину.</summary>
     /// <param name="width">Ширина экрана.</param>

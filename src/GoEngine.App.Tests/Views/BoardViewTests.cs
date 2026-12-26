@@ -1,4 +1,6 @@
-﻿using Avalonia.Automation;
+﻿using System.IO;
+using System.Text.RegularExpressions;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -6,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using GoEngine.AI;
 using GoEngine.App.Controls;
+using GoEngine.App.Rendering;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
@@ -39,15 +42,10 @@ public sealed class BoardViewTests
     /// <summary>Колонки ряда действий телефона: три действия партии, по одному на колонку.</summary>
     private static readonly int[] ActionColumns = [0, 1, 2];
 
-    /// <summary>Пункты меню партии: действия, которые не помещаются в ряд под доской.</summary>
-    /// <remarks>
-    /// «Настройка партии» называется так же, как экран, который она открывает: раньше это были
-    /// «Настройки» вообще, а сведения о программе жили в них же (замечание 2026-10-06).
-    /// </remarks>
+    /// <summary>Пункты меню партии: действия партии и файлы; настройки и «Закрыть» живут в шапке и подложке.</summary>
     private static readonly string[] MenuCaptions =
     [
-        "Закончить партию", "Отменить партию", "Сохранить партию", "Загрузить партию",
-        "Настройка партии", "Закрыть"
+        "Закончить партию", "Отменить партию", "Сохранить партию", "Загрузить партию"
     ];
 
     [Fact]
@@ -152,7 +150,8 @@ public sealed class BoardViewTests
         var (view, _) = Create();
 
         Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
-        Assert.False(view.FindControl<Button>("NewGameButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("NewGameButton"));
+        Assert.Null(view.FindControl<TextBlock>("GameMetaText"));
 
         // Выбор доски и уровня живёт в меню окна «Партия», а не на панели: панель без дублей.
         Assert.Null(view.FindControl<Grid>("LevelPanel"));
@@ -180,7 +179,9 @@ public sealed class BoardViewTests
 
         Assert.NotNull(menu.FindControl<Button>("MenuSaveButton"));
         Assert.NotNull(menu.FindControl<Button>("MenuLoadButton"));
-        Assert.NotNull(menu.FindControl<Button>("MenuSettingsButton"));
+        Assert.Null(menu.FindControl<Button>("MenuSettingsButton"));
+        Assert.Null(menu.FindControl<Button>("MenuCloseButton"));
+        Assert.Null(menu.FindControl<Button>("MenuNewGameButton"));
         Assert.Null(view.FindControl<Button>("MobileSaveButton"));
         Assert.Null(view.FindControl<Button>("MobileLoadButton"));
     }
@@ -213,9 +214,10 @@ public sealed class BoardViewTests
 
         Assert.True(started.IsSuccess, started.Error);
         Assert.Equal("ПАРТИЯ С ДРУГОМ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
-        Assert.False(view.FindControl<Button>("NewGameButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("NewGameButton"));
         Assert.False(view.FindControl<Button>("UndoButton")!.IsVisible);
-        Assert.Null(view.FindControl<Button>("RedoButton"));
+        Assert.False(view.FindControl<Button>("RedoButton")!.IsVisible);
+        Assert.False(view.FindControl<Button>("MobileRedoButton")!.IsVisible);
         Assert.Equal(2, view.FindControl<Grid>("DesktopActionRow")!.ColumnDefinitions.Count);
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
         Assert.Null(view.FindControl<Control>("MobileFilesPanel"));
@@ -414,14 +416,18 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void После_Итога_Новая_Партия_Видна_В_Меню()
+    public void После_Итога_Новая_Партия_Есть_Только_В_Карточке_Итога()
     {
-        // Путь после закрытой итоговой карточки: кнопки «Начать партию» в шапке нет,
-        // поэтому «Новая партия» должна появиться в меню партии.
+        // «Новая партия» после итога — одно место: карточка результата. Скрытые дубли
+        // в меню и панели убраны, чтобы не было второй кнопки с тем же действием.
         var (view, model) = Create();
         Finish(model);
 
-        Assert.True(view.FindControl<Button>("MenuNewGameButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("MenuNewGameButton"));
+        Assert.Null(view.FindControl<Button>("NewGameButton"));
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
+        Assert.True(banner.IsVisible);
+        Assert.True(banner.FindControl<Button>("NewGameButton")!.IsVisible);
     }
 
     [Fact]
@@ -706,14 +712,15 @@ public sealed class BoardViewTests
     [Fact]
     public void Шапка_Телефона_Не_Перегружена()
     {
-        // После замечания 2026-11-09 «Пауза» ушла из шапки. «Подробности» и «Настройки»
-        // остались компактными кнопками со значками (Task 4) и открывают окна поверх партии.
+        // Одна пара кнопок «Подробности» и «Настройки» на обе раскладки: мобильных дублей нет.
         var (view, _) = Create();
 
-        Assert.NotNull(view.FindControl<Button>("MobileDetailsButton"));
-        Assert.NotNull(view.FindControl<Button>("MobileSettingsButton"));
-        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("MobileDetailsButton")!));
-        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("MobileSettingsButton")!));
+        Assert.NotNull(view.FindControl<Button>("DetailsButton"));
+        Assert.NotNull(view.FindControl<Button>("SettingsButton"));
+        Assert.Null(view.FindControl<Button>("MobileDetailsButton"));
+        Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
+        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
+        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("SettingsButton")!));
         Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
         Assert.NotNull(view.FindControl<TextBlock>("TurnPillText"));
@@ -721,21 +728,18 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Меню_Открывает_Настройку_Партии()
+    public void Меню_Не_Открывает_Настройки_И_Не_Дублирует_Их()
     {
+        // Настройки открываются только шестерёнкой в шапке: строки «Настройка партии»
+        // и «Закрыть» в шторке больше нет.
         var (view, _) = Create();
+        view.ShowMenu();
 
-        Click(view.FindControl<Button>("MenuSettingsButton")!);
-
-        Assert.True(view.FindControl<Border>("SettingsOverlay")!.IsVisible);
-    }
-
-    [Fact]
-    public void Подпись_Настройки_Называет_Настройку_Партии()
-    {
-        var (view, _) = Create();
-
-        Assert.Equal("Настройка партии", LabelOf(view.FindControl<Button>("MenuSettingsButton")!));
+        Assert.Null(view.FindControl<Button>("MenuSettingsButton"));
+        Assert.Null(view.FindControl<Button>("MenuCloseButton"));
+        Assert.Null(view.FindControl<Button>("MenuNewGameButton"));
+        Assert.True(MenuOverlay(view).IsVisible);
+        Assert.False(view.IsSettingsShown);
     }
 
     [Fact]
@@ -765,37 +769,41 @@ public sealed class BoardViewTests
     [Fact]
     public void Меню_Закрывается_Перед_Действием()
     {
-        // Нажали «Начать партию» в меню — карточка уходит, игрок смотрит на доску.
-        var (view, _) = Create();
+        // Нажали «Закончить партию» в меню — шторка уходит, игрок видит вопрос поверх партии.
+        var (view, model) = Create();
+        model.StartGame();
         view.ShowMenu();
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
+        Click(view.FindControl<Button>("MenuFinishButton")!);
 
         Assert.False(MenuOverlay(view).IsVisible);
+        Assert.True(view.IsFinishConfirmShown);
     }
 
     [Fact]
-    public void Новая_Партия_Из_Меню_Не_Открывает_Настройки()
+    public void В_Меню_Нет_Удалённых_Строк()
     {
-        // N6 отчёта QA 2026-10-17: «Новая партия» должна начинать игру, а не показывать
-        // настройку партии. Настройки открывает отдельная строка меню — она и остаётся входом.
+        // «Настройка партии», «Закрыть» и скрытые дубли «Новой партии» убраны; остались
+        // действия партии и файлы, а закрытие идёт подложкой, свайпом и системной «Назад».
         var (view, _) = Create();
-        view.ShowMenu();
+        var menu = MenuOverlay(view);
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
+        foreach (var name in new[]
+        {
+            "MenuNewGameButton", "MenuSettingsButton", "MenuCloseButton",
+            "MobilePostGameRow", "MobilePostGameNewGameButton", "MobilePostGameLeaveButton"
+        })
+        {
+            Assert.Null(view.FindControl<Control>(name));
+        }
 
-        Assert.False(view.FindControl<Border>("SettingsOverlay")!.IsVisible);
-    }
-
-    [Fact]
-    public void Кнопка_Закрыть_Убирает_Меню()
-    {
-        var (view, _) = Create();
-        view.ShowMenu();
-
-        Click(view.FindControl<Button>("MenuCloseButton")!);
-
-        Assert.False(MenuOverlay(view).IsVisible);
+        Assert.NotNull(menu.FindControl<Button>("MenuBackdrop"));
+        Assert.NotNull(menu.FindControl<Button>("MenuFinishButton"));
+        Assert.NotNull(menu.FindControl<Button>("MenuAbortButton"));
+        Assert.NotNull(menu.FindControl<Button>("MenuSaveButton"));
+        Assert.NotNull(menu.FindControl<Button>("MenuLoadButton"));
+        Assert.NotNull(menu.FindControl<Button>("MenuLeaveNetworkButton"));
+        Assert.NotNull(menu.FindControl<Button>("MenuResignNetworkButton"));
     }
 
     [Fact]
@@ -840,17 +848,21 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Новая_Партия_Из_Меню_Начинает_Игру()
+    public void Сохранение_Настроек_Не_Перезапускает_Партию()
     {
-        // N6 отчёта QA 2026-10-17: «Новая партия» больше не открывает настройки, а сразу
-        // начинает новую игру — иначе новичок видел настройки вместо партии.
+        // В настройках партии нет полей ИИ: «Сохранить» меняет только звук и материал доски,
+        // поэтому партия и доска остаются как были.
         var (view, model) = Create();
-        var before = model.Board;
+        var board = model.Board;
+        var settings = model.Settings;
+        view.ShowSettingsModal();
+        Click(SettingsArea(view).FindControl<Button>("MaterialCedarButton")!);
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
+        Click(SettingsButton(view, "SaveButton"));
 
-        Assert.NotSame(before, model.Board);
-        Assert.False(view.FindControl<Border>("SettingsOverlay")!.IsVisible);
+        Assert.Same(board, model.Board);
+        Assert.False(view.IsSettingsShown);
+        Assert.Equal(settings.ToDifficultyLevel(), model.Settings.ToDifficultyLevel());
     }
 
     [Fact]
@@ -863,26 +875,35 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Сохранение_Из_Меню_Начинает_Новую_Партию()
+    public void Отмена_Настроек_Возвращает_Звук_И_Материал_По_Снимку()
     {
+        // Звук действует сразу, материал выбирается в виде: «Отмена» возвращает оба к снимку
+        // на входе и не трогает партию.
         var (view, model) = Create();
         var board = model.Board;
+        var previous = StoneSoundPlayer.SoundEnabled;
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
-        Click(SettingsButton(view, "SaveButton"));
+        try
+        {
+            view.ShowSettingsModal();
+            SettingsArea(view).FindControl<ToggleButton>("SoundBox")!.IsChecked = !previous;
+            Click(SettingsArea(view).FindControl<Button>("MaterialObsidianButton")!);
 
-        Assert.NotSame(board, model.Board);
-    }
+            Click(SettingsButton(view, "CancelButton"));
 
-    [Fact]
-    public void Новая_Партия_Из_Меню_Не_Меняет_Правило_Счёта()
-    {
-        var (view, model) = Create();
-        var rule = model.ScoringRule;
+            Assert.False(view.IsSettingsShown);
+            Assert.Equal(previous, StoneSoundPlayer.SoundEnabled);
+            Assert.Same(board, model.Board);
 
-        Click(view.FindControl<Button>("MenuNewGameButton")!);
+            view.ShowSettingsModal();
+            var chosen = SettingsArea(view).Collect();
 
-        Assert.Equal(rule, model.ScoringRule);
+            Assert.Equal(model.Settings.ToBoardMaterial(), chosen.ToBoardMaterial());
+        }
+        finally
+        {
+            StoneSoundPlayer.SoundEnabled = previous;
+        }
     }
 
     [Fact]
@@ -926,72 +947,74 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Сохранение_Уровня_Меняет_Настройки_Партии()
+    public void В_Настройках_Партии_Нет_Полей_Настройки_ИИ_И_Темы()
     {
-        var (view, model) = Create();
-        view.ShowSettings();
-        SettingsBox(view, "LevelBox").SelectedIndex = 1;
+        // Поля ИИ и выбор темы в настройках партии — дубли экранов настройки ИИ и общего меню.
+        var (view, _) = Create();
+        view.ShowSettingsModal();
+        var settings = SettingsArea(view);
 
-        Click(SettingsButton(view, "SaveButton"));
+        foreach (var name in new[]
+        {
+            "SizeBox", "LevelBox", "ColorBox", "KomiBox",
+            "ThemeSegments", "ThemeCaption", "ScoringSegments"
+        })
+        {
+            Assert.Null(settings.FindControl<Control>(name));
+        }
 
-        Assert.Equal(SettingsArea(view).Collect().ToDifficultyLevel(), model.Settings.ToDifficultyLevel());
+        Assert.NotNull(settings.FindControl<ToggleButton>("SoundBox"));
+        Assert.NotNull(settings.FindControl<Border>("MaterialSegments"));
     }
 
     [Fact]
-    public void Сохранение_Размера_Доски_Начинает_Новую_Партию()
+    public void Отмена_Возвращает_Звук_По_Снимку()
     {
-        // Размер доски — свойство позиции: продолжать партию на другой доске нельзя.
+        // Звук действует сразу, пока экран открыт: «Отмена» обязана вернуть прежнее
+        // (жалоба 2026-10-03 «не хватает кнопки отмена»).
+        var (view, _) = Create();
+        var previous = StoneSoundPlayer.SoundEnabled;
+
+        try
+        {
+            view.ShowSettings();
+            SettingsArea(view).FindControl<ToggleButton>("SoundBox")!.IsChecked = !previous;
+
+            Click(SettingsButton(view, "CancelButton"));
+
+            Assert.Equal(previous, StoneSoundPlayer.SoundEnabled);
+        }
+        finally
+        {
+            StoneSoundPlayer.SoundEnabled = previous;
+        }
+    }
+
+    [Fact]
+    public void Сохранение_Настроек_Применяет_Материал_Доски()
+    {
         var (view, model) = Create();
         var board = model.Board;
-        view.ShowSettings();
-        SettingsBox(view, "SizeBox").SelectedIndex = 1;
+        view.ShowSettingsModal();
+        Click(SettingsArea(view).FindControl<Button>("MaterialCedarButton")!);
 
         Click(SettingsButton(view, "SaveButton"));
 
-        Assert.NotSame(board, model.Board);
+        Assert.False(view.IsSettingsShown);
+        Assert.Same(board, model.Board);
+        Assert.Equal(BoardMaterial.Cedar, model.Settings.ToBoardMaterial());
     }
 
     [Fact]
-    public void Отмена_Возвращает_Систему_Подсчёта()
+    public void В_Настройках_Партии_Система_Подсчёта_Не_Дублируется()
     {
-        // Правило подсчёта действует сразу, пока экран открыт: «Отмена» обязана вернуть прежнее
-        // (жалоба 2026-10-03 «не хватает кнопки отмена»).
+        // Система подсчёта выбирается на экране настройки ИИ; в настройках партии её нет.
         var (view, model) = Create();
-        view.ShowSettings();
-        Click(SettingsButton(view, "ScoringChineseButton"));
+        var rule = model.ScoringRule;
+        view.ShowSettingsModal();
 
-        Click(SettingsButton(view, "CancelButton"));
-
-        Assert.Equal(ScoringRule.Japanese, model.ScoringRule);
-    }
-
-    [Fact]
-    public void Смена_Системы_Подсчёта_В_Настройках_Действует_Сразу()
-    {
-        // Игрок переключает «японская/китайская» и ждёт, что победителя назовут по новой системе
-        // в текущей партии, а не в следующей (жалоба пользователя 2026-10-03).
-        var (view, model) = Create();
-        view.ShowSettings();
-
-        Click(SettingsButton(view, "ScoringChineseButton"));
-
-        Assert.Equal(ScoringRule.Chinese, model.ScoringRule);
-    }
-
-    [Fact]
-    public void Смена_Системы_Подсчёта_Меняет_Строку_Счёта_Панели()
-    {
-        var (view, model) = Create();
-        Finish(model);
-        view.ShowSettings();
-        var before = view.FindControl<TextBlock>("GameMetaText")!.Text;
-
-        Click(SettingsButton(view, "ScoringChineseButton"));
-
-        var after = view.FindControl<TextBlock>("GameMetaText")!.Text;
-
-        Assert.NotEqual(before, after);
-        Assert.Contains("китайская система", after, StringComparison.Ordinal);
+        Assert.Null(SettingsArea(view).FindControl<Border>("ScoringSegments"));
+        Assert.Equal(rule, model.ScoringRule);
     }
 
     [Fact]
@@ -1023,6 +1046,134 @@ public sealed class BoardViewTests
     }
 
     [Fact]
+    public async Task После_Отмены_Кнопки_Вернуть_Видны_И_Активны()
+    {
+        var (view, model) = Create();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Assert.False(redo.IsVisible);
+        Assert.False(mobileRedo.IsVisible);
+
+        Click(view.FindControl<Button>("UndoButton")!);
+
+        await WaitUntilAsync(() => model.CanRedo && redo.IsVisible && mobileRedo.IsVisible).ConfigureAwait(true);
+
+        Assert.True(redo.IsVisible, "настольная «Вернуть» не показана после отмены");
+        Assert.True(redo.IsEnabled, "настольная «Вернуть» выключена после отмены");
+        Assert.True(mobileRedo.IsVisible, "телефонная «Вернуть» не показана после отмены");
+        Assert.True(mobileRedo.IsEnabled, "телефонная «Вернуть» выключена после отмены");
+        Assert.Equal(BoardView.UndoHint, view.FindControl<TextBlock>("Hint")!.Text);
+    }
+
+    [Fact]
+    public async Task Кнопка_Вернуть_Возвращает_Оба_Хода_И_Скрывается()
+    {
+        var (view, model) = Create();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        var before = Fingerprint(model);
+        var moveNumber = model.MoveNumber;
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Click(view.FindControl<Button>("UndoButton")!);
+
+        await WaitUntilAsync(() => model.CanRedo && redo.IsVisible && mobileRedo.IsVisible).ConfigureAwait(true);
+        Assert.NotEqual(before, Fingerprint(model));
+
+        Click(redo);
+
+        await WaitUntilAsync(() => !model.CanRedo && !redo.IsVisible && !mobileRedo.IsVisible).ConfigureAwait(true);
+
+        Assert.Equal(before, Fingerprint(model));
+        Assert.Equal(moveNumber, model.MoveNumber);
+        Assert.False(redo.IsVisible, "настольная «Вернуть» осталась после возврата");
+        Assert.False(mobileRedo.IsVisible, "телефонная «Вернуть» осталась после возврата");
+        Assert.Equal(BoardView.RedoHint, view.FindControl<TextBlock>("Hint")!.Text);
+    }
+
+    [Fact]
+    public void Подсказки_Отмены_И_Возврата_Называют_Реальные_Кнопки()
+    {
+        var (view, _) = Create();
+        var undo = view.FindControl<Button>("UndoButton")!;
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileUndo = view.FindControl<Button>("MobileUndoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Assert.Equal("Отмена", undo.Content);
+        Assert.Equal("Отмена", mobileUndo.Content);
+        Assert.Equal("Вернуть", redo.Content);
+        Assert.Equal("Вернуть", mobileRedo.Content);
+        Assert.Contains($"«{redo.Content}»", BoardView.UndoHint, StringComparison.Ordinal);
+        Assert.Contains($"«{undo.Content}»", BoardView.RedoHint, StringComparison.Ordinal);
+        Assert.Contains("возвращ", BoardView.RedoHint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task После_Новой_Партии_Кнопки_Вернуть_Скрыты()
+    {
+        var (view, model) = Create();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Click(view.FindControl<Button>("UndoButton")!);
+        await WaitUntilAsync(() => model.CanRedo && redo.IsVisible).ConfigureAwait(true);
+
+        model.StartNewGame();
+
+        Assert.False(model.CanRedo);
+        Assert.False(redo.IsVisible);
+        Assert.False(mobileRedo.IsVisible);
+    }
+
+    [Fact]
+    public async Task После_Загрузки_SGF_Кнопки_Вернуть_Скрыты()
+    {
+        var (view, model) = Create();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Click(view.FindControl<Button>("UndoButton")!);
+        await WaitUntilAsync(() => model.CanRedo && redo.IsVisible).ConfigureAwait(true);
+
+        var loaded = model.LoadGame(new SgfGame(
+            BoardSize.Size9,
+            Komi.For9x9,
+            [
+                Move.Play(new Point(4, 4), StoneColor.Black),
+                Move.Play(new Point(5, 5), StoneColor.White)
+            ],
+            null));
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.False(model.CanRedo);
+        Assert.False(redo.IsVisible);
+        Assert.False(mobileRedo.IsVisible);
+    }
+
+    [Fact]
+    public async Task После_Итога_Кнопки_Вернуть_Скрыты_Даже_Если_Возврат_Был_Возможен()
+    {
+        var (view, model) = Create();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Click(view.FindControl<Button>("UndoButton")!);
+        await WaitUntilAsync(() => model.CanRedo && redo.IsVisible).ConfigureAwait(true);
+
+        Assert.True(model.FinishGame());
+
+        Assert.True(model.HasOutcome);
+        Assert.False(redo.IsVisible);
+        Assert.False(mobileRedo.IsVisible);
+    }
+
+    [Fact]
     public void После_Конца_Партии_На_Телефоне_Скрыты_Кнопки_Хода()
     {
         // Жалоба пользователя 2026-11-09: после итога на телефоне оставались две серые
@@ -1044,40 +1195,45 @@ public sealed class BoardViewTests
         Assert.False(view.FindControl<Button>("PassButton")!.IsVisible);
         Assert.False(view.FindControl<ToggleButton>("TerritoryButton")!.IsVisible);
         Assert.False(view.FindControl<Button>("UndoButton")!.IsVisible);
-        Assert.Null(view.FindControl<Button>("RedoButton"));
+        Assert.False(view.FindControl<Button>("RedoButton")!.IsVisible);
+        Assert.False(view.FindControl<Button>("MobileRedoButton")!.IsVisible);
     }
 
     [Fact]
-    public void После_Итога_В_Партии_С_ИИ_Остаётся_Одна_Понятная_Кнопка_Новой_Партии()
+    public void После_Итога_Действия_Даёт_Одна_Карточка_Итога()
     {
-        // «Или оставить только осмысленное «Новая партия»»: после итога на телефоне —
-        // одно крупное действие вместо ряда мёртвых кнопок.
+        // После итога ряд хода и мобильные дубли кнопок убраны: «Новая партия» и выход
+        // из сети — в одной карточке результата, второй пары кнопок в партии нет.
         var (view, model) = Create();
         Finish(model);
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
 
-        var postGame = view.FindControl<Grid>("MobilePostGameRow")!;
-
-        Assert.True(postGame.IsVisible);
-        Assert.True(view.FindControl<Button>("MobilePostGameNewGameButton")!.IsVisible);
-        Assert.False(view.FindControl<Button>("MobilePostGameLeaveButton")!.IsVisible);
-        Assert.True(view.FindControl<Button>("NewGameButton")!.IsVisible);
+        Assert.Null(view.FindControl<Grid>("MobilePostGameRow"));
+        Assert.Null(view.FindControl<Button>("MobilePostGameNewGameButton"));
+        Assert.Null(view.FindControl<Button>("MobilePostGameLeaveButton"));
+        Assert.Null(view.FindControl<Button>("NewGameButton"));
+        Assert.False(view.FindControl<Grid>("MobileActionRow")!.IsVisible);
+        Assert.True(banner.IsVisible);
+        Assert.True(banner.FindControl<Button>("NewGameButton")!.IsVisible);
     }
 
     [Fact]
     public void После_Итога_В_Сетевой_Партии_Телефон_Предлагает_Выйти_Из_Сети()
     {
-        // В сети новую партию начать нельзя, пока не вышел: осмысленное действие — выход.
+        // В сети новую партию начать нельзя, пока не вышел: осмысленное действие — выход
+        // в карточке итога.
         var (view, model) = Create();
         var client = StartNetworkGuest(model, StoneColor.Black);
         FinishNetworkGameByResign(client);
-
-        var postGame = view.FindControl<Grid>("MobilePostGameRow")!;
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
 
         Assert.True(model.HasOutcome);
-        Assert.True(postGame.IsVisible);
-        Assert.True(view.FindControl<Button>("MobilePostGameLeaveButton")!.IsVisible);
-        Assert.False(view.FindControl<Button>("MobilePostGameNewGameButton")!.IsVisible);
+        Assert.Null(view.FindControl<Grid>("MobilePostGameRow"));
+        Assert.Null(view.FindControl<Button>("MobilePostGameLeaveButton"));
+        Assert.Null(view.FindControl<Button>("MobilePostGameNewGameButton"));
         Assert.False(view.FindControl<Grid>("MobileActionRow")!.IsVisible);
+        Assert.True(banner.FindControl<Button>("LeaveNetworkButton")!.IsVisible);
+        Assert.False(banner.FindControl<Button>("NewGameButton")!.IsVisible);
     }
 
     [Fact]
@@ -1295,7 +1451,7 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Подтверждение_Завершает_Партию_И_Показывает_Итог()
+    public async Task Подтверждение_Завершает_Партию_И_Показывает_Итог()
     {
         // После «Закончить партию» счёт посчитан, итог виден в панели и в баннере, а не только
         // в закрываемом диалоге (блокер B1 отчёта QA 2026-10-17).
@@ -1307,10 +1463,13 @@ public sealed class BoardViewTests
         Click(view.FindControl<Button>("FinishConfirmButton")!);
 
         Assert.False(view.IsFinishConfirmShown, "вопрос не закрылся");
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
+        await WaitUntilAsync(() => model.Status == "Завершена по согласию сторон" && banner.IsVisible).ConfigureAwait(true);
+
         Assert.True(model.HasOutcome);
         Assert.Equal("Завершена по согласию сторон", model.Status);
         Assert.Contains(GameStatusLines.FinishedMark, view.FindControl<TextBlock>("TurnLineText")!.Text, StringComparison.Ordinal);
-        Assert.True(view.FindControl<GameResultBanner>("ResultBanner")!.IsVisible, "итог не показан");
+        Assert.True(banner.IsVisible, "итог не показан");
     }
 
     [Fact]
@@ -1569,15 +1728,30 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Закрытие_Подробностей_Скрывает_Окно()
+    public void У_Подробностей_Одна_Кнопка_Закрытия()
     {
+        // Нижняя кнопка «Закрыть» дублировала крестик в заголовке: остался один способ закрыть
+        // окно кнопкой — крестик.
         var (view, _) = Create();
         view.ShowDetails();
 
-        Click(view.FindControl<Button>("DetailsCloseButton")!);
+        Assert.Null(view.FindControl<Button>("DetailsCloseButton"));
+        Click(view.FindControl<Button>("DetailsCloseIconButton")!);
 
         Assert.False(view.IsDetailsShown);
         Assert.False(view.FindControl<Border>("DetailsOverlay")!.IsVisible);
+    }
+
+    [Fact]
+    public void Примечание_Подробностей_Одно()
+    {
+        var (view, _) = Create();
+
+        Assert.Equal(
+            1,
+            CountTexts(
+                view.FindControl<Border>("DetailsOverlay")!,
+                "Счёт предварительный — уточняется после отметки территории."));
     }
 
     [Fact]
@@ -1620,15 +1794,13 @@ public sealed class BoardViewTests
         var (view, _) = Create();
 
         var dialog = view.FindControl<Border>("DetailsDialog")!;
-        var close = view.FindControl<Button>("DetailsCloseButton")!;
 
         Assert.Contains("app-modal-card", dialog.Classes);
         Assert.Equal(460, dialog.MaxWidth);
         Assert.Equal("Подробности партии", view.FindControl<TextBlock>("DetailsTitle")!.Text);
         Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("DetailsEyebrow")!.Text);
         Assert.NotNull(view.FindControl<Button>("DetailsCloseIconButton"));
-        Assert.Equal("Закрыть", close.Content);
-        Assert.Contains("app-ghost", close.Classes);
+        Assert.Null(view.FindControl<Button>("DetailsCloseButton"));
     }
 
     [Fact]
@@ -1771,7 +1943,7 @@ public sealed class BoardViewTests
         Assert.Equal(440, dialog.MaxWidth);
         Assert.Equal("Настройки", view.FindControl<TextBlock>("SettingsTitle")!.Text);
         Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("SettingsEyebrow")!.Text);
-        Assert.NotNull(view.FindControl<Button>("SettingsCloseButton"));
+        Assert.Null(view.FindControl<Button>("SettingsCloseButton"));
         Assert.Same(SettingsArea(view), view.Settings);
         Assert.Equal("Отмена", SettingsButton(view, "CancelButton").Content);
         Assert.Equal("Сохранить", SettingsButton(view, "SaveButton").Content);
@@ -1884,131 +2056,182 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Крестик_Настроек_Откатывает_Правило_И_Не_Сбрасывает_Партию()
+    public void Новая_Партия_Из_Итога_Открывает_Настройку_ИИ()
     {
-        var (view, model) = Create();
-        var board = model.Board;
-        Click(view.FindControl<Button>("SettingsButton")!);
-        Click(SettingsButton(view, "ScoringChineseButton"));
+        // «Новая партия» из партии и итога ведёт на экран настройки ИИ, а не перезапускает
+        // партию со старыми настройками молча.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
+        var shellView = new ShellView(shell);
+        shell.ShowGame();
+        var board = shellView.GameArea!;
+        _ = shell.Game.LoadGame(DeadCornerGame());
+        var banner = board.FindControl<GameResultBanner>("ResultBanner")!;
+        var moves = shell.Game.MoveNumber;
 
-        Click(view.FindControl<Button>("SettingsCloseButton")!);
+        Click(banner.FindControl<Button>("NewGameButton")!);
 
-        Assert.False(view.IsSettingsShown);
-        Assert.Equal(ScoringRule.Japanese, model.ScoringRule);
-        Assert.Same(board, model.Board);
+        Assert.True(shell.IsAiSetupSection);
+        Assert.True(shellView.AiSetupArea!.IsVisible);
+        Assert.Equal(shell.Game.Settings.ToBoardSize(), shellView.AiSetupArea.ViewModel.BoardSize);
+        Assert.Equal(moves, shell.Game.MoveNumber);
     }
 
     [Fact]
-    public void Сохранение_Настроек_Из_Шапки_Применяет_Уровень()
+    public void TryHandleBack_Закрывает_Окна_По_Порядку()
+    {
+        // Системная «Назад» и Esc закрывают верхний слой партии по одному: подробности,
+        // настройки, отмена, конец, шторка меню. Когда закрывать нечего — false.
+        var (view, model) = Create();
+        model.StartGame();
+        view.ShowDetails();
+        view.ShowSettingsModal();
+        view.ShowAbortConfirm();
+        view.ShowFinishConfirm();
+        view.ShowMenu();
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(view.IsDetailsShown);
+        Assert.True(view.IsSettingsShown);
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(view.IsSettingsShown);
+        Assert.True(view.IsAbortConfirmShown);
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(view.IsAbortConfirmShown);
+        Assert.True(view.IsFinishConfirmShown);
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(view.IsFinishConfirmShown);
+        Assert.True(view.IsMenuShown);
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(view.IsMenuShown);
+        Assert.False(view.TryHandleBack());
+    }
+
+    [Fact]
+    public void TryHandleBack_Закрывает_Карточку_Принятого_Итога()
+    {
+        var (view, model) = Create();
+        Finish(model);
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
+
+        Assert.True(view.TryHandleBack());
+        Assert.False(banner.IsVisible);
+    }
+
+    [Fact]
+    public void TryHandleBack_Не_Прячет_Недоигранную_Карточку_Итога()
+    {
+        // Непринятый счёт не закрывается ни кнопкой, ни «Назад»: партию нужно доиграть.
+        var (view, model) = Create();
+        _ = model.LoadGame(new SgfGame(
+            BoardSize.Size9,
+            Komi.For9x9,
+            [
+                Move.Pass(StoneColor.Black),
+                Move.Play(new Point(4, 4), StoneColor.White),
+                Move.Pass(StoneColor.Black),
+                Move.Pass(StoneColor.White)
+            ],
+            null));
+        var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
+
+        Assert.True(banner.IsVisible);
+        Assert.False(view.TryHandleBack());
+        Assert.True(banner.IsVisible);
+    }
+
+    [Fact]
+    public void TryHandleBack_Не_Закрывает_Сетевой_Баннер()
+    {
+        // Сетевое состояние — не окно выбора: «Назад» его не закрывает, иначе игрок
+        // остался бы на терминальном экране без действия.
+        var (view, model) = Create();
+        var client = StartNetworkGuest(model, StoneColor.Black);
+        client.RaiseFailed(new GoEngine.Multiplayer.LanErrorEventArgs(
+            GoEngine.Multiplayer.LanErrorCodes.Stalled,
+            "Соперник не вернулся в игру."));
+
+        Assert.True(view.FindControl<Border>("NetworkStateOverlay")!.IsVisible);
+        Assert.False(view.TryHandleBack());
+        Assert.True(view.FindControl<Border>("NetworkStateOverlay")!.IsVisible);
+    }
+
+    [Fact]
+    public void Отмена_Настроек_Из_Шапки_Не_Сбрасывает_Партию()
     {
         var (view, model) = Create();
         var board = model.Board;
         Click(view.FindControl<Button>("SettingsButton")!);
-        SettingsBox(view, "LevelBox").SelectedIndex = 1;
+        Click(SettingsArea(view).FindControl<Button>("MaterialObsidianButton")!);
+
+        Click(SettingsButton(view, "CancelButton"));
+
+        Assert.False(view.IsSettingsShown);
+        Assert.Same(board, model.Board);
+        Assert.NotEqual(BoardMaterial.Obsidian, model.Settings.ToBoardMaterial());
+    }
+
+    [Fact]
+    public void Сохранение_Настроек_Из_Шапки_Применяет_Материал_Доски()
+    {
+        var (view, model) = Create();
+        var board = model.Board;
+        Click(view.FindControl<Button>("SettingsButton")!);
+        Click(SettingsArea(view).FindControl<Button>("MaterialCedarButton")!);
         var chosen = SettingsArea(view).Collect();
 
         Click(SettingsButton(view, "SaveButton"));
 
         Assert.False(view.IsSettingsShown);
         Assert.Same(board, model.Board);
-        Assert.Equal(chosen.ToDifficultyLevel(), model.Settings.ToDifficultyLevel());
+        Assert.Equal(chosen.ToBoardMaterial(), model.Settings.ToBoardMaterial());
     }
 
     [Fact]
-    public void Мобильные_Кнопки_Шапки_Открывают_Окна()
+    public void Кнопки_Шапки_Открывают_Окна()
     {
         var (view, model) = Create();
 
-        Click(view.FindControl<Button>("MobileDetailsButton")!);
+        Click(view.FindControl<Button>("DetailsButton")!);
         Assert.True(view.IsDetailsShown);
         Click(view.FindControl<Button>("DetailsCloseIconButton")!);
         Assert.False(view.IsDetailsShown);
 
-        Click(view.FindControl<Button>("MobileSettingsButton")!);
+        Click(view.FindControl<Button>("SettingsButton")!);
         Assert.True(view.IsSettingsShown);
-        Click(view.FindControl<Button>("SettingsCloseButton")!);
-        Assert.False(view.IsSettingsShown);
-        Assert.True(model.IsGameStarted == false);
-    }
-
-    [Fact]
-    public void Настройки_В_Оверлее_Показывают_Текущую_Тему()
-    {
-        var (view, _) = CreateWithShell(ThemeChoice.Light);
-
-        view.ShowSettingsModal();
-
-        Assert.Equal(ThemeChoice.Light, SettingsArea(view).ThemeChoice);
-        Assert.Contains("selected", SettingsArea(view).FindControl<Button>("ThemeLightButton")!.Classes);
-    }
-
-    [Fact]
-    public void Отмена_В_Оверлее_Возвращает_Тему()
-    {
-        var (view, shell) = CreateWithShell(ThemeChoice.Light);
-        view.ShowSettingsModal();
-        Click(SettingsButton(view, "ThemeDarkButton"));
-
-        Assert.True(shell.IsDarkTheme);
-
         Click(SettingsButton(view, "CancelButton"));
-
-        Assert.True(shell.IsLightTheme);
         Assert.False(view.IsSettingsShown);
+        Assert.Null(view.FindControl<Button>("MobileDetailsButton"));
+        Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
+        Assert.False(model.IsGameStarted);
     }
 
     [Fact]
-    public void Крестик_В_Оверлее_Возвращает_Тему()
+    public void В_Настройках_Партии_Нет_Выбора_Темы()
     {
-        var (view, shell) = CreateWithShell(ThemeChoice.Light);
+        // Оформление выбирается только в общем меню: сегменты темы из окна настроек убраны.
+        var (view, _) = CreateWithShell(ThemeChoice.Light);
         view.ShowSettingsModal();
-        Click(SettingsButton(view, "ThemeDarkButton"));
+        var settings = SettingsArea(view);
 
-        Click(view.FindControl<Button>("SettingsCloseButton")!);
-
-        Assert.True(shell.IsLightTheme);
+        Assert.Null(settings.FindControl<Border>("ThemeSegments"));
+        Assert.Null(settings.FindControl<TextBlock>("ThemeCaption"));
+        Assert.Null(settings.FindControl<Button>("ThemeDarkButton"));
     }
 
     [Fact]
-    public void Уход_Из_Раздела_Возвращает_Тему()
-    {
-        // CloseSettingsScreen зовёт оболочка при переходе на другой раздел — это та же отмена.
-        var (view, shell) = CreateWithShell(ThemeChoice.Light);
-        view.ShowSettingsModal();
-        Click(SettingsButton(view, "ThemeDarkButton"));
-
-        view.CloseSettingsScreen();
-
-        Assert.True(shell.IsLightTheme);
-    }
-
-    [Fact]
-    public void Сохранение_В_Оверлее_Оставляет_Выбранную_Тему()
+    public void Сохранение_Настроек_Не_Меняет_Тему_Оболочки()
     {
         var (view, shell) = CreateWithShell(ThemeChoice.Light);
         view.ShowSettingsModal();
-        Click(SettingsButton(view, "ThemeDarkButton"));
-
         Click(SettingsButton(view, "SaveButton"));
 
-        Assert.True(shell.IsDarkTheme);
+        Assert.True(shell.IsLightTheme);
         Assert.False(view.IsSettingsShown);
-    }
-
-    [Fact]
-    public void Оболочка_Подписывает_Тему_Настроек_Партии()
-    {
-        // ShellView — второй хозяин вида настроек: сегмент темы должен менять оболочку.
-        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
-        var shell = ShellViewModel.Create(settings, new Random(TestViewModel.Seed), new UpdateViewModel(null));
-        var shellView = new ShellView(shell);
-        shellView.SaveTheme = _ => Result.Ok();
-        var board = shellView.GameArea!;
-
-        board.ShowSettingsModal();
-        Click(SettingsButton(board, "ThemeDarkButton"));
-
-        Assert.True(shell.IsDarkTheme);
     }
 
     [Fact]
@@ -2050,8 +2273,19 @@ public sealed class BoardViewTests
         Assert.Equal("Территория", view.FindControl<ToggleButton>("TerritoryButton")!.Content);
         Assert.Contains("app-primary", view.FindControl<Button>("PassButton")!.Classes);
         Assert.Contains("app-action", view.FindControl<Button>("UndoButton")!.Classes);
-        Assert.Null(view.FindControl<Button>("RedoButton"));
-        Assert.Null(view.FindControl<ToggleButton>("MobileRedoButton"));
+
+        var redo = view.FindControl<Button>("RedoButton")!;
+        var mobileRedo = view.FindControl<Button>("MobileRedoButton")!;
+
+        Assert.Equal("Вернуть", redo.Content);
+        Assert.Equal("Вернуть", mobileRedo.Content);
+        Assert.Contains("app-action", redo.Classes);
+        Assert.Contains("game-action", redo.Classes);
+        Assert.Contains("app-action", mobileRedo.Classes);
+        Assert.Equal("Вернуть ход", AutomationProperties.GetName(redo));
+        Assert.Equal("Вернуть ход", AutomationProperties.GetName(mobileRedo));
+        Assert.False(redo.IsVisible);
+        Assert.False(mobileRedo.IsVisible);
 
         Assert.Equal("ПАРТИЯ С ИИ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
         Assert.Equal(model.TurnNumberText, view.FindControl<TextBlock>("TurnNumberText")!.Text);
@@ -2060,12 +2294,9 @@ public sealed class BoardViewTests
         Assert.False(string.IsNullOrWhiteSpace(view.FindControl<TextBlock>("ClockChipText")!.Text));
         Assert.Contains("app-chip", view.FindControl<Border>("ClockChip")!.Classes);
 
-        var meta = view.FindControl<TextBlock>("GameMetaText")!.Text ?? string.Empty;
-
-        Assert.Contains("9×9", meta, StringComparison.Ordinal);
-        Assert.Contains("коми", meta, StringComparison.Ordinal);
-        Assert.Contains("японская система", meta, StringComparison.Ordinal);
-        Assert.Equal(model.GameMetaText, meta);
+        // Параметры партии показывает один чип в шапке; дубль под карточками убран.
+        Assert.Null(view.FindControl<TextBlock>("GameMetaText"));
+        Assert.Equal(model.TopMetaText, view.FindControl<TextBlock>("TopMetaText")!.Text);
     }
 
     [Fact]
@@ -2102,8 +2333,10 @@ public sealed class BoardViewTests
         Assert.Null(view.FindControl<Border>("Sheet"));
         Assert.Null(view.FindControl<Border>("MobileStatus"));
         Assert.Equal(3, view.FindControl<Grid>("MobileActionRow")!.ColumnDefinitions.Count);
-        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("MobileDetailsButton")!));
-        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("MobileSettingsButton")!));
+        Assert.Null(view.FindControl<Button>("MobileDetailsButton"));
+        Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
+        Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
+        Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("SettingsButton")!));
     }
 
     [Fact]
@@ -2149,14 +2382,14 @@ public sealed class BoardViewTests
         }
 
         Assert.Contains("compact", view.FindControl<Border>("GameTopBar")!.Classes);
-        Assert.True(view.FindControl<Button>("MobileDetailsButton")!.IsVisible);
-        Assert.True(view.FindControl<Button>("MobileSettingsButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("DetailsButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("SettingsButton")!.IsVisible);
+        Assert.Null(view.FindControl<Button>("MobileDetailsButton"));
+        Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
         Assert.True(view.FindControl<Button>("MobileMenuButton")!.IsVisible);
         Assert.Equal(
             $"Меню партии: {model.TurnPillText}",
             AutomationProperties.GetName(view.FindControl<Button>("MobileMenuButton")!));
-        Assert.False(view.FindControl<Button>("DetailsButton")!.IsVisible);
-        Assert.False(view.FindControl<Button>("SettingsButton")!.IsVisible);
         Assert.True(view.FindControl<Grid>("MobileLayout")!.IsVisible);
         Assert.False(view.FindControl<Grid>("Layout")!.IsVisible);
         Assert.True(view.FindControl<Border>("MobileStatusCard")!.IsVisible);
@@ -2195,6 +2428,56 @@ public sealed class BoardViewTests
         Assert.Equal("Ход 0", model.TurnHeadline);
     }
 
+    [Fact]
+    public void Пилюля_Хода_Сжимается_В_Звёздной_Колонке_Шапки()
+    {
+        var (view, _) = Create();
+        var host = view.FindControl<Grid>("TurnPillHost")!;
+        var text = view.FindControl<TextBlock>("TurnPillText")!;
+        var directory = Path.GetDirectoryName(typeof(BoardViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "BoardView.axaml"));
+        var header = Regex.Match(
+            markup,
+            "x:Name=\"GameTopBar\"[\\s\\S]*?<Grid\\s+ColumnDefinitions=\"(?<columns>[^\"]+)\"",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.Equal(0, host.MinWidth);
+        Assert.Equal(HorizontalAlignment.Left, host.HorizontalAlignment);
+        Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, text.TextTrimming);
+        Assert.Equal(Avalonia.Media.TextWrapping.NoWrap, text.TextWrapping);
+        Assert.True(header.Success, "в шапке партии не найдена сетка колонок");
+        Assert.StartsWith("Auto,*", header.Groups["columns"].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Диалог_Настроек_Берёт_Поля_Шторки_Из_Стиля_Без_Локального_Нуля()
+    {
+        var (view, _) = Create();
+        var dialog = view.FindControl<Border>("SettingsDialog")!;
+
+        Assert.Contains("settings-dialog", dialog.Classes);
+
+        var directory = Path.GetDirectoryName(typeof(BoardViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "BoardView.axaml"));
+        var element = Regex.Match(
+            markup,
+            "<Border\\s+x:Name=\"SettingsDialog\"[^>]*>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(element.Success, "в BoardView.axaml нет SettingsDialog");
+        Assert.DoesNotContain("Padding=\"0\"", element.Value, StringComparison.Ordinal);
+
+        var sheet = Regex.Match(
+            markup,
+            "<Style\\s+Selector=\"Border\\.settings-dialog\\.bottom-sheet\"\\s*>(?<body>.*?)</Style>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+        Assert.True(sheet.Success, "нет правила полей шторки настроек");
+        Assert.Contains("Property=\"Padding\" Value=\"16,18,16,22\"", sheet.Groups["body"].Value, StringComparison.Ordinal);
+    }
+
     /// <summary>Создаёт вид партии 9×9 вместе с его моделью представления.</summary>
     /// <returns>Вид и модель, которой он показывает партию.</returns>
     /// <remarks>
@@ -2209,7 +2492,7 @@ public sealed class BoardViewTests
         return (new BoardView(settings, model), model);
     }
 
-    /// <summary>Создаёт вид партии с оболочкой: она хранит тему для оверлея настроек.</summary>
+    /// <summary>Создаёт вид партии с оболочкой: она хранит тему для проверки её отсутствия в настройках.</summary>
     /// <param name="theme">Тема оболочки на входе.</param>
     /// <returns>Вид и модель оболочки.</returns>
     private static (BoardView View, ShellViewModel Shell) CreateWithShell(ThemeChoice theme)
@@ -2220,8 +2503,7 @@ public sealed class BoardViewTests
             new Random(TestViewModel.Seed),
             new UpdateViewModel(null),
             theme: theme);
-        var view = new BoardView(settings, viewModel: shell.Game, shell: shell);
-        SettingsView.ApplyThemeOnChange(view.Settings!, shell);
+        var view = new BoardView(settings, shell.Game);
 
         return (view, shell);
     }
@@ -2287,13 +2569,6 @@ public sealed class BoardViewTests
     private static Button SettingsButton(BoardView view, string name) =>
         SettingsArea(view).FindControl<Button>(name)!;
 
-    /// <summary>Список настроек по имени: доска, уровень или система подсчёта.</summary>
-    /// <param name="view">Вид партии.</param>
-    /// <param name="name">Имя списка в разметке вида настроек.</param>
-    /// <returns>Список разметки.</returns>
-    private static ComboBox SettingsBox(BoardView view, string name) =>
-        SettingsArea(view).FindControl<ComboBox>(name)!;
-
     /// <summary>Карточка меню партии: слой затемнения.</summary>
     /// <param name="view">Вид партии.</param>
     /// <returns>Рамка меню.</returns>
@@ -2321,6 +2596,22 @@ public sealed class BoardViewTests
     /// <param name="button">Кнопка разметки.</param>
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    /// <summary>Ждёт выполнения условия после асинхронного обработчика вида.</summary>
+    /// <param name="condition">Проверяемое условие.</param>
+    /// <returns>Задача ожидания; не дождавшись, завершается без исключения ради понятной проверки.</returns>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(10).ConfigureAwait(true);
+        }
+    }
+
     /// <summary>Кнопки разметки с такой подписью.</summary>
     /// <param name="root">Корень разметки: вид целиком или его часть.</param>
     /// <param name="caption">Подпись кнопки.</param>
@@ -2329,6 +2620,12 @@ public sealed class BoardViewTests
         [.. root.GetLogicalDescendants()
             .OfType<Button>()
             .Where(button => string.Equals(button.Content as string, caption, StringComparison.Ordinal))];
+
+    /// <summary>Слепок состояния партии: позиция, ходы, очередь, статус и счёт.</summary>
+    /// <param name="model">Модель представления.</param>
+    /// <returns>Строка, по которой сравниваются состояния до отмены и после возврата.</returns>
+    private static string Fingerprint(MainViewModel model) =>
+        string.Join('|', model.Board, model.MoveNumber, model.ToMove, model.Status, model.Score, model.Captures);
 
     /// <summary>Ряд действий телефона.</summary>
     /// <param name="view">Вид партии.</param>

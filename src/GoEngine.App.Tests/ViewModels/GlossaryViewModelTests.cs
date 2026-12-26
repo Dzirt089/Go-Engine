@@ -68,6 +68,14 @@ public sealed class GlossaryViewModelTests
     }
 
     [Fact]
+    public void Строка_Словаря_В_Текст_Отдаёт_Название()
+    {
+        var model = new GlossaryViewModel();
+
+        Assert.All(model.Terms, term => Assert.Equal(term.Name, term.ToString()));
+    }
+
+    [Fact]
     public void У_Строки_Словаря_Нет_Старой_Строки_Уроков()
     {
         Assert.Null(typeof(GlossaryLine).GetProperty("Lessons"));

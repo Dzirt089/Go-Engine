@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:GoEngine.App.Controls">
 
   <!-- Общие стили органов управления: ряды кнопок над доской, переключатель территории,
        чипы форм, баннер итога партии и карточки результата. Отдельный файл нужен потому,
@@ -161,6 +162,27 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
     <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Кнопки приглашения обновления на телефоне: класс touch ставит UpdateBanner.IsTouch.
+       Раньше он не действовал на app-ghost и app-primary, и кнопки шторки оставались
+       настольными по ширине. Радиус не меняется — он общий 12 у роли. -->
+  <Style Selector="Button.app-ghost.touch">
+    <Setter Property="MinHeight" Value="{DynamicResource AppMobileTapTarget}" />
+    <Setter Property="Padding" Value="{DynamicResource AppMobilePaddingAction}" />
+    <Setter Property="FontSize" Value="{DynamicResource AppMobileFontBody}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.app-primary.touch">
+    <Setter Property="MinHeight" Value="{DynamicResource AppMobileTapTarget}" />
+    <Setter Property="Padding" Value="{DynamicResource AppMobilePaddingPrimary}" />
+    <Setter Property="FontSize" Value="{DynamicResource AppMobileFontBody}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <!-- ==================================================================================== -->
@@ -453,6 +475,69 @@
 
   <Style Selector="Border.narrow Button.study-action">
     <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+  </Style>
+
+  <!-- ==================================================================================== -->
+  <!-- КОЛЕСО УРОВНЯ                                                                        -->
+  <!-- ==================================================================================== -->
+
+  <!-- Колесо уровня: пять видимых строк по 48 DIP, выбранная строка в центре залита мягким
+       акцентом, соседние приглушены, дальние — ещё сильнее. Цвета только из токенов темы:
+       в светлом и тёмном скине контраст выбранной строки не ниже WCAG AA. -->
+  <Style Selector="Border.wheel-frame">
+    <Setter Property="Background" Value="{DynamicResource AppSegmentedBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+  </Style>
+
+  <Style Selector="Border.wheel-row">
+    <Setter Property="Height" Value="48" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="TextBlock.wheel-row-text">
+    <Setter Property="FontSize" Value="{DynamicResource AppFontAction}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.wheel-row.near TextBlock.wheel-row-text">
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+    <Setter Property="Opacity" Value="0.72" />
+  </Style>
+
+  <Style Selector="Border.wheel-row.far TextBlock.wheel-row-text">
+    <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.wheel-row.selected">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Border.wheel-row.selected TextBlock.wheel-row-text">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.wheel-focus">
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusSmall}" />
+  </Style>
+
+  <Style Selector="Border.wheel-focus.visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
   </Style>
 
   <!-- ==================================================================================== -->

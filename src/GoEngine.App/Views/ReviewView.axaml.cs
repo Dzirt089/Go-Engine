@@ -133,7 +133,7 @@ public sealed partial class ReviewView : UserControl
     /// <param name="e">Имя изменившегося свойства.</param>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ReviewViewModel.SelectedIndex))
+        if (e.PropertyName is nameof(ReviewViewModel.SelectedIndex) or nameof(ReviewViewModel.Labels))
         {
             SyncGameBox();
         }

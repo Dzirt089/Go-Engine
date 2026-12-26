@@ -8,8 +8,9 @@
 
   <UserControl.Styles>
 
-    <!-- Общая шапка обучения по макетам learn-*: верхняя полоса с возвратом на главную,
-         заголовком «Обучение» и переключателем скина; ниже — сегменты подразделов.
+    <!-- Общая шапка обучения по макетам learn-*: верхняя полоса с возвратом на главную
+         и заголовком «Обучение»; ниже — сегменты подразделов. Выбор оформления живёт
+         только в общем меню (AppMenuView), чтобы шапки экранов не дублировали его.
          Отступы как у остальных экранов: 34/16, высота 72/58 (класс compact ставит ApplyLayout). -->
     <Style Selector="Border.study-topbar">
       <Setter Property="Background" Value="{DynamicResource AppSurfaceStrongBrush}" />
@@ -35,75 +36,6 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
-    <Style Selector="Border.study-skin-switch">
-      <Setter Property="Padding" Value="4" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Border.study-header.compact Border.study-skin-switch">
-      <Setter Property="Padding" Value="3" />
-    </Style>
-
-    <Style Selector="Button.study-swatch">
-      <Setter Property="Width" Value="48" />
-      <Setter Property="Height" Value="48" />
-      <Setter Property="MinWidth" Value="48" />
-      <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Button.study-swatch /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-    </Style>
-
-    <Style Selector="Button.study-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
-    </Style>
-
-    <Style Selector="Button.study-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-    </Style>
-
-    <Style Selector="Border.study-drop">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
-    <Style Selector="Border.study-header.compact Border.study-drop">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-    </Style>
-
-    <Style Selector="Border.study-drop-highlight">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="4,4,0,0" />
-    </Style>
-
-    <Style Selector="Border.study-header.compact Border.study-drop-highlight">
-      <Setter Property="Width" Value="7" />
-      <Setter Property="Height" Value="7" />
-      <Setter Property="Margin" Value="3,3,0,0" />
-    </Style>
-
-    <Style Selector="Button.study-swatch.active Border.study-drop">
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <Style Selector="Border.study-subbar">
       <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
@@ -112,7 +44,7 @@
     </Style>
 
     <!-- Шапка словаря терминов по макету glossary: та же верхняя полоса, что у обучения
-         и меню (72/58, поля 34/16), с возвратом, заголовком и переключателем скина. -->
+         и меню (72/58, поля 34/16), с возвратом и заголовком. -->
     <Style Selector="Border.glossary-topbar">
       <Setter Property="Background" Value="{DynamicResource AppSurfaceStrongBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
@@ -140,75 +72,6 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
-    <Style Selector="Border.glossary-skin-switch">
-      <Setter Property="Padding" Value="4" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Border.glossary-topbar.compact Border.glossary-skin-switch">
-      <Setter Property="Padding" Value="3" />
-    </Style>
-
-    <Style Selector="Button.glossary-swatch">
-      <Setter Property="Width" Value="48" />
-      <Setter Property="Height" Value="48" />
-      <Setter Property="MinWidth" Value="48" />
-      <Setter Property="MinHeight" Value="48" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Button.glossary-swatch /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-    </Style>
-
-    <Style Selector="Button.glossary-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
-    </Style>
-
-    <Style Selector="Button.glossary-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}" />
-    </Style>
-
-    <Style Selector="Border.glossary-drop">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
-    <Style Selector="Border.glossary-topbar.compact Border.glossary-drop">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-    </Style>
-
-    <Style Selector="Border.glossary-drop-highlight">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="4,4,0,0" />
-    </Style>
-
-    <Style Selector="Border.glossary-topbar.compact Border.glossary-drop-highlight">
-      <Setter Property="Width" Value="7" />
-      <Setter Property="Height" Value="7" />
-      <Setter Property="Margin" Value="3,3,0,0" />
-    </Style>
-
-    <Style Selector="Button.glossary-swatch.active Border.glossary-drop">
-      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <!-- Заголовок модальной карточки подтверждения по макету confirm: 22 px на столе,
          20 px на телефоне (класс compact ставит ApplyLayout). -->
     <Style Selector="TextBlock.modal-title">
@@ -230,78 +93,39 @@
        вида (ShellView.axaml.cs), чтобы виды получали свои модели из одного места и не
        пересоздавались при переключении.
 
-       Раскладок две. На широком экране (760 точек и больше) остаётся прежняя настольная:
-       строка режимов сверху, содержимое под ней, а «О программе» — пункт меню окна. На телефоне
-       строка режимов заменяется нижней навигацией с четырьмя разделами — «Партия с ИИ»,
-       «Партия с другом», «Обучение», «Меню»; она ближе к большому пальцу, а разделы не спорят
-       за верх экрана с доской. Выбор раскладки — чистая функция (BoardLayoutRules.DecideLayout),
-       здесь только применяется её ответ.
+       Единственный хаб навигации — главный экран с четырьмя карточками (HomeView); на остальных
+       экранах возврат идёт стрелкой «←» в их шапках. Дублирующих полос навигации (верхней строки
+       режимов и нижней навигации телефона) и нативного меню окна нет: они повторяли те же
+       четыре пункта и спорили с содержимым за место. Раскладка по ширине вида остаётся только
+       у самих экранов (карточки, настройка ИИ, меню, лобби, обучение). -->
+  <Grid Background="{DynamicResource AppBackgroundBrush}">
 
-       Настройки и меню партии в нижней навигации не стоят: они принадлежат партии и живут
-       в её разделе — «Настройка партии» открывается из меню партии и шестерёнкой в шапке
-       (замечание пользователя 2026-10-06, DECISIONS.md D-075). -->
-  <Grid x:Name="Root"
-        RowDefinitions="Auto,*,Auto"
-        Background="{DynamicResource AppBackgroundBrush}">
+    <!-- Полоса безопасной зоны сверху на Android: при decorFits=false вырез камеры
+         занимает 36 dp по центру, а полосы состояния нет. Полоса продолжает фон шапок,
+         содержимое ниже сдвигается на неё в ShellView.axaml.cs. -->
+    <Border x:Name="AndroidSafeTop"
+            IsVisible="False"
+            Height="36"
+            VerticalAlignment="Top"
+            Background="{DynamicResource AppSurfaceStrongBrush}" />
 
-    <!-- Верхняя полоса: строка режимов. Приглашение обновления живёт отдельным слоем ниже
-         и стоит по центру экрана: полосой сверху оно на телефоне оказывалось строкой поверх доски
-         (жалоба пользователя 2026-10-02 «должно быть в центре экрана»). -->
-    <Border x:Name="DesktopBar"
-            Grid.Row="0"
-            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-            BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
-            BorderThickness="0,0,0,1">
-      <!-- Режимы и подсказка делят строку: подсказка занимает остаток ширины и переносится,
-           а не выталкивает новую кнопку за край (жалоба о наложении при добавлении режима). -->
-      <Grid Margin="10,8" ColumnDefinitions="Auto,*">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-          <!-- Кнопки не меньше 48 точек по высоте (D-158): это цель, по которой попадает палец. -->
-          <ToggleButton x:Name="GameModeButton" Content="Партия с ИИ" MinHeight="48" MinWidth="130" />
-          <ToggleButton x:Name="NetworkModeButton"
-                        Content="Партия с другом"
-                        MinHeight="48"
-                        MinWidth="170"
-                        AutomationProperties.Name="Партия с другом" />
-          <!-- «Задачи» больше не отдельный режим: это третий подраздел обучения
-               (уточнение интерфейса 2026-11-09). В строке остаются три режима,
-               освободившееся место занимает «Партия с другом». -->
-          <ToggleButton x:Name="LessonModeButton" Content="Обучение" MinHeight="48" MinWidth="110" />
-        </StackPanel>
-        <TextBlock x:Name="ModeHintText"
-                   Grid.Column="1"
-                   Text="{Binding ModeHint}"
-                   VerticalAlignment="Center"
-                   TextWrapping="Wrap"
-                   Margin="8,0,0,0"
-                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-        <TextBlock x:Name="NetworkModeHintText"
-                   Grid.Column="1"
-                   Text="Партия с другом: создайте комнату или присоединитесь."
-                   IsVisible="False"
-                   VerticalAlignment="Center"
-                   TextWrapping="Wrap"
-                   Margin="8,0,0,0"
-                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-      </Grid>
-    </Border>
+    <Grid x:Name="Root"
+          Background="{DynamicResource AppBackgroundBrush}">
 
     <!-- Содержимое общее для обеих раскладок: виды разделов и общее меню живут здесь
          и не пересоздаются. В разделе «Обучение» сверху стоит переключатель трёх подразделов:
          уроки, разбор партий и задачи (задачи добавлены уточнением интерфейса 2026-11-09). -->
-    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,*">
 
-      <!-- Общая шапка обучения по макетам learn-*: «← Обучение» со скином и сегменты
-           Уроки / Партии / Задачи. Заменяет прежние строку режимов и StudySwitch на экране
-           обучения: возврат на главную — стрелкой, подразделы — сегментами. -->
+      <!-- Общая шапка обучения по макетам learn-*: «← Обучение» и сегменты
+           Уроки / Партии / Задачи. Возврат на главную — стрелкой, подразделы — сегментами. -->
       <Border x:Name="StudyHeader"
-              Grid.Row="0"
               IsVisible="False"
               Classes="study-header">
         <Grid RowDefinitions="Auto,Auto">
 
           <Border Grid.Row="0" Classes="study-topbar">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
               <Button x:Name="StudyBackButton"
                       Grid.Column="0"
                       Classes="app-icon-btn"
@@ -319,33 +143,6 @@
                          Classes="study-shell-title"
                          Margin="12,0,0,0"
                          Text="Обучение" />
-
-              <Border Grid.Column="3"
-                      Classes="app-segmented study-skin-switch"
-                      AutomationProperties.Name="Оформление">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                  <Button x:Name="StudyThemeCedarButton"
-                          Classes="study-swatch"
-                          AutomationProperties.Name="Тёплый кедр"
-                          ToolTip.Tip="Тёплый кедр">
-                    <Border Classes="study-drop"
-                            Background="{DynamicResource AppSkinCedarBrush}">
-                      <Border Classes="study-drop-highlight"
-                              Background="{DynamicResource AppSkinCedarHighlightBrush}" />
-                    </Border>
-                  </Button>
-                  <Button x:Name="StudyThemeObsidianButton"
-                          Classes="study-swatch"
-                          AutomationProperties.Name="Обсидиан и нефрит"
-                          ToolTip.Tip="Обсидиан и нефрит">
-                    <Border Classes="study-drop"
-                            Background="{DynamicResource AppSkinObsidianBrush}">
-                      <Border Classes="study-drop-highlight"
-                              Background="{DynamicResource AppSkinObsidianHighlightBrush}" />
-                    </Border>
-                  </Button>
-                </StackPanel>
-              </Border>
             </Grid>
           </Border>
 
@@ -388,17 +185,16 @@
     </Grid>
 
     <!-- Словарь терминов: вложенный экран раздела «Обучение», как «О программе» у «Меню».
-         Открывается кнопкой в панели урока; нижняя навигация остаётся видимой. -->
+         Открывается строкой общего меню; возврат — стрелкой в шапке. -->
     <Border x:Name="GlossaryOverlay"
-            Grid.Row="1"
             IsVisible="False"
             Background="{DynamicResource AppBackgroundBrush}">
       <Grid RowDefinitions="Auto,*">
         <Border x:Name="GlossaryTopBar" Grid.Row="0" Classes="glossary-topbar">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
             <Button x:Name="GlossaryBackButton"
                     Grid.Column="0"
-                    Classes="app-icon app-icon-btn"
+                    Classes="app-icon-btn"
                     AutomationProperties.Name="Назад"
                     ToolTip.Tip="Назад">
               <Path Width="18" Height="18" Stretch="Uniform"
@@ -410,34 +206,6 @@
                        Classes="app-title glossary-title"
                        Margin="14,0,0,0"
                        Text="Словарь терминов" />
-
-            <!-- Переключатель скина в шапке словаря: как в макете glossary, две капли в пилюле. -->
-            <Border Grid.Column="3"
-                    Classes="app-segmented glossary-skin-switch"
-                    AutomationProperties.Name="Оформление">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="GlossaryThemeCedarButton"
-                        Classes="glossary-swatch"
-                        AutomationProperties.Name="Тёплый кедр"
-                        ToolTip.Tip="Тёплый кедр">
-                  <Border Classes="glossary-drop"
-                          Background="{DynamicResource AppSkinCedarBrush}">
-                    <Border Classes="glossary-drop-highlight"
-                            Background="{DynamicResource AppSkinCedarHighlightBrush}" />
-                  </Border>
-                </Button>
-                <Button x:Name="GlossaryThemeObsidianButton"
-                        Classes="glossary-swatch"
-                        AutomationProperties.Name="Обсидиан и нефрит"
-                        ToolTip.Tip="Обсидиан и нефрит">
-                  <Border Classes="glossary-drop"
-                          Background="{DynamicResource AppSkinObsidianBrush}">
-                    <Border Classes="glossary-drop-highlight"
-                            Background="{DynamicResource AppSkinObsidianHighlightBrush}" />
-                  </Border>
-                </Button>
-              </StackPanel>
-            </Border>
           </Grid>
         </Border>
 
@@ -446,119 +214,21 @@
     </Border>
 
     <!-- Сетевая игра: полноэкранный слой поверх содержимого, как «О программе». Открывается
-         карточкой главного экрана, разделом «Меню» и строкой режимов, закрывается «Назад» или
-         началом партии; нижняя навигация остаётся видимой, а вернувшись, игрок попадает туда,
-         откуда пришёл. Собственную шапку «← Партия с другом» с переключателем скина рисует
-         сам вид лобби (NetworkLobbyView) по макету network. -->
+         карточкой главного экрана и закрывается «Назад» или началом партии; вернувшись, игрок
+         попадает туда, откуда пришёл. Собственную шапку «← Партия с другом» рисует сам вид
+         лобби (NetworkLobbyView) по макету network. -->
     <Border x:Name="NetworkOverlay"
-            Grid.Row="1"
             IsVisible="False"
             Background="{DynamicResource AppBackgroundBrush}">
       <Panel x:Name="NetworkHost" />
     </Border>
 
-    <!-- Нижняя навигация телефона: значок и подпись, выбранный раздел выделен акцентом.
-         Высота кнопки — 64 точки, цель нажатия заметно больше 48. -->
-    <Border x:Name="MobileNav"
-            Grid.Row="2"
-            IsVisible="False"
-            Background="{DynamicResource AppSurfaceBrush}"
-            BorderBrush="{DynamicResource AppBorderBrush}"
-            BorderThickness="0,1,0,0">
-      <!-- Четыре раздела: «Партия с ИИ», «Партия с другом», «Обучение» и «Меню».
-           «Задачи» — подраздел обучения, а не пятый раздел; главный экран в навигацию
-           не входит: на него возвращает настольное меню окна и система «Назад». -->
-      <Grid ColumnDefinitions="*,*,*,*" Height="{DynamicResource AppNavHeight}">
-
-        <Button x:Name="NavGameButton"
-                Grid.Column="0"
-                Classes="app-nav"
-                Classes.active="{Binding IsGameSectionActive}"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="Партия с ИИ"
-                AutomationProperties.ItemStatus="{Binding GameSectionStatus}">
-          <StackPanel Spacing="2" VerticalAlignment="Center">
-            <!-- Значок — вектор, а не шрифт: значкового шрифта в проекте нет. «Таблетка» вокруг
-                 значка показывает выбранный раздел (Border.app-nav-icon). -->
-            <Border Classes="app-nav-icon">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Data="M4,12 A8,8 0 1 1 20,12 A8,8 0 1 1 4,12 Z" />
-            </Border>
-            <TextBlock FontSize="13" Text="С ИИ" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-        </Button>
-
-        <Button x:Name="NavNetworkButton"
-                Grid.Column="1"
-                Classes="app-nav"
-                Classes.active="{Binding IsNetworkSection}"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="Партия с другом"
-                AutomationProperties.ItemStatus="{Binding NetworkSectionStatus}"
-                Click="OnNetworkModeClick">
-          <StackPanel Spacing="2" VerticalAlignment="Center">
-            <Border Classes="app-nav-icon">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Data="M3,4 h6 v8 h-6 z M4.5,6 h3 v1 h-3 z M4.5,8 h3 v1 h-3 z M15,12 h6 v8 h-6 z M16.5,14 h3 v1 h-3 z M16.5,16 h3 v1 h-3 z M9,7.5 h6 v2 h-6 z M12,9.5 h2 v2.5 h-2 z" />
-            </Border>
-            <TextBlock FontSize="13" Text="С другом" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-        </Button>
-
-        <!-- «Обучение» — раздел практики: уроки, разбор партий и задачи. Стоит третьим,
-             перед «Меню», которое разделом режима не является (замечание 2026-10-07). -->
-        <Button x:Name="NavLessonButton"
-                Grid.Column="2"
-                Classes="app-nav"
-                Classes.active="{Binding IsLessonSectionActive}"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="Обучение"
-                AutomationProperties.ItemStatus="{Binding LessonSectionStatus}">
-          <StackPanel Spacing="2" VerticalAlignment="Center">
-            <!-- Раскрытая книга: значок обучения без значкового шрифта. -->
-            <Border Classes="app-nav-icon">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Data="M4,4 h6.6 v15 h-6.6 z M13.4,4 h6.6 v15 h-6.6 z" />
-            </Border>
-            <TextBlock Text="Обучение" />
-          </StackPanel>
-        </Button>
-
-        <!-- «Меню» — полноценный раздел: выбор режима, «О программе» и выход из игры.
-             Раньше это была кнопка, открывавшая карточку меню партии; теперь меню партии
-             открывается из шапки партии, а раздел занят общим меню приложения
-             (замечание пользователя 2026-10-06). -->
-        <Button x:Name="NavMenuButton"
-                Grid.Column="3"
-                Classes="app-nav"
-                Classes.active="{Binding IsMenuSectionActive}"
-                AutomationProperties.Name="Меню"
-                AutomationProperties.ItemStatus="{Binding MenuSectionStatus}">
-          <StackPanel Spacing="2" VerticalAlignment="Center">
-            <!-- Три полосы: значок меню без значкового шрифта. -->
-            <Border Classes="app-nav-icon">
-              <Path Width="22" Height="22" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Data="M4,6.5 h16 v2 h-16 z M4,11 h16 v2 h-16 z M4,15.5 h16 v2 h-16 z" />
-            </Border>
-            <TextBlock Text="Меню" />
-          </StackPanel>
-        </Button>
-
-      </Grid>
-    </Border>
-
     <!-- Место приглашения обновления: слой поверх содержимого оболочки во всю её высоту.
          Карточку строит код вида (ShellView.axaml.cs) и получает общую модель обновления — ту же,
-         что и экран «О программе». Слой растянут на все строки сетки, а сам он нажатия не ловит:
+         что и экран «О программе». Слой растянут на всю оболочку, а сам он нажатия не ловит:
          пустая панель без фона прозрачна для указателя, поэтому спрятанное приглашение
          не мешает играть. -->
     <Panel x:Name="UpdateHost"
-           Grid.Row="0"
-           Grid.RowSpan="3"
            HorizontalAlignment="Stretch"
            VerticalAlignment="Stretch" />
 
@@ -567,7 +237,6 @@
          а копия сохранена рядом (.corrupt). Закрывается кнопкой «Понятно»; модальных затемнений
          нет, поэтому играть и переходить по разделам оно не мешает. -->
     <Border x:Name="RecoveryBanner"
-            Grid.Row="1"
             IsVisible="{Binding HasRecoveryNotice}"
             Classes="app-banner"
             MaxWidth="720"
@@ -592,15 +261,12 @@
       </Grid>
     </Border>
 
-    <!-- «О программе» по макету about: модальная карточка 460 на затемнении поверх всего окна,
-         включая шапку и нижнюю навигацию (как .modal-layer прототипа с inset:0). Объявлена после
-         MobileNav и UpdateHost: в Grid порядок детей задаёт порядок отрисовки, поэтому оверлей лежит
-         выше навигации, а не под ней; на телефоне шторка bottom-sheet прижата к нижнему краю окна.
-         Нижнюю навигацию на время About прячет ещё и UpdateChrome. Закрывается кнопкой «Закрыть»
+    <!-- «О программе» по макету about: модальная карточка 460 на затемнении поверх всего окна
+         (как .modal-layer прототипа с inset:0). Объявлена после UpdateHost: в Grid порядок детей
+         задаёт порядок отрисовки, поэтому оверлей лежит выше содержимого и приглашения обновления;
+         на телефоне шторка bottom-sheet прижата к нижнему краю окна. Закрывается кнопкой «Закрыть»
          карточки и системным «Назад». -->
     <Border x:Name="AboutOverlay"
-            Grid.Row="0"
-            Grid.RowSpan="3"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
@@ -612,8 +278,6 @@
          уносить несохранённую партию (замечание пользователя 2026-10-06). Основная кнопка
          оставляет в игре, опасная без заливки — выходит. -->
     <Border x:Name="ExitOverlay"
-            Grid.Row="0"
-            Grid.RowSpan="3"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
@@ -659,8 +323,6 @@
          поэтому спрашиваем — случайное нажатие «Назад» не должно обрывать чужую партию.
          Карточка та же, что у подтверждения выхода из приложения: 400 / шторка снизу. -->
     <Border x:Name="NetworkLeaveConfirmOverlay"
-            Grid.Row="0"
-            Grid.RowSpan="3"
             IsVisible="False"
             KeyboardNavigation.TabNavigation="Cycle"
             Classes="app-overlay">
@@ -702,5 +364,6 @@
       </Border>
     </Border>
 
+  </Grid>
   </Grid>
 </UserControl>

@@ -4,7 +4,8 @@
              Background="{DynamicResource AppBackgroundBrush}">
 
   <!-- Экран загрузки по макету loading: знак-камень по центру, «Go Engine», подпись «игра го»,
-       тонкая полоса прогресса, статус «Загрузка моделей…» и подсказка в одну строку.
+       тонкая полоса прогресса, статус «Загрузка моделей…» и подсказка с переносом по центру
+       (на телефоне длинная строка обрезалась).
 
        Игрок видит его, пока грузится нейросеть (жалоба пользователя 2026-10-10: «несколько
        (3–7) секунд белый/чёрный экран… люди думают, что игра зависла»). Здесь нет ни доски,
@@ -47,8 +48,8 @@
     <Style Selector="TextBlock.loading-hint">
       <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
-      <Setter Property="TextWrapping" Value="NoWrap" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
@@ -95,6 +96,8 @@
 
       <TextBlock x:Name="HintText"
                  Classes="loading-hint"
+                 TextWrapping="Wrap"
+                 TextAlignment="Center"
                  Text="Первый запуск может занять немного времени." />
 
     </StackPanel>

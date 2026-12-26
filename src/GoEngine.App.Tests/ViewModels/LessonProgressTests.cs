@@ -49,6 +49,40 @@ public sealed class LessonProgressTests
     }
 
     [Fact]
+    public void Завершение_Урока_Сообщает_О_Смене_Отметки()
+    {
+        var model = new LessonViewModel();
+        List<string> changed = [];
+        var guard = 0;
+
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+        while (!model.IsCompleted && guard++ < 300)
+        {
+            if (model.HintPoint is { } hint)
+            {
+                model.Play(hint);
+                continue;
+            }
+
+            if (model.CanHint)
+            {
+                model.ShowHint();
+                continue;
+            }
+
+            if (!model.CanGoNext)
+            {
+                break;
+            }
+
+            model.Next();
+        }
+
+        Assert.Contains(nameof(LessonViewModel.IsLessonCompleted), changed);
+    }
+
+    [Fact]
     public void Пройденный_Урок_Остаётся_Отмеченным_После_Возврата()
     {
         var model = new LessonViewModel();
