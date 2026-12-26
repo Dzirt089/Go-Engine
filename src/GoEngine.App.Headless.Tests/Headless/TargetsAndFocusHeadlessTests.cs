@@ -46,7 +46,7 @@ public sealed class TargetsAndFocusHeadlessTests
 
     /// <summary>Кнопки верхней полосы партии слева направо.</summary>
     private static readonly string[] TopBarButtons =
-        ["BackToHomeButton", "TurnPill", "DetailsButton", "SettingsButton"];
+        ["BackToHomeButton", "TurnPill", "DetailsButton", "SettingsButton", "GameMenuButton"];
 
     /// <summary>Карточки компактной панели партии.</summary>
     private static readonly string[] GamePanelCards = ["TurnCard", "ScoreCard", "ActionsCard"];
@@ -413,9 +413,57 @@ public sealed class TargetsAndFocusHeadlessTests
         });
     }
 
-    [Fact]
-    public void Меню_Партии_Открывается_И_Закрывается_Одним_Нажатием()
+    [Theory]
+    [InlineData(380, 780)]
+    [InlineData(920, 720)]
+    public void Меню_Партии_Открывается_Кнопкой_И_Закрывается_Подложкой(double width, double height)
     {
+        // Регрессия задачи 5: меню открывает отдельная кнопка «Меню партии» на обеих раскладках,
+        // а пилюля хода остаётся информационной и ничего не открывает.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, width, height);
+
+            try
+            {
+                var menuButton = view.FindControl<Button>("GameMenuButton")!;
+                var normalBackground = FaceBackground(Face(menuButton));
+
+                Assert.True(menuButton.IsVisible, "кнопка «Меню партии» скрыта");
+                Assert.False(view.IsMenuShown);
+                Assert.DoesNotContain("open", menuButton.Classes);
+
+                HeadlessScreen.Click(window, menuButton);
+
+                Assert.True(view.IsMenuShown, "меню не открылось одним нажатием");
+                Assert.Contains("open", menuButton.Classes);
+                Assert.NotEqual(normalBackground, FaceBackground(Face(menuButton)));
+
+                // Затемнение лежит под шторкой: верхний левый угол свободен от карточки меню,
+                // поэтому нажатие попадает именно в подложку, как у игрока на экране.
+                HeadlessScreen.ClickAt(window, view.FindControl<Button>("MenuBackdrop")!, new Avalonia.Point(10, 10));
+
+                Assert.False(view.IsMenuShown, "меню не закрылось одним нажатием");
+                Assert.DoesNotContain("open", menuButton.Classes);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Кнопка_Меню_На_380_Не_Перекрывает_Пилюлю_И_Другие_Кнопки()
+    {
+        // Регрессия задачи 5: на узком экране четвёртая круглая кнопка шапки помещается
+        // целиком и не наезжает на пилюлю хода, «Назад», «Подробности» и «Настройки».
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
@@ -428,21 +476,56 @@ public sealed class TargetsAndFocusHeadlessTests
 
             try
             {
-                HeadlessScreen.Click(window, view.FindControl<Button>("MobileMenuButton")!);
+                var menu = view.FindControl<Button>("GameMenuButton")!;
+                var back = view.FindControl<Button>("BackToHomeButton")!;
+                var details = view.FindControl<Button>("DetailsButton")!;
+                var settingsButton = view.FindControl<Button>("SettingsButton")!;
+                var pill = view.FindControl<Border>("TurnPill")!;
+                var pillText = view.FindControl<TextBlock>("TurnPillText")!;
 
-                Assert.True(view.IsMenuShown, "меню не открылось одним нажатием");
+                var menuRect = RectInView(view, menu);
+                var screen = new Rect(0, 0, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
 
-                // Затемнение лежит под шторкой: верхний левый угол свободен от карточки меню,
-                // поэтому нажатие попадает именно в подложку, как у игрока на телефоне.
-                HeadlessScreen.ClickAt(window, view.FindControl<Button>("MenuBackdrop")!, new Avalonia.Point(10, 10));
+                Assert.Contains("app-icon-btn", menu.Classes);
+                Assert.Equal(48, menu.Bounds.Width, 1);
+                Assert.Equal(48, menu.Bounds.Height, 1);
+                Assert.True(screen.Contains(menuRect), $"кнопка «Меню партии» вышла за экран: {menuRect}");
 
-                Assert.False(view.IsMenuShown, "меню не закрылось одним нажатием");
+                foreach (var (name, control) in new (string Name, Control Control)[]
+                {
+                    ("Назад", back), ("Пилюля хода", pill), ("Подробности", details), ("Настройки", settingsButton)
+                })
+                {
+                    var rect = RectInView(view, control);
+                    Assert.False(
+                        menuRect.Intersects(rect),
+                        $"кнопка «Меню партии» ({menuRect}) перекрывает «{name}» ({rect})");
+                }
+
+                var pillRight = pill.TranslatePoint(new Avalonia.Point(pill.Bounds.Width, 0), view)!.Value.X;
+                var detailsLeft = details.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.X;
+
+                Assert.True(pillRight <= detailsLeft + 0.5, $"пилюля ({pillRight:F1}) налезает на кнопки ({detailsLeft:F1})");
+                Assert.Equal("Ход 0 · Чёрные", pillText.Text);
+                Assert.True(pillText.Bounds.Width >= 60, $"текст пилюли сжат до {pillText.Bounds.Width:F1}");
             }
             finally
             {
                 window.Close();
             }
         });
+    }
+
+    /// <summary>Границы элемента в координатах вида.</summary>
+    /// <param name="view">Корень вида.</param>
+    /// <param name="control">Элемент внутри вида.</param>
+    /// <returns>Прямоугольник в координатах вида.</returns>
+    private static Rect RectInView(Control view, Control control)
+    {
+        var origin = control.TranslatePoint(new Avalonia.Point(0, 0), view)
+            ?? throw new InvalidOperationException($"Элемент {control.Name} не попал в дерево вида.");
+
+        return new Rect(origin, control.Bounds.Size);
     }
 
     [Fact]

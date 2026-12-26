@@ -293,6 +293,63 @@ public sealed class ButtonShapeHeadlessTests
         });
     }
 
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Кнопка_Меню_Партии_Круглая_48_И_Без_Квадратного_Адорнера(string themeName)
+    {
+        // Регрессия задачи 5: отдельная кнопка меню — такая же круглая 48×48 цель, как
+        // «Подробности» и «Настройки», и в фокусе с клавиатуры не получает квадратный адорнер.
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var application = Application.Current!;
+            var previousTheme = application.RequestedThemeVariant;
+            application.RequestedThemeVariant = themeName == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+            HeadlessScreen.Pump();
+
+            try
+            {
+                foreach (var (width, height) in new[] { (920d, 720d), (380d, 780d) })
+                {
+                    var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+                    var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+                    var view = new BoardView(settings, viewModel: model);
+                    var window = HeadlessScreen.Show(view, width, height);
+
+                    try
+                    {
+                        var button = view.FindControl<Button>("GameMenuButton")!;
+
+                        Assert.Contains("app-icon-btn", button.Classes);
+                        Assert.Equal(48, button.Bounds.Width, 1);
+                        Assert.Equal(48, button.Bounds.Height, 1);
+                        AssertShape(button, 999);
+
+                        button.Focus(NavigationMethod.Tab);
+                        HeadlessScreen.Pump();
+                        Assert.True(button.IsFocused, "кнопка «Меню партии» не получила фокус");
+                        AssertShape(button, 999);
+                        AssertNoFocusAdorner(button);
+
+                        view.ShowMenu();
+                        HeadlessScreen.Pump();
+                        AssertShape(button, 999);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                }
+            }
+            finally
+            {
+                application.RequestedThemeVariant = previousTheme;
+            }
+        });
+    }
+
     [Fact]
     public void Шторка_Настроек_На_Телефоне_Имеет_Поля_А_На_Столе_Без_Лишних()
     {
@@ -327,17 +384,24 @@ public sealed class ButtonShapeHeadlessTests
 
                 var details = view.FindControl<Button>("DetailsButton")!;
                 var settingsButton = view.FindControl<Button>("SettingsButton")!;
+                var menuButton = view.FindControl<Button>("GameMenuButton")!;
                 var host = view.FindControl<Grid>("TurnPillHost")!;
 
                 Assert.True(details.Bounds.Width >= 48, $"Подробности: ширина {details.Bounds.Width:F0}");
                 Assert.True(settingsButton.Bounds.Width >= 48, $"Настройки: ширина {settingsButton.Bounds.Width:F0}");
+                Assert.True(menuButton.Bounds.Width >= 48, $"Меню партии: ширина {menuButton.Bounds.Width:F0}");
 
-                var right = settingsButton.TranslatePoint(new Point(settingsButton.Bounds.Width, 0), view)!.Value.X;
-                Assert.True(right <= 360 + 0.5, $"кнопка «Настройки» вышла за экран 360: правый край {right:F1}");
+                var right = menuButton.TranslatePoint(new Point(menuButton.Bounds.Width, 0), view)!.Value.X;
+                Assert.True(right <= 360 + 0.5, $"кнопка «Меню партии» вышла за экран 360: правый край {right:F1}");
 
                 var hostRight = host.TranslatePoint(new Point(host.Bounds.Width, 0), view)!.Value.X;
                 var detailsLeft = details.TranslatePoint(new Point(0, 0), view)!.Value.X;
                 Assert.True(hostRight <= detailsLeft + 0.5, $"пилюля ({hostRight:F1}) налезает на кнопки ({detailsLeft:F1})");
+
+                // Четвёртая круглая кнопка встала правее «Настроек», не перекрывая их.
+                var settingsRight = settingsButton.TranslatePoint(new Point(settingsButton.Bounds.Width, 0), view)!.Value.X;
+                var menuLeft = menuButton.TranslatePoint(new Point(0, 0), view)!.Value.X;
+                Assert.True(menuLeft >= settingsRight + 8 - 0.5, $"зазор «Настройки» — «Меню партии» {menuLeft - settingsRight:F1} меньше 8");
             }
             finally
             {

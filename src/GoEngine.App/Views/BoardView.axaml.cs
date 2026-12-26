@@ -168,7 +168,7 @@ public sealed partial class BoardView : UserControl
     private readonly TextBlock? _topMetaText;
     private readonly Button? _detailsButton;
     private readonly Button? _settingsButton;
-    private readonly Button? _mobileMenuButton;
+    private readonly Button? _gameMenuButton;
     private readonly Border? _panel;
     private readonly Border? _menuOverlay;
     private readonly Border? _menuCard;
@@ -345,7 +345,7 @@ public sealed partial class BoardView : UserControl
         _topMetaText = this.FindControl<TextBlock>("TopMetaText");
         _detailsButton = this.FindControl<Button>("DetailsButton");
         _settingsButton = this.FindControl<Button>("SettingsButton");
-        _mobileMenuButton = this.FindControl<Button>("MobileMenuButton");
+        _gameMenuButton = this.FindControl<Button>("GameMenuButton");
         _panel = this.FindControl<Border>("Panel");
         _menuOverlay = this.FindControl<Border>("MenuOverlay");
         _menuCard = this.FindControl<Border>("MenuCard");
@@ -409,12 +409,13 @@ public sealed partial class BoardView : UserControl
         WireButton("ColorDrawBlackButton", OnColorDrawBlackClick);
         WireButton("ColorDrawWhiteButton", OnColorDrawWhiteClick);
 
-        // Шапка партии: «←», меню партии на телефоне, «Подробности» и «Настройки».
-        // Пара кнопок одна на обе раскладки; они открывают оверлеи поверх партии и не сбрасывают её.
+        // Шапка партии: «←», «Подробности», «Настройки» и «Меню партии». Кнопки одни на обе
+        // раскладки; они открывают оверлеи поверх партии и не сбрасывают её. Пилюля хода —
+        // только информация: меню открывает отдельная кнопка, а не прозрачная накладка на пилюлю.
         WireButton("BackToHomeButton", OnBackToHomeClick);
         WireButton("DetailsButton", OnDetailsClick);
         WireButton("SettingsButton", OnSettingsModalClick);
-        WireButton("MobileMenuButton", OnMobileMenuClick);
+        WireButton("GameMenuButton", OnGameMenuClick);
         WireButton("DetailsCloseIconButton", OnDetailsCloseClick);
 
         // Меню партии: действия партии и сетевые строки; закрытие — подложка, «Назад» и свайп.
@@ -720,10 +721,12 @@ public sealed partial class BoardView : UserControl
 
     /// <summary>Показывает меню партии: шторку снизу экрана.</summary>
     /// <remarks>
-    /// Меню открывает кнопка ☰ в шапке партии: на телефоне это единственный вход к «Начать
-    /// партию», отмене партии, файлам и «Настройке партии» — в ряду действий под доской они
-    /// не помещались (замечания пользователя 2026-10-03 и 2026-10-06). Действия меню те же,
-    /// что у пунктов меню окна на настольной раскладке, — второго пути к ним нет.
+    /// Меню открывает отдельная кнопка «Меню партии» в шапке: на телефоне это единственный
+    /// вход к «Закончить партию», отмене партии, файлам и «Настройке партии» — в ряду действий
+    /// под доской они не помещались (замечания пользователя 2026-10-03 и 2026-10-06).
+    /// Действия меню те же, что у пунктов меню окна на настольной раскладке, — второго пути
+    /// к ним нет. Раньше на телефоне поверх пилюли хода лежала прозрачная кнопка, и пилюля
+    /// выглядела кликабельной, хотя показывает только ход и сторону (жалоба владельца).
     /// </remarks>
     public void ShowMenu()
     {
@@ -733,6 +736,7 @@ public sealed partial class BoardView : UserControl
         }
 
         _menuOverlay.IsVisible = true;
+        RefreshGameMenuButtonState();
 
         // Шторка выезжает снизу: сначала смещение вниз, потом шаги к нулю.
         if (_menuTransform is not null)
@@ -752,6 +756,8 @@ public sealed partial class BoardView : UserControl
             _menuOverlay.IsVisible = false;
         }
 
+        RefreshGameMenuButtonState();
+
         // Смещение снимается вместе с показом: следующее открытие начинает с начала.
         if (_menuTransform is not null)
         {
@@ -759,8 +765,15 @@ public sealed partial class BoardView : UserControl
         }
     }
 
+    /// <summary>Подсвечивает кнопку «Меню партии» акцентом, пока шторка меню открыта.</summary>
+    /// <remarks>
+    /// Класс, а не привязка: меню открывается и закрывается из кода вида (кнопка, подложка,
+    /// «Назад», действие меню), и одно место обновления состояния надёжнее нескольких привязок.
+    /// </remarks>
+    private void RefreshGameMenuButtonState() => _gameMenuButton?.Classes.Set("open", IsMenuShown);
+
     /// <summary>Открывает меню, если оно закрыто, и закрывает, если открыто.</summary>
-    /// <remarks>Кнопка ☰ в шапке партии — переключатель: повторное нажатие убирает шторку.</remarks>
+    /// <remarks>Кнопка «Меню партии» в шапке — переключатель: повторное нажатие убирает шторку.</remarks>
     public void ToggleMenu()
     {
         if (_menuOverlay?.IsVisible == true)
@@ -899,10 +912,10 @@ public sealed partial class BoardView : UserControl
     /// </remarks>
     private void StopSheetSlide() => _sheetTimer?.Stop();
 
-    /// <summary>Кнопка ☰ в шапке партии: открывает и закрывает меню партии.</summary>
+    /// <summary>Кнопка «Меню партии» в шапке: открывает и закрывает меню партии.</summary>
     /// <param name="sender">Кнопка меню.</param>
     /// <param name="e">Событие нажатия.</param>
-    private void OnMobileMenuClick(object? sender, RoutedEventArgs e) => ToggleMenu();
+    private void OnGameMenuClick(object? sender, RoutedEventArgs e) => ToggleMenu();
 
     /// <summary>Кнопка «←» просит оболочку вернуть игрока на главный экран.</summary>
     /// <param name="sender">Кнопка возврата.</param>
@@ -1510,7 +1523,7 @@ public sealed partial class BoardView : UserControl
         SetVisible(_topMetaChip, !mobile);
         SetVisible(_detailsButton, true);
         SetVisible(_settingsButton, true);
-        SetVisible(_mobileMenuButton, mobile);
+        SetVisible(_gameMenuButton, true);
 
         if (_mobileBoardHost is not null && _desktopBoardHost is not null && _boardControl is not null)
         {
@@ -1776,11 +1789,6 @@ public sealed partial class BoardView : UserControl
         SetText(_whiteScoreText, ViewModel.WhiteScoreText);
         SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
         SetText(_mobileStatusSecondLine, ViewModel.MobileStatusSecondLine);
-
-        if (_mobileMenuButton is not null)
-        {
-            AutomationProperties.SetName(_mobileMenuButton, $"Меню партии: {ViewModel.TurnPillText}");
-        }
 
         SetVisible(_clockChip, !network && !finished);
 

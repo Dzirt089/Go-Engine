@@ -689,22 +689,22 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void Пилюля_Хода_Открывает_Меню_Партии()
+    public void Кнопка_Меню_Открывает_Меню_Партии()
     {
         var (view, _) = Create();
 
-        Click(view.FindControl<Button>("MobileMenuButton")!);
+        Click(view.FindControl<Button>("GameMenuButton")!);
 
         Assert.True(MenuOverlay(view).IsVisible);
     }
 
     [Fact]
-    public void Пилюля_Хода_Закрывает_Меню_Повторным_Нажатием()
+    public void Кнопка_Меню_Закрывает_Меню_Повторным_Нажатием()
     {
         var (view, _) = Create();
         view.ShowMenu();
 
-        Click(view.FindControl<Button>("MobileMenuButton")!);
+        Click(view.FindControl<Button>("GameMenuButton")!);
 
         Assert.False(MenuOverlay(view).IsVisible);
     }
@@ -721,6 +721,7 @@ public sealed class BoardViewTests
         Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
         Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
         Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("SettingsButton")!));
+        Assert.Equal("Меню партии", AutomationProperties.GetName(view.FindControl<Button>("GameMenuButton")!));
         Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
         Assert.Null(view.FindControl<Button>("MobilePauseButton"));
         Assert.NotNull(view.FindControl<TextBlock>("TurnPillText"));
@@ -2238,15 +2239,19 @@ public sealed class BoardViewTests
     public void Верхняя_Полоса_Показывает_Ход_И_Кнопки()
     {
         var (view, model) = Create();
+        var pill = view.FindControl<Border>("TurnPill")!;
+        var menuButton = view.FindControl<Button>("GameMenuButton")!;
 
         Assert.Equal($"Ход {model.MoveNumber} · {model.ToMove}", view.FindControl<TextBlock>("TurnPillText")!.Text);
         Assert.Equal(model.TurnPillText, view.FindControl<TextBlock>("TurnPillText")!.Text);
-        Assert.NotNull(view.FindControl<Border>("TurnPill"));
+        Assert.NotNull(pill);
         Assert.Null(view.FindControl<Button>("TurnPillButton"));
+        Assert.IsNotType<Button>(pill.Parent);
+        Assert.True(menuButton.IsVisible, "кнопка меню должна быть видна и на столе");
+        Assert.Equal("Меню партии", AutomationProperties.GetName(menuButton));
+        Assert.Equal("Меню партии: действия, файлы, пауза и отмена", ToolTip.GetTip(menuButton));
+        Assert.Contains("app-icon-btn", menuButton.Classes);
         Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
-        Assert.Equal(
-            $"Меню партии: {model.TurnPillText}",
-            AutomationProperties.GetName(view.FindControl<Button>("MobileMenuButton")!));
         Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
         Assert.Equal("Настройки", AutomationProperties.GetName(view.FindControl<Button>("SettingsButton")!));
         Assert.Contains("app-icon-btn", view.FindControl<Button>("DetailsButton")!.Classes);
@@ -2386,10 +2391,10 @@ public sealed class BoardViewTests
         Assert.True(view.FindControl<Button>("SettingsButton")!.IsVisible);
         Assert.Null(view.FindControl<Button>("MobileDetailsButton"));
         Assert.Null(view.FindControl<Button>("MobileSettingsButton"));
-        Assert.True(view.FindControl<Button>("MobileMenuButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("GameMenuButton")!.IsVisible);
         Assert.Equal(
-            $"Меню партии: {model.TurnPillText}",
-            AutomationProperties.GetName(view.FindControl<Button>("MobileMenuButton")!));
+            "Меню партии",
+            AutomationProperties.GetName(view.FindControl<Button>("GameMenuButton")!));
         Assert.True(view.FindControl<Grid>("MobileLayout")!.IsVisible);
         Assert.False(view.FindControl<Grid>("Layout")!.IsVisible);
         Assert.True(view.FindControl<Border>("MobileStatusCard")!.IsVisible);
@@ -2447,7 +2452,54 @@ public sealed class BoardViewTests
         Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, text.TextTrimming);
         Assert.Equal(Avalonia.Media.TextWrapping.NoWrap, text.TextWrapping);
         Assert.True(header.Success, "в шапке партии не найдена сетка колонок");
-        Assert.StartsWith("Auto,*", header.Groups["columns"].Value, StringComparison.Ordinal);
+        Assert.Equal("Auto,*,Auto,Auto,Auto,Auto", header.Groups["columns"].Value);
+    }
+
+    [Fact]
+    public void Кнопка_Меню_Подсвечивается_Пока_Меню_Открыто()
+    {
+        // Регрессия задачи 5: у открытого меню партии видна акцентная кнопка, а не только шторка.
+        var (view, _) = Create();
+        var button = view.FindControl<Button>("GameMenuButton")!;
+
+        Assert.DoesNotContain("open", button.Classes);
+
+        view.ShowMenu();
+
+        Assert.Contains("open", button.Classes);
+
+        view.CloseMenu();
+
+        Assert.DoesNotContain("open", button.Classes);
+
+        view.ToggleMenu();
+
+        Assert.Contains("open", button.Classes);
+
+        view.ToggleMenu();
+
+        Assert.DoesNotContain("open", button.Classes);
+    }
+
+    [Fact]
+    public void Пилюля_Хода_Не_Кнопка_И_Старой_Накладки_Нет_В_Разметке()
+    {
+        // Регрессия задачи 5: прозрачная кнопка поверх пилюли делала информацию похожей на кнопку.
+        var directory = Path.GetDirectoryName(typeof(BoardViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "BoardView.axaml"));
+        var (view, _) = Create();
+        var pill = view.FindControl<Border>("TurnPill")!;
+        var host = view.FindControl<Grid>("TurnPillHost")!;
+
+        Assert.DoesNotContain("turn-pill-hit", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("MobileMenuButton", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("TurnPillButton", markup, StringComparison.Ordinal);
+        Assert.True(pill.IsVisible, "пилюля хода должна быть видна");
+        Assert.Empty(host.GetLogicalDescendants().OfType<Button>());
+        Assert.Null(pill.Cursor);
+        Assert.Contains("x:Name=\"GameMenuButton\"", markup, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"Меню партии\"", markup, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"app-icon-btn\"", markup, StringComparison.Ordinal);
     }
 
     [Fact]

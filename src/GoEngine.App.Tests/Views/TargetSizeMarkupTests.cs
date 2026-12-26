@@ -154,13 +154,23 @@ public sealed class TargetSizeMarkupTests
 
         Assert.Null(ElementOrNull(markup, "DesktopPauseButton"));
 
-        // Круглые кнопки шапки: одна пара целей с зазором 8 слева, мобильных дублей нет.
-        foreach (var name in new[] { "DetailsButton", "SettingsButton" })
+        // Круглые кнопки шапки: «Подробности», «Настройки» и «Меню партии» — цели с зазором 8
+        // слева каждая, мобильных дублей нет.
+        foreach (var name in new[] { "DetailsButton", "SettingsButton", "GameMenuButton" })
         {
-            var margins = ExtractNumbers(Attribute(Element(markup, name), "Margin"));
+            var element = ElementOrNull(markup, name);
+            Assert.NotNull(element);
+            var margins = ExtractNumbers(Attribute(element!, "Margin"));
             Assert.True(margins.Length >= 4 && margins[0] >= 8, $"{name}: левый отступ меньше 8");
         }
 
+        Assert.NotNull(ElementOrNull(markup, "GameMenuButton"));
+        Assert.Contains("Classes=\"app-icon-btn\"", ElementOrNull(markup, "GameMenuButton"), StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"Меню партии\"", ElementOrNull(markup, "GameMenuButton"), StringComparison.Ordinal);
+
+        // Задача 5: прозрачной кнопки поверх пилюли хода и мобильного дубля меню больше нет.
+        Assert.Null(ElementOrNull(markup, "MobileMenuButton"));
+        Assert.DoesNotContain("turn-pill-hit", markup, StringComparison.Ordinal);
         Assert.Null(ElementOrNull(markup, "MobileDetailsButton"));
         Assert.Null(ElementOrNull(markup, "MobileSettingsButton"));
     }

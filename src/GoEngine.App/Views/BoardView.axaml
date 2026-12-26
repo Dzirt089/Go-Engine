@@ -39,7 +39,7 @@
     </Style>
 
     <Style Selector="Border.game-topbar.compact">
-      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="MinHeight" Value="58" />
     </Style>
 
@@ -48,28 +48,29 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Прозрачная кнопка поверх пилюли хода: только на телефоне открывает меню партии.
-       На столе пилюля — некликабельный текст; кнопка там скрыта. -->
-    <Style Selector="Button.turn-pill-hit">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="MinHeight" Value="48" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
+    <!-- На компакте пилюля хода сжимается по макету (поля 11/6 и зазор 7): рядом с тремя
+       круглыми кнопками 48 DIP и полями 12 ей хватает места на 380 ширины, и текст хода
+       не обрезается. -->
+    <Style Selector="Border.game-topbar.compact Border.turn-pill">
+      <Setter Property="Padding" Value="11,6" />
     </Style>
 
-    <Style Selector="Button.turn-pill-hit /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusPill}" />
+    <Style Selector="Border.game-topbar.compact Border.turn-pill TextBlock">
+      <Setter Property="Margin" Value="7,0,0,0" />
     </Style>
 
-    <Style Selector="Button.turn-pill-hit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+    <!-- Меню партии открывает отдельная круглая кнопка в шапке; в открытом состоянии она
+       подсвечивается акцентом, чтобы было видно, что шторка меню сейчас на экране. Раньше
+       поверх пилюли хода лежала прозрачная кнопка: пилюля выглядела кликабельной, хотя
+       показывала только ход и сторону (жалоба владельца). -->
+    <Style Selector="Button.app-icon-btn.open /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.app-icon-btn.open Path">
+      <Setter Property="Fill" Value="{DynamicResource AppAccentBrush}" />
     </Style>
 
     <Style Selector="Border.game-top-meta">
@@ -173,11 +174,12 @@
 
     <Grid x:Name="RootLayout" RowDefinitions="Auto,*">
 
-      <!-- Верхняя полоса партии: «←» к главному, пилюля хода, чип параметров (на столе),
-           круглые «Подробности» и «Настройки». Пара кнопок одна на обе раскладки: на телефоне
-           полоса компактная (58 px) и без чипа параметров. -->
+      <!-- Верхняя полоса партии: «←» к главному, информационная пилюля хода, чип параметров
+           (на столе), круглые «Подробности», «Настройки» и «Меню партии». Кнопки одни на обе
+           раскладки: на телефоне полоса компактная (58 px) и без чипа параметров. Пилюля хода —
+           только информация (ход и сторона), меню открывает отдельная кнопка справа. -->
       <Border x:Name="GameTopBar" Grid.Row="0" Classes="game-topbar">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" VerticalAlignment="Center">
           <Button x:Name="BackToHomeButton"
                   Grid.Column="0"
                   Classes="app-icon-btn"
@@ -217,11 +219,6 @@
                            VerticalAlignment="Center" />
               </Grid>
             </Border>
-            <Button x:Name="MobileMenuButton"
-                    Classes="turn-pill-hit"
-                    IsVisible="False"
-                    AutomationProperties.Name="Меню партии"
-                    ToolTip.Tip="Меню партии: действия, файлы, пауза и отмена" />
           </Grid>
 
           <Border x:Name="TopMetaChip"
@@ -254,6 +251,21 @@
             <Path Width="18" Height="18"
                   Stretch="Uniform"
                   Data="M4,6 h8 v2 h-8 z M16,6 h4 v2 h-4 z M12,3.6 A2.4,2.4 0 1 1 12,8.4 A2.4,2.4 0 1 1 12,3.6 Z M4,16 h2 v2 h-2 z M10,16 h10 v2 h-10 z M6,13.6 A2.4,2.4 0 1 1 6,18.4 A2.4,2.4 0 1 1 6,13.6 Z" />
+          </Button>
+
+          <!-- Отдельная кнопка «Меню партии» (три полосы): всегда видна в шапке на обеих
+               раскладках. На телефоне раньше меню открывала прозрачная кнопка поверх пилюли,
+               и пилюля «Ход N · цвет» выглядела кликабельной, хотя это только информация. -->
+          <Button x:Name="GameMenuButton"
+                  Grid.Column="5"
+                  Classes="app-icon-btn"
+                  Margin="8,0,0,0"
+                  AutomationProperties.Name="Меню партии"
+                  ToolTip.Tip="Меню партии: действия, файлы, пауза и отмена">
+            <Path Width="18"
+                  Height="18"
+                  Stretch="Uniform"
+                  Data="M4,6 h16 v2 h-16 z M4,11 h16 v2 h-16 z M4,16 h16 v2 h-16 z" />
           </Button>
         </Grid>
       </Border>
