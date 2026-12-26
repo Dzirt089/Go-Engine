@@ -9,37 +9,37 @@ using GoEngine.Problems;
 
 namespace GoEngine.App.Headless.Tests;
 
-/// <summary>Экран разбора в настоящем дереве вида: цена хода, прогресс и кнопки пересчёта.</summary>
+/// <summary>Экран разбора в настоящем дереве вида: цена хода, прогресс и навигация по ходам.</summary>
 /// <remarks>
 /// Проверяется проводка, а не правило: модель уже умеет считать цену (это проверяют тесты
 /// модели), а здесь важно, что вид показывает строку цены, что кнопка «Далее» запускает
-/// фоновую оценку, что результат доходит до надписи и что «Ещё раз» пересчитывает цену.
+/// фоновую оценку и результат доходит до надписи. Кнопок «Ещё раз» и «Экспорт SGF» больше нет
+/// (задача 2).
 /// </remarks>
 public sealed class ReviewHeadlessTests
 {
     [Fact]
-    public void Экран_Разбора_Показывает_Цену_И_Кнопки_Пересчёта()
+    public void Экран_Разбора_Показывает_Цену_По_Далее_И_Не_Показывает_Удалённые_Блоки()
     {
         using var session = HeadlessSession.Start();
 
         session.Run(async () =>
         {
-            var evaluator = new CountingEvaluator();
-            var model = new ReviewViewModel([TestGame()], null, evaluator);
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
             var view = new ReviewView(model);
             var window = HeadlessScreen.Show(view, HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight);
 
             try
             {
                 var costText = view.FindControl<TextBlock>("CostTextBlock");
-                var retry = view.FindControl<Button>("RetryButton");
-                var export = view.FindControl<Button>("ExportSgfButton");
                 var next = view.FindControl<Button>("NextButton");
 
                 Assert.NotNull(costText);
-                Assert.NotNull(retry);
-                Assert.NotNull(export);
                 Assert.NotNull(next);
+                Assert.Null(view.FindControl<Button>("RetryButton"));
+                Assert.Null(view.FindControl<Button>("ExportSgfButton"));
+                Assert.Null(view.FindControl<TextBlock>("ReviewEyebrowText"));
+                Assert.Null(view.FindControl<TextBlock>("Heading"));
 
                 // До первого расчёта строка цены скрыта: «оценка недоступна» до хода
                 // читалась бы как поломка.
@@ -56,18 +56,6 @@ public sealed class ReviewHeadlessTests
                 Assert.Equal(model.CostText, costText.Text);
                 Assert.StartsWith("Цена хода ", costText.Text ?? string.Empty, StringComparison.Ordinal);
                 Assert.Equal(model.PositionAssessmentText, view.FindControl<TextBlock>("AssessmentText")!.Text);
-
-                var calls = evaluator.Calls;
-
-                HeadlessScreen.Click(window, retry!);
-
-                await HeadlessScreen.WaitAsync(
-                    () => evaluator.Calls > calls && !model.IsEvaluating,
-                    "«Ещё раз» не пересчитал цену");
-                HeadlessScreen.Pump();
-
-                Assert.Equal(model.CostText, costText.Text);
-                Assert.True(retry!.IsEnabled, "кнопка «Ещё раз» недоступна после хода");
             }
             finally
             {
@@ -171,30 +159,6 @@ public sealed class ReviewHeadlessTests
             Move.Play(new GoEngine.Core.Point(4, 4), StoneColor.White)
         ],
         []);
-
-    /// <summary>Оценщик со счётчиком вызовов: видно, что «Ещё раз» пересчитывает позицию.</summary>
-    private sealed class CountingEvaluator : IPositionEvaluator
-    {
-        private int _calls;
-
-        /// <summary>Сколько раз оценщик был вызван.</summary>
-        public int Calls => Volatile.Read(ref _calls);
-
-        /// <inheritdoc />
-        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
-        {
-            _ = Interlocked.Increment(ref _calls);
-
-            var area = board.Size.Area;
-            var policy = new double[area + 1];
-            policy[0] = 1.0;
-
-            return new PositionEvaluation(policy, 0.5, area);
-        }
-
-        /// <inheritdoc />
-        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
-    }
 
     /// <summary>Оценщик с перевесом в очках: цена хода даёт потерю выше порога дорогого хода.</summary>
     private sealed class LeadEvaluator : IPositionEvaluator

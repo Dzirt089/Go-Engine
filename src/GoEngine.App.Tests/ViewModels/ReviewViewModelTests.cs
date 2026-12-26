@@ -513,34 +513,6 @@ public sealed class ReviewViewModelTests
         }
     }
 
-    /// <summary>«Ещё раз» очищает кэш и вызывает оценщик заново.</summary>
-    [Fact]
-    public async Task Ещё_раз_пересчитывает_цену_и_повторяет_вызов_оценщика()
-    {
-        var previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(null);
-
-        try
-        {
-            var evaluator = new LeadEvaluator();
-            var model = new ReviewViewModel([TestGame()], null, evaluator);
-
-            model.Next();
-            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась после «Далее»");
-
-            var calls = evaluator.Calls;
-            var result = await model.RetryAsync();
-
-            Assert.True(result.IsSuccess, result.Error);
-            Assert.True(evaluator.Calls > calls, $"оценщик вызван {evaluator.Calls} раз вместо {calls}+");
-            Assert.True(model.HasCost, model.CostText);
-        }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(previous);
-        }
-    }
-
     /// <summary>На 9×9 с оценщиком число недоступно, но лучший ход политики показывается.</summary>
     [Fact]
     public async Task Девять_на_девять_с_оценщиком_показывает_недоступность_и_лучший_ход()
@@ -585,13 +557,13 @@ public sealed class ReviewViewModelTests
             model.Next();
             await WaitAsync(() => evaluator.Started >= 1, "оценка первого хода не началась");
 
-            var retry = model.RetryAsync(cancellation.Token);
+            var evaluation = model.EvaluateAsync(cancellation.Token);
             await WaitAsync(() => evaluator.Started >= 2, "повторная оценка не началась");
 
             cancellation.Cancel();
             gate.Set();
 
-            var result = await retry;
+            var result = await evaluation;
 
             Assert.False(result.IsSuccess);
             await WaitAsync(() => !model.IsEvaluating, "признак оценки не сбросился после внешней отмены");
@@ -842,7 +814,7 @@ public sealed class ReviewViewModelTests
         return new PositionEvaluation(policy, 0.5, area, lead);
     }
 
-    /// <summary>Оценщик со счётчиком вызовов: видно, что «Ещё раз» пересчитывает позицию.</summary>
+    /// <summary>Оценщик со счётчиком вызовов и запоминанием потока: видно, что оценка идёт в фоне.</summary>
     private sealed class LeadEvaluator : IPositionEvaluator
     {
         private readonly bool _preferPass;

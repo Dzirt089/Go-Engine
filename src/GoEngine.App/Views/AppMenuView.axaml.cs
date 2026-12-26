@@ -10,7 +10,7 @@ using GoEngine.App.ViewModels;
 
 namespace GoEngine.App.Views;
 
-/// <summary>Общее меню приложения по макету menu: шапка, оформление, «О программе», словарь и выход.</summary>
+/// <summary>Общее меню приложения по макету menu: шапка, оформление, «О программе» и выход.</summary>
 /// <remarks>
 /// <para>
 /// Вид создаётся оболочкой с готовой моделью; конструктора без зависимостей и чтения файлов
@@ -18,14 +18,14 @@ namespace GoEngine.App.Views;
 /// </para>
 /// <para>
 /// Это раздел общего меню приложения, открываемый карточкой «Меню» главного экрана. Всё, что
-/// здесь есть, принадлежит приложению, а не партии: оформление, справка, словарь, сведения
-/// о сборке и выход. Меню партии и «Настройка партии» живут в разделе «Партия» — они действуют
+/// здесь есть, принадлежит приложению, а не партии: оформление, справка, сведения о сборке
+/// и выход. Меню партии и «Настройка партии» живут в разделе «Партия» — они действуют
 /// на партию (замечание пользователя 2026-10-06; <c>DECISIONS.md</c>, D-075).
 /// </para>
 /// <para>
 /// Сегмент «Оформление» в теле карточки — единственный переключатель темы во всей игре:
 /// из шапок экранов дубли убраны. Своих решений вид не принимает: возврат на главную, выбор
-/// темы, «О программе», словарь и выход — события или вызовы модели оболочки.
+/// темы, «О программе» и выход — события или вызовы модели оболочки.
 /// </para>
 /// </remarks>
 public sealed partial class AppMenuView : UserControl
@@ -82,7 +82,6 @@ public sealed partial class AppMenuView : UserControl
         WireButton("ThemeCedarButton", OnLightThemeClick);
         WireButton("ThemeObsidianButton", OnDarkThemeClick);
         WireButton("AboutRow", OnAboutClick);
-        WireButton("GlossaryRow", OnGlossaryClick);
         WireButton("ExitRow", OnExitClick);
 
         // До первого измерения размер неизвестен: оставляем настольную раскладку из разметки.
@@ -94,9 +93,6 @@ public sealed partial class AppMenuView : UserControl
 
     /// <summary>Запрошен экран «О программе».</summary>
     public event EventHandler? AboutRequested;
-
-    /// <summary>Запрошен словарь терминов.</summary>
-    public event EventHandler? GlossaryRequested;
 
     /// <summary>Запрошен выход из игры.</summary>
     public event EventHandler? ExitRequested;
@@ -188,11 +184,6 @@ public sealed partial class AppMenuView : UserControl
     /// <param name="sender">Строка «О программе».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnAboutClick(object? sender, RoutedEventArgs e) => AboutRequested?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Просит словарь терминов: экран открывает оболочка, он перекрывает её целиком.</summary>
-    /// <param name="sender">Строка «Словарь терминов».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGlossaryClick(object? sender, RoutedEventArgs e) => GlossaryRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Просит выход из игры: спрашивает подтверждение оболочка.</summary>
     /// <param name="sender">Строка «Выход».</param>

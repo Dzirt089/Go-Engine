@@ -117,15 +117,17 @@
          уроки, разбор партий и задачи (задачи добавлены уточнением интерфейса 2026-11-09). -->
     <Grid RowDefinitions="Auto,*">
 
-      <!-- Общая шапка обучения по макетам learn-*: «← Обучение» и сегменты
-           Уроки / Партии / Задачи. Возврат на главную — стрелкой, подразделы — сегментами. -->
+      <!-- Общая шапка обучения по макетам learn-*: «← Обучение», кнопка «Словарь терминов»
+           и сегменты Уроки / Партии / Задачи. Возврат на главную — стрелкой, подразделы —
+           сегментами. Словарь виден на всех трёх вкладках: в обучении мало места, и отдельная
+           кнопка в каждом подразделе не нужна (задача 2). -->
       <Border x:Name="StudyHeader"
               IsVisible="False"
               Classes="study-header">
         <Grid RowDefinitions="Auto,Auto">
 
           <Border Grid.Row="0" Classes="study-topbar">
-            <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
               <Button x:Name="StudyBackButton"
                       Grid.Column="0"
                       Classes="app-icon-btn"
@@ -141,8 +143,15 @@
               <TextBlock x:Name="StudyShellTitle"
                          Grid.Column="1"
                          Classes="study-shell-title"
-                         Margin="12,0,0,0"
+                         Margin="12,0,12,0"
                          Text="Обучение" />
+
+              <Button x:Name="GlossaryButton"
+                      Grid.Column="2"
+                      Classes="app-action"
+                      Content="Словарь терминов"
+                      AutomationProperties.Name="Словарь терминов"
+                      ToolTip.Tip="Открыть словарь терминов" />
             </Grid>
           </Border>
 
@@ -185,7 +194,7 @@
     </Grid>
 
     <!-- Словарь терминов: вложенный экран раздела «Обучение», как «О программе» у «Меню».
-         Открывается строкой общего меню; возврат — стрелкой в шапке. -->
+         Открывается кнопкой в шапке обучения; возврат — стрелкой в шапке. -->
     <Border x:Name="GlossaryOverlay"
             IsVisible="False"
             Background="{DynamicResource AppBackgroundBrush}">

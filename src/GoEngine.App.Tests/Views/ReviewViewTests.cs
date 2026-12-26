@@ -1,9 +1,8 @@
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
 using GoEngine.App.Views;
-using GoEngine.Core;
 using GoEngine.Problems;
 
 namespace GoEngine.App.Tests;
@@ -109,67 +108,36 @@ public sealed class ReviewViewTests
     }
 
     [Fact]
-    public async Task Ошибка_Экспорта_SGF_Без_Доступа_К_Файлам_Показывается_В_Панели()
+    public void В_Разметке_Нет_Надзаголовка_Номера_Партии_И_Удалённых_Кнопок()
     {
-        // G1#7: без окна StorageProvider недоступен, и раньше отказ оставался только в логе.
-        var view = new ReviewView();
+        // Задача 2: «РАЗБОР ПАРТИИ», «Партия №N», «Ещё раз» и «Экспорт SGF» убраны из обучения.
+        var directory = Path.GetDirectoryName(typeof(ReviewViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "ReviewView.axaml"));
 
-        await view.ExportSgfAsync();
-
-        var message = view.FindControl<TextBlock>("ExportMessageText")!;
-        Assert.True(message.IsVisible, "ошибка экспорта не показана в панели разбора");
-        Assert.Contains("выбору файлов", message.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReviewEyebrowText", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReviewHeading", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("RetryButton", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("ExportSgfButton", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("ExportMessageText", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("РАЗБОР ПАРТИИ", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Партия №", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ещё раз", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Экспорт SGF", markup, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Ошибка_Записи_SGF_Показывается_В_Панели()
+    public void Вид_Не_Содержит_Удалённых_Элементов_Разбора()
     {
-        // G1#7: занятый или доступный только для чтения файл — отказ записи обязан дойти до игрока.
         var view = new ReviewView();
 
-        view.ExportToStream(new FailingStream(), "review.sgf");
-
-        var message = view.FindControl<TextBlock>("ExportMessageText")!;
-        Assert.True(message.IsVisible, "отказ записи не показан в панели разбора");
-        Assert.Contains("Не удалось записать партию", message.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.Null(view.FindControl<TextBlock>("ReviewEyebrowText"));
+        Assert.Null(view.FindControl<TextBlock>("Heading"));
+        Assert.Null(view.FindControl<Button>("RetryButton"));
+        Assert.Null(view.FindControl<Button>("ExportSgfButton"));
+        Assert.Null(view.FindControl<TextBlock>("ExportMessageText"));
     }
 
     /// <summary>Нажимает кнопку так же, как её нажимает игрок.</summary>
     /// <param name="button">Кнопка разметки.</param>
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-    /// <summary>Поток, который отказывает при первой же записи, как занятый файл.</summary>
-    private sealed class FailingStream : Stream
-    {
-        /// <inheritdoc />
-        public override bool CanRead => false;
-
-        /// <inheritdoc />
-        public override bool CanSeek => false;
-
-        /// <inheritdoc />
-        public override bool CanWrite => true;
-
-        /// <inheritdoc />
-        public override long Length => 0;
-
-        /// <inheritdoc />
-        public override long Position { get => 0; set => throw new NotSupportedException(); }
-
-        /// <inheritdoc />
-        public override void Flush() => throw new IOException("файл занят другим процессом");
-
-        /// <inheritdoc />
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        /// <inheritdoc />
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        /// <inheritdoc />
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        /// <inheritdoc />
-        public override void Write(byte[] buffer, int offset, int count) =>
-            throw new IOException("файл занят другим процессом");
-    }
 }

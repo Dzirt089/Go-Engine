@@ -202,6 +202,32 @@ public sealed class TargetSizeMarkupTests
     }
 
     [Fact]
+    public void Кнопка_Словаря_В_Шапке_Обучения_Есть_И_Цель_Не_Меньше_48()
+    {
+        // Задача 2: словарь терминов вернулся в шапку обучения и виден на всех вкладках.
+        var shell = ReadMarkup("ShellView.axaml");
+        var button = ElementOrNull(shell, "GlossaryButton");
+
+        Assert.NotNull(button);
+        Assert.Contains("Content=\"Словарь терминов\"", button, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"app-action\"", button, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"Словарь терминов\"", button, StringComparison.Ordinal);
+
+        // Цель — общий класс app-action: его MinHeight проверяет тест базовых кнопок (>= 48).
+        var styles = ReadMarkup("UiStyles.axaml");
+        AssertStyleSizeAtLeast(styles, "Button.app-action", "MinHeight", 48);
+    }
+
+    [Fact]
+    public void В_Общем_Меню_Нет_Строки_Словаря()
+    {
+        var menu = ReadMarkup("AppMenuView.axaml");
+
+        Assert.Null(ElementOrNull(menu, "GlossaryRow"));
+        Assert.DoesNotContain("Словарь терминов", menu, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Лобби_Разносит_Поля_Ручного_Ввода_На_8()
     {
         var markup = ReadMarkup("NetworkLobbyView.axaml");

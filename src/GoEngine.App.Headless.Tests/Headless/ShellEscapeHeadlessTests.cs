@@ -58,12 +58,14 @@ public sealed class ShellEscapeHeadlessTests
                 PressEscape(window, view.FindControl<Button>("ProblemsTab")!);
                 Assert.True(shell.IsHomeSection, "Esc не вернул из задач");
 
-                // Словарь: Esc закрывает оверлей.
-                HeadlessScreen.Click(window, Card(view, "MenuCard"));
-                HeadlessScreen.Click(window, view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+                // Словарь: открывается кнопкой в шапке обучения, Esc закрывает оверлей
+                // и оставляет игрока в обучении, а не отправляет на главную.
+                HeadlessScreen.Click(window, Card(view, "LessonCard"));
+                HeadlessScreen.Click(window, view.FindControl<Button>("GlossaryButton")!);
                 Assert.True(view.IsGlossaryShown, "словарь не открылся");
                 PressEscape(window, view.FindControl<Button>("GlossaryBackButton")!);
                 Assert.False(view.IsGlossaryShown, "Esc не закрыл словарь");
+                Assert.True(shell.IsLessonSection, "Esc из словаря увёл из обучения");
 
                 // Подтверждение выхода: Esc закрывает, как «Остаться».
                 view.ShowExitConfirm();

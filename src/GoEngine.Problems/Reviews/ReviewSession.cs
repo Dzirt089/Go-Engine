@@ -337,17 +337,6 @@ public sealed class ReviewSession
             .ToList()
             .AsReadOnly();
 
-    /// <summary>Сбрасывает сохранённые оценки: «ещё раз» пересчитывает цену заново.</summary>
-    /// <param name="moveNumber">Номер хода, цену которого надо забыть.</param>
-    public void ForgetCost(int moveNumber)
-    {
-        lock (_sync)
-        {
-            _ = _costs.Remove(moveNumber);
-            _evaluations.Clear();
-        }
-    }
-
     /// <summary>Экспортирует главную линию партии в SGF с комментариями-делтами.</summary>
     /// <returns>Текст SGF одной строкой.</returns>
     /// <remarks>

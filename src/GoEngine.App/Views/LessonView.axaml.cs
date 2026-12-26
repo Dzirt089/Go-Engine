@@ -19,8 +19,8 @@ namespace GoEngine.App.Views;
 /// и на телефоне.
 /// </para>
 /// <para>
-/// Словарь терминов открывает оболочка (<see cref="ShellView"/>): это отдельный экран, и вид
-/// только сообщает о нажатии — тем же способом, что «О программе» в общем меню.
+/// Словарь терминов открывается из общей шапки обучения (<see cref="ShellView"/>), а не из
+/// панели урока: в обучении мало места, и отдельная кнопка в каждом подразделе не нужна.
 /// </para>
 /// </remarks>
 public sealed partial class LessonView : UserControl
@@ -91,7 +91,6 @@ public sealed partial class LessonView : UserControl
         Wire("NextButton", OnNextClick);
         Wire("PreviousLessonButton", OnPreviousLessonClick);
         Wire("NextLessonButton", OnNextLessonClick);
-        Wire("GlossaryButton", OnGlossaryClick);
 
         if (_layout is not null && _boardControl is not null && _panel is not null)
         {
@@ -111,9 +110,6 @@ public sealed partial class LessonView : UserControl
         RefreshStepDots();
         RefreshBoardAutomation();
     }
-
-    /// <summary>Запрошен словарь терминов: экран показывает оболочка.</summary>
-    public event EventHandler? GlossaryRequested;
 
     /// <summary>Модель представления обучения.</summary>
     public LessonViewModel ViewModel { get; }
@@ -199,12 +195,6 @@ public sealed partial class LessonView : UserControl
     /// <param name="sender">Стрелка «вперёд» в шапке панели.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnNextLessonClick(object? sender, RoutedEventArgs e) => ViewModel.NextLesson();
-
-    /// <summary>Просит показать словарь терминов.</summary>
-    /// <param name="sender">Кнопка «Словарь терминов».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGlossaryClick(object? sender, RoutedEventArgs e) =>
-        GlossaryRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Переключает урок по выбору в списке.</summary>
     /// <param name="sender">Список уроков.</param>

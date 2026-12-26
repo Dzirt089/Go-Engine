@@ -13,18 +13,19 @@ using GoEngine.Core;
 
 namespace GoEngine.App.Tests;
 
-/// <summary>Тесты общего меню приложения по макету menu: шапка, карточка, оформление, справка, словарь и выход.</summary>
+/// <summary>Тесты общего меню приложения по макету menu: шапка, карточка, оформление, справка и выход.</summary>
 /// <remarks>
 /// <para>
 /// Меню — верхняя полоса с возвратом на главную и заголовком «Меню», ниже карточка по центру
 /// с заголовком «Меню», единственным сегментом «Оформление» из трёх вариантов, строками-пунктами
-/// «О программе», «Словарь терминов» и «Выход» и подвалом с версией и подписью об офлайн-игре.
+/// «О программе» и «Выход» и подвалом с версией и подписью об офлайн-игре. Словарь терминов
+/// переехал в шапку обучения (задача 2).
 /// Переключателя скина в шапке нет: сегмент в карточке — единственное место выбора оформления.
 /// Старые секции «Экран» и «Партия с другом» удалены вместе со своими строками: выбор экрана
 /// живёт на главном экране, а меню — про приложение.
 /// </para>
 /// <para>
-/// «О программе», словарь и подтверждение выхода перекрывают оболочку целиком, поэтому вид
+/// «О программе» и подтверждение выхода перекрывают оболочку целиком, поэтому вид
 /// только сообщает о нажатии событием, а показывает их <see cref="ShellView"/>.
 /// </para>
 /// </remarks>
@@ -251,22 +252,19 @@ public sealed class AppMenuViewTests
         var (view, _) = Create();
 
         var about = view.FindControl<Button>("AboutRow")!;
-        var glossary = view.FindControl<Button>("GlossaryRow")!;
         var exit = view.FindControl<Button>("ExitRow")!;
 
         Assert.Equal("О программе", ButtonText(about));
-        Assert.Equal("Словарь терминов", ButtonText(glossary));
         Assert.Equal("Выход", ButtonText(exit));
-        Assert.All(new[] { about, glossary, exit }, button => Assert.Contains("app-menu-row", button.Classes));
+        Assert.All(new[] { about, exit }, button => Assert.Contains("app-menu-row", button.Classes));
     }
 
     [Fact]
-    public void Строки_О_Программе_И_Словаря_Идут_С_Шевроном()
+    public void Строка_О_Программе_Идёт_С_Шевроном()
     {
         var (view, _) = Create();
 
         Assert.Single(view.FindControl<Button>("AboutRow")!.GetLogicalDescendants().OfType<ShapePath>());
-        Assert.Single(view.FindControl<Button>("GlossaryRow")!.GetLogicalDescendants().OfType<ShapePath>());
     }
 
     [Fact]
@@ -282,15 +280,14 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
-    public void Строка_Словарь_Терминов_Поднимает_Событие()
+    public void Меню_Не_Показывает_Строку_Словаря()
     {
+        // Задача 2: словарь терминов вернулся в «Обучение» и убран из общего меню.
         var (view, _) = Create();
-        var requested = false;
-        view.GlossaryRequested += (_, _) => requested = true;
 
-        Click(view.FindControl<Button>("GlossaryRow")!);
-
-        Assert.True(requested);
+        Assert.Null(view.FindControl<Button>("GlossaryRow"));
+        Assert.DoesNotContain("Словарь терминов", AllTexts(view));
+        Assert.DoesNotContain("Словарь терминов", Labels(view));
     }
 
     [Fact]

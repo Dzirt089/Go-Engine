@@ -49,9 +49,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(MoveCount), nameof(MoveNumber), nameof(QuizPoints), nameof(Shapes), nameof(SelectedShape),
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsGameCompleted), nameof(Cost), nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
-        nameof(CanRetry), nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
-        nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(HasPositionScore), nameof(PositionAssessmentText),
-        nameof(ReviewHeading)
+        nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
+        nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(HasPositionScore), nameof(PositionAssessmentText)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
@@ -221,9 +220,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Название текущей партии.</summary>
     public string GameTitle => _session.Game.Title;
 
-    /// <summary>Заголовок разбора по макету: «Партия №3».</summary>
-    public string ReviewHeading => $"Партия №{_selectedIndex + 1}";
-
     /// <summary>Чему учит партия.</summary>
     public string GameSummary => _session.Game.Summary;
 
@@ -291,9 +287,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Можно вернуться на ход назад.</summary>
     public bool CanGoBack => _session.MoveNumber > 0;
-
-    /// <summary>Можно пересчитать цену хода: ход сыгран и оценка уже не идёт.</summary>
-    public bool CanRetry => _session.MoveNumber > 0 && !_isEvaluating;
 
     /// <summary>Есть что подсказать.</summary>
     public bool CanHint => _session.CanHint;
@@ -448,28 +441,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
         return AnalyzeAsync(moveNumber, cancellationToken);
     }
-
-    /// <summary>Пересчитывает цену хода на текущей позиции («ещё раз»).</summary>
-    /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
-    /// <returns>Цена хода или причина отказа.</returns>
-    /// <remarks>Кэш текущей позиции очищается, прежний расчёт отменяется (C1).</remarks>
-    public Task<Result<ReviewCost>> RetryAsync(CancellationToken cancellationToken = default)
-    {
-        var moveNumber = _session.MoveNumber - 1;
-
-        if (moveNumber < 0)
-        {
-            return Task.FromResult(Result<ReviewCost>.Fail("Ход ещё не сыгран: оценивать нечего."));
-        }
-
-        _session.ForgetCost(moveNumber);
-
-        return AnalyzeAsync(moveNumber, cancellationToken);
-    }
-
-    /// <summary>Экспортирует главную линию партии в SGF с комментариями-делтами.</summary>
-    /// <returns>Текст SGF одной строкой.</returns>
-    public string ExportSgf() => _session.ExportSgf();
 
     /// <summary>Принимает ход игрока в точке доски: ответ на вопрос разбора.</summary>
     /// <param name="point">Точка, по которой щёлкнул игрок.</param>
@@ -882,7 +853,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <returns>Цена хода или причина отказа.</returns>
     /// <remarks>
     /// <para>
-    /// Прежний расчёт отменяется и заменяется новым: «ещё раз» и оценка после перехода не должны
+    /// Прежний расчёт отменяется и заменяется новым: новый расчёт и оценка после перехода не должны
     /// идти параллельно. Версия запроса, сессия и номер хода запоминаются до ухода в фон и
     /// сверяются после <c>await</c>: отменённый или устаревший расчёт не затирает новую цену.
     /// </para>
@@ -1078,7 +1049,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsCost)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEvaluating)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EvaluationProgress)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanRetry)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BestMoveText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasBestMove)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMoves)));

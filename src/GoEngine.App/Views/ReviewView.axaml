@@ -6,9 +6,9 @@
              x:DataType="vm:ReviewViewModel">
 
   <!-- Разбор партии по макету learn-games: доска слева, карточка-панель справа (на телефоне —
-       доска сверху, панель снизу). В карточке — надзаголовок «Разбор партии», заголовок
-       «Партия №N», ход и цена хода, полоса оценки, разбор и кнопки макета: Ещё раз
-       (призрачная), Экспорт SGF, Назад и главная Далее. -->
+       доска сверху, панель снизу). В карточке — счётчик хода, цена хода, полоса оценки,
+       разбор и навигация по ходам: Назад и главная Далее. Надзаголовок, номер партии
+       и нижние кнопки пересчёта и экспорта убраны: места в обучении немного (задача 2). -->
   <UserControl.Styles>
     <Style Selector="Button.study-action">
       <Setter Property="MinHeight" Value="48" />
@@ -78,14 +78,6 @@
                                  IsVisible="{Binding HasShapesSummary}"
                                  AutomationProperties.Name="Формы хода" />
 
-            <TextBlock x:Name="ReviewEyebrowText"
-                       Classes="app-eyebrow"
-                       Text="РАЗБОР ПАРТИИ" />
-
-            <TextBlock x:Name="Heading"
-                       Classes="app-heading"
-                       Text="{Binding ReviewHeading}" />
-
             <TextBlock x:Name="MoveCounterText"
                        Classes="app-label"
                        Text="{Binding MoveCounter}" />
@@ -96,12 +88,6 @@
                        AutomationProperties.LiveSetting="Polite"
                        TextWrapping="Wrap"
                        FontWeight="SemiBold" />
-
-            <TextBlock x:Name="ExportMessageText"
-                       Foreground="{DynamicResource AppDangerBrush}"
-                       AutomationProperties.LiveSetting="Assertive"
-                       TextWrapping="Wrap"
-                       IsVisible="False" />
 
             <!-- Цена хода и оценка позиции по макету: строки «Цена хода 12,4»,
                  «Лучший ход D4», «Дорогие ходы: E5 (−8,1)» и постоянная полоса оценки. -->
@@ -181,24 +167,10 @@
         </ScrollViewer>
 
         <!-- Управление: одна строка кнопок с подписями, как в макете. -->
-        <Grid x:Name="PanelActions" Grid.Row="2" ColumnDefinitions="*,4,*,4,*,4,*" Margin="0,8,0,0">
-
-          <Button x:Name="RetryButton"
-                  Grid.Column="0"
-                  Content="Ещё раз"
-                  Classes="app-ghost study-action"
-                  AutomationProperties.Name="Ещё раз"
-                  ToolTip.Tip="Пересчитать цену хода"
-                  IsEnabled="{Binding CanRetry}" />
-
-          <Button x:Name="ExportSgfButton"
-                  Grid.Column="2"
-                  Content="Экспорт SGF"
-                  Classes="app-action study-action"
-                  AutomationProperties.Name="Экспорт SGF" />
+        <Grid x:Name="PanelActions" Grid.Row="2" ColumnDefinitions="*,8,*" Margin="0,8,0,0">
 
           <Button x:Name="BackButton"
-                  Grid.Column="4"
+                  Grid.Column="0"
                   Content="Назад"
                   Classes="app-action study-action"
                   AutomationProperties.Name="Назад"
@@ -206,7 +178,7 @@
                   IsEnabled="{Binding CanGoBack}" />
 
           <Button x:Name="NextButton"
-                  Grid.Column="6"
+                  Grid.Column="2"
                   Content="Далее"
                   Classes="app-primary study-action"
                   AutomationProperties.Name="Далее"

@@ -31,8 +31,8 @@ namespace GoEngine.App.Views;
 /// При запуске оболочка открывается на главном экране — выборе режима крупными карточками.
 /// Партия с ИИ сама не начинается: ребёнок сначала выбирает, во что играть. Настройки и меню
 /// партии принадлежат партии и открываются из её шапки (<see cref="BoardView"/>). Общее меню —
-/// раздел приложения (<see cref="AppMenuView"/>): оформление, «О программе», словарь и выход;
-/// выбор оформления живёт только там.
+/// раздел приложения (<see cref="AppMenuView"/>): оформление, «О программе» и выход;
+/// выбор оформления живёт только там. Словарь терминов открывается кнопкой в шапке обучения.
 /// </para>
 /// <para>
 /// Сетевая игра — не режим оболочки, а полноэкранный слой (<see cref="ShowNetworkLobby"/>).
@@ -223,6 +223,7 @@ public sealed partial class ShellView : UserControl
         WireButton("RecoveryDismissButton", OnRecoveryDismissClick);
 
         WireButton("StudyBackButton", OnStudyBackClick);
+        WireButton("GlossaryButton", OnGlossaryButtonClick);
         WireButton("LessonsTab", OnStudyLessonsClick);
         WireButton("ReviewsTab", OnStudyReviewsClick);
         WireButton("ProblemsTab", OnStudyProblemsClick);
@@ -278,12 +279,11 @@ public sealed partial class ShellView : UserControl
 
         if (MenuArea is not null)
         {
-            // «←» всегда возвращает на главную, а «О программе», словарь и выход — действия
-            // раздела «Меню»: показывает их оболочка, потому что все они перекрывают её целиком,
+            // «←» всегда возвращает на главную, а «О программе» и выход — действия
+            // раздела «Меню»: показывает их оболочка, потому что они перекрывают её целиком,
             // а не только содержимое.
             MenuArea.HomeRequested += OnHomeRequested;
             MenuArea.AboutRequested += OnAboutRequested;
-            MenuArea.GlossaryRequested += OnGlossaryRequested;
             MenuArea.ExitRequested += OnExitRequested;
         }
 
@@ -302,18 +302,6 @@ public sealed partial class ShellView : UserControl
                 resultBanner.ReviewRequested += OnGameReviewRequested;
                 resultBanner.NewGameRequested += OnGameNewGameRequested;
             }
-        }
-
-        if (LessonArea is not null)
-        {
-            // Словарь терминов — отдельный экран раздела «Обучение»: его показывает оболочка,
-            // как «О программе» у раздела «Меню».
-            LessonArea.GlossaryRequested += OnGlossaryRequested;
-        }
-
-        if (ReviewArea is not null)
-        {
-            ReviewArea.GlossaryRequested += OnGlossaryRequested;
         }
 
         // Смену оформления применяет приложение: оболочка только сообщает о выборе игрока.
@@ -364,7 +352,6 @@ public sealed partial class ShellView : UserControl
         {
             MenuArea.HomeRequested -= OnHomeRequested;
             MenuArea.AboutRequested -= OnAboutRequested;
-            MenuArea.GlossaryRequested -= OnGlossaryRequested;
             MenuArea.ExitRequested -= OnExitRequested;
         }
 
@@ -378,16 +365,6 @@ public sealed partial class ShellView : UserControl
                 resultBanner.ReviewRequested -= OnGameReviewRequested;
                 resultBanner.NewGameRequested -= OnGameNewGameRequested;
             }
-        }
-
-        if (LessonArea is not null)
-        {
-            LessonArea.GlossaryRequested -= OnGlossaryRequested;
-        }
-
-        if (ReviewArea is not null)
-        {
-            ReviewArea.GlossaryRequested -= OnGlossaryRequested;
         }
 
         Shell.ThemeChanged -= OnThemeChanged;
@@ -422,7 +399,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>Вид разбора партий: практика раздела «Обучение».</summary>
     public ReviewView? ReviewArea { get; }
 
-    /// <summary>Раздел общего меню: оформление, «О программе», словарь и выход.</summary>
+    /// <summary>Раздел общего меню: оформление, «О программе» и выход.</summary>
     public AppMenuView? MenuArea { get; }
 
     /// <summary>Открытое сетевое лобби или <c>null</c>, если слой закрыт.</summary>
@@ -462,7 +439,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>Показывает словарь терминов вложенным экраном раздела «Обучение».</summary>
     public void ShowGlossary() => ShowOverlay(_glossaryOverlay);
 
-    /// <summary>Закрывает словарь: игрок возвращается к уроку.</summary>
+    /// <summary>Закрывает словарь: игрок возвращается в обучение на прежнюю вкладку.</summary>
     public void HideGlossary() => HideOverlay(_glossaryOverlay);
 
     /// <summary>Показывает полноэкранный слой и убирает из кадра содержимое раздела.</summary>
@@ -870,12 +847,12 @@ public sealed partial class ShellView : UserControl
         HideAbout();
     }
 
-    /// <summary>Открывает словарь терминов из раздела «Обучение» или общего меню.</summary>
-    /// <param name="sender">Вид обучения, разбора или общего меню.</param>
-    /// <param name="e">Признак запроса.</param>
-    private void OnGlossaryRequested(object? sender, EventArgs e) => ShowGlossary();
+    /// <summary>Открывает словарь терминов кнопкой в общей шапке обучения.</summary>
+    /// <param name="sender">Кнопка «Словарь терминов».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnGlossaryButtonClick(object? sender, RoutedEventArgs e) => ShowGlossary();
 
-    /// <summary>Закрывает словарь и возвращает урок.</summary>
+    /// <summary>Закрывает словарь и возвращает в обучение на прежнюю вкладку.</summary>
     /// <param name="sender">Кнопка «Назад».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnGlossaryBackClick(object? sender, RoutedEventArgs e) => HideGlossary();

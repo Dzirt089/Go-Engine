@@ -95,7 +95,7 @@ public sealed class StudyAccessibilityHeadlessTests
                 Assert.Equal(BoardView.BoardHelpText, AutomationProperties.GetHelpText(board));
 
                 AssertLive(view.FindControl<TextBlock>("MessageText")!);
-                AssertLive(view.FindControl<TextBlock>("ExportMessageText")!);
+                Assert.Null(view.FindControl<TextBlock>("ExportMessageText"));
             }
             finally
             {

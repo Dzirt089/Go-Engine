@@ -131,6 +131,8 @@ public sealed class ShellStartTests
         Assert.Null(view.FindControl<Border>("DesktopBar"));
         Assert.True(view.FindControl<Border>("StudyHeader")!.IsVisible);
         Assert.True(view.FindControl<Button>("StudyBackButton")!.IsVisible);
+        Assert.True(view.FindControl<Button>("GlossaryButton")!.IsVisible);
+        Assert.Equal("Словарь терминов", view.FindControl<Button>("GlossaryButton")!.Content);
         Assert.Null(view.FindControl<Button>("StudyThemeCedarButton"));
         Assert.Null(view.FindControl<Button>("StudyThemeObsidianButton"));
     }
@@ -518,18 +520,47 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Карточки_Обучения_Открывают_Словарь_Через_Общее_Меню()
+    public void Кнопка_Словаря_Видна_В_Шапке_Обучения_На_Всех_Вкладках()
     {
-        // Словарь — пункт общего меню; в карточках обучения старых кнопок словаря нет.
-        var (view, _) = Start();
+        // Задача 2: словарь терминов вернулся в обучение и виден на всех трёх подразделах.
+        var (view, shell) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        OnPhone(view);
 
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        var glossary = view.FindControl<Button>("GlossaryButton")!;
+        Assert.Equal("Словарь терминов", glossary.Content);
+
+        foreach (var tab in new[] { "LessonsTab", "ReviewsTab", "ProblemsTab" })
+        {
+            Click(view.FindControl<Button>(tab)!);
+            OnPhone(view);
+
+            Assert.True(shell.IsLessonSection, $"{tab}: обучение закрылось");
+            Assert.True(glossary.IsVisible, $"{tab}: кнопка словаря не видна");
+            Assert.Contains("app-action", glossary.Classes);
+        }
+    }
+
+    [Fact]
+    public void Кнопка_Словаря_Открывает_Словарь_И_Назад_Возвращает_В_Обучение()
+    {
+        var (view, shell) = Start();
+        OnPhone(view);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        Click(view.FindControl<Button>("ReviewsTab")!);
+        OnPhone(view);
+
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Assert.True(view.IsGlossaryShown);
-        Assert.Null(view.LessonArea!.FindControl<Button>("GlossaryButton"));
-        Assert.Null(view.ReviewArea!.FindControl<Button>("GlossaryButton"));
+
+        Click(view.FindControl<Button>("GlossaryBackButton")!);
+
+        Assert.False(view.IsGlossaryShown);
+        Assert.True(shell.IsLessonSection);
+        Assert.True(shell.IsReviewsStudy);
+        Assert.True(view.ReviewArea!.IsVisible);
     }
 
     [Fact]
@@ -537,8 +568,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
 
@@ -548,14 +579,15 @@ public sealed class ShellStartTests
     [Fact]
     public void Назад_Закрывает_Словарь_Терминов()
     {
-        var (view, _) = Start();
+        var (view, shell) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         view.HandleBack();
 
         Assert.False(view.IsGlossaryShown);
+        Assert.True(shell.IsLessonSection);
     }
 
     [Fact]
@@ -565,9 +597,9 @@ public sealed class ShellStartTests
         // работа видна как рывки прокрутки словаря (замечание пользователя 2026-10-07).
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Assert.False(view.FindControl<Panel>("ModeContent")!.IsVisible);
     }
@@ -577,8 +609,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Click(view.FindControl<Button>("GlossaryBackButton")!);
 
@@ -601,9 +633,7 @@ public sealed class ShellStartTests
         OnPhone(view);
         Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
         Click(view.FindControl<Button>("ReviewsTab")!);
-        view.HandleBack();
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Assert.True(view.IsGlossaryShown);
         Assert.False(view.FindControl<Panel>("ModeContent")!.IsVisible);
@@ -673,8 +703,8 @@ public sealed class ShellStartTests
     {
         var (view, _) = Start();
         OnPhone(view);
-        Click(view.HomeArea!.FindControl<Button>("MenuCard")!);
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Assert.True(view.IsGlossaryShown);
         Assert.Null(view.FindControl<Border>("MobileNav"));
@@ -683,14 +713,23 @@ public sealed class ShellStartTests
     }
 
     [Fact]
-    public void Словарь_Терминов_Открывается_Из_Общего_Меню()
+    public void Словарь_Терминов_Открывается_Из_Обучения()
     {
         var (view, _) = Start();
         OnPhone(view);
+        Click(view.HomeArea!.FindControl<Button>("LessonCard")!);
 
-        Click(view.MenuArea!.FindControl<Button>("GlossaryRow")!);
+        Click(view.FindControl<Button>("GlossaryButton")!);
 
         Assert.True(view.IsGlossaryShown);
+    }
+
+    [Fact]
+    public void В_Общем_Меню_Нет_Строки_Словаря()
+    {
+        var (view, _) = Start();
+
+        Assert.Null(view.MenuArea!.FindControl<Button>("GlossaryRow"));
     }
 
     [Fact]

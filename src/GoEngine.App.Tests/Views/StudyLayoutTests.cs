@@ -120,14 +120,15 @@ public sealed class StudyLayoutTests
     }
 
     [Fact]
-    public void Разбор_Показывает_Eyebrow_Заголовок_И_Форматы_Оценки()
+    public void Разбор_Не_Показывает_Надзаголовок_И_Номер_Партии_Но_Оставляет_Оценку()
     {
         var model = new ReviewViewModel();
         var view = new ReviewView(model);
 
-        Assert.Equal("РАЗБОР ПАРТИИ", view.FindControl<TextBlock>("ReviewEyebrowText")!.Text);
-        Assert.Equal(model.ReviewHeading, view.FindControl<TextBlock>("Heading")!.Text);
-        Assert.StartsWith("Партия №1", model.ReviewHeading);
+        Assert.Null(view.FindControl<TextBlock>("ReviewEyebrowText"));
+        Assert.Null(view.FindControl<TextBlock>("Heading"));
+        Assert.DoesNotContain("РАЗБОР ПАРТИИ", AllTexts(view));
+        Assert.DoesNotContain(AllTexts(view), text => text.StartsWith("Партия №", StringComparison.Ordinal));
 
         var bar = view.FindControl<ProgressBar>("CostProgress")!;
         Assert.True(bar.IsVisible);
@@ -151,8 +152,8 @@ public sealed class StudyLayoutTests
         var view = new ReviewView(new ReviewViewModel());
         Arrange(view);
 
-        WithoutOverflow(view.FindControl<Grid>("PanelActions")!, 4);
-        Assert.Contains("app-ghost", view.FindControl<Button>("RetryButton")!.Classes);
+        WithoutOverflow(view.FindControl<Grid>("PanelActions")!, 2);
+        Assert.Contains("app-action", view.FindControl<Button>("BackButton")!.Classes);
         Assert.Contains("app-primary", view.FindControl<Button>("NextButton")!.Classes);
     }
 
@@ -215,6 +216,15 @@ public sealed class StudyLayoutTests
                 button.Bounds.Right <= actions.Bounds.Width + 1,
                 $"кнопка вылезла за строку: {button.Bounds.Right:F0} > {actions.Bounds.Width:F0}"));
     }
+
+    /// <summary>Собирает тексты всех надписей вида: по ним видно, что удалённые строки не вернулись.</summary>
+    /// <param name="view">Вид раздела.</param>
+    /// <returns>Тексты надписей.</returns>
+    private static string[] AllTexts(UserControl view) => view
+        .GetLogicalDescendants()
+        .OfType<TextBlock>()
+        .Select(text => text.Text ?? string.Empty)
+        .ToArray();
 
     /// <summary>Укладывает вид в размер телефона: раскладку вид выбирает по своему размеру.</summary>
     /// <param name="view">Вид раздела.</param>

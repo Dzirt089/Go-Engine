@@ -3,12 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
-using Avalonia.Platform.Storage;
 using GoEngine.App.Controls;
 using GoEngine.App.Services;
-using GoEngine.App.Services.Logging;
 using GoEngine.App.ViewModels;
-using Microsoft.Extensions.Logging;
 
 namespace GoEngine.App.Views;
 
@@ -21,8 +18,8 @@ namespace GoEngine.App.Views;
 /// и на телефоне.
 /// </para>
 /// <para>
-/// Словарь терминов открывает оболочка (<see cref="ShellView"/>): это отдельный экран, и вид
-/// только сообщает о нажатии — тем же способом, что урок.
+/// Словарь терминов открывается из общей шапки обучения (<see cref="ShellView"/>), а не из
+/// панели разбора: в обучении мало места, и отдельная кнопка в каждом подразделе не нужна.
 /// </para>
 /// </remarks>
 public sealed partial class ReviewView : UserControl
@@ -32,16 +29,11 @@ public sealed partial class ReviewView : UserControl
     private readonly Border? _panel;
     private readonly ComboBox? _gameBox;
     private readonly ScrollViewer? _noteScroll;
-    private readonly TextBlock? _heading;
     private readonly TextBlock? _gameTitle;
     private readonly TextBlock? _gameSummary;
     private readonly TextBlock? _players;
     private readonly TextBlock? _result;
     private readonly TextBlock? _message;
-    private readonly TextBlock? _exportMessage;
-
-    /// <summary>Логгер разбора: по нему видно, что случилось с экспортом SGF.</summary>
-    private readonly ILogger _log = AppLog.For<ReviewView>();
 
     /// <summary>Состояние списка партий: программное обновление не считается выбором игрока.</summary>
     private readonly ComboState _gameCombo = new();
@@ -72,13 +64,11 @@ public sealed partial class ReviewView : UserControl
         _panel = this.FindControl<Border>("Panel");
         _gameBox = this.FindControl<ComboBox>("GameBox");
         _noteScroll = this.FindControl<ScrollViewer>("NoteScroll");
-        _heading = this.FindControl<TextBlock>("Heading");
         _gameTitle = this.FindControl<TextBlock>("GameTitleText");
         _gameSummary = this.FindControl<TextBlock>("GameSummaryText");
         _players = this.FindControl<TextBlock>("PlayersText");
         _result = this.FindControl<TextBlock>("ResultText");
         _message = this.FindControl<TextBlock>("MessageText");
-        _exportMessage = this.FindControl<TextBlock>("ExportMessageText");
 
         if (_boardControl is not null)
         {
@@ -94,8 +84,7 @@ public sealed partial class ReviewView : UserControl
 
         if (_layout is not null && _boardControl is not null && _panel is not null)
         {
-            // На телефоне прячутся длинные описания партии; заголовок «Партия №N» и счётчик
-            // хода остаются в карточке по макету.
+            // На телефоне прячутся длинные описания партии; счётчик хода остаётся в карточке.
             _layoutRules = new BoardPanelLayout(
                 _layout,
                 _boardControl,
@@ -111,9 +100,6 @@ public sealed partial class ReviewView : UserControl
         Wire("NextButton", OnNextClick);
         Wire("PreviousGameButton", OnPreviousGameClick);
         Wire("NextGameButton", OnNextGameClick);
-        Wire("GlossaryButton", OnGlossaryClick);
-        Wire("RetryButton", OnRetryClick);
-        Wire("ExportSgfButton", OnExportSgfClick);
 
         SizeChanged += OnViewSizeChanged;
         ApplyLayout(Bounds.Width, Bounds.Height);
@@ -121,9 +107,6 @@ public sealed partial class ReviewView : UserControl
         RefreshMessage();
         RefreshBoardAutomation();
     }
-
-    /// <summary>Запрошен словарь терминов: экран показывает оболочка.</summary>
-    public event EventHandler? GlossaryRequested;
 
     /// <summary>Модель представления разбора.</summary>
     public ReviewViewModel ViewModel { get; }
@@ -189,121 +172,6 @@ public sealed partial class ReviewView : UserControl
     /// <param name="e">Событие нажатия.</param>
     private void OnNextClick(object? sender, RoutedEventArgs e) => ViewModel.Next();
 
-    /// <summary>Пересчитывает цену хода на текущей позиции («Ещё раз»).</summary>
-    /// <param name="sender">Кнопка.</param>
-    /// <param name="e">Событие нажатия.</param>
-    /// <remarks>
-    /// Задача не ожидается видом: модель сама ловит отказы и кладёт их в ответ, а цена
-    /// приходит в модель через <c>PropertyChanged</c> — без <c>async void</c> (<c>backend.md</c> §4).
-    /// </remarks>
-    private void OnRetryClick(object? sender, RoutedEventArgs e) =>
-        _ = ViewTasks.RunAsync(() => ViewModel.RetryAsync(), _log, "Пересчёт цены хода");
-
-    /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
-    /// <param name="sender">Кнопка.</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnExportSgfClick(object? sender, RoutedEventArgs e) =>
-        _ = ViewTasks.RunAsync(ExportSgfAsync, _log, "Экспорт разбора");
-
-    /// <summary>Спрашивает файл и сохраняет разбор главной линии партии в SGF.</summary>
-    /// <returns>Задача сохранения.</returns>
-    /// <remarks>
-    /// Пишем в поток, а не в путь: на телефоне у выбранного файла локального пути может не быть
-    /// (то же решение, что в <c>BoardView.SaveGameAsync</c>).
-    /// </remarks>
-    public async Task ExportSgfAsync()
-    {
-        try
-        {
-            var file = await PickSaveFileAsync();
-
-            if (file is null)
-            {
-                return;
-            }
-
-            await using var stream = await file.OpenWriteAsync();
-            ExportToStream(stream, file.Name);
-        }
-        catch (OperationCanceledException)
-        {
-            // Отмена диалога выбора файла — ожидаемый исход, игрок ничего не ждёт.
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            // Отказ хранилища не должен теряться в необработанной задаче, которую вид не ожидает:
-            // игрок видит причину в панели разбора, а техническая строка остаётся в логе (G1#7).
-            AppLogMessages.SgfFailed(_log, "Экспорт разбора", exception.Message);
-            ShowExportError($"Не удалось сохранить разбор: {exception.Message}");
-        }
-    }
-
-    /// <summary>Записывает разбор в поток и показывает игроку отказ записи.</summary>
-    /// <param name="stream">Поток выбранного файла.</param>
-    /// <param name="fileName">Имя файла для сообщения и лога.</param>
-    /// <remarks>
-    /// Открыто проверкам: отказ записи (занятый файл, только чтение) воспроизводится подставным
-    /// потоком без хранилища и окна.
-    /// </remarks>
-    internal void ExportToStream(Stream stream, string fileName)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-
-        var saved = SgfStore.SaveText(ViewModel.ExportSgf(), stream);
-
-        if (saved.IsSuccess)
-        {
-            AppLogMessages.SgfSaved(_log, fileName, ViewModel.MoveCount);
-            ShowExportError(null);
-            return;
-        }
-
-        var reason = saved.Error ?? "причина неизвестна";
-        AppLogMessages.SgfFailed(_log, "Экспорт разбора", reason);
-        ShowExportError(saved.Error ?? "Не удалось сохранить разбор.");
-    }
-
-    /// <summary>Показывает причину отказа экспорта в панели разбора или прячет сообщение.</summary>
-    /// <param name="message">Текст сообщения; <c>null</c> — ошибки нет.</param>
-    internal void ShowExportError(string? message)
-    {
-        if (_exportMessage is null)
-        {
-            return;
-        }
-
-        _exportMessage.Text = message ?? string.Empty;
-        _exportMessage.IsVisible = !string.IsNullOrWhiteSpace(message);
-    }
-
-    /// <summary>Выбирает файл для сохранения разбора.</summary>
-    /// <returns>Файл или <c>null</c>, если игрок отказался.</returns>
-    private async Task<IStorageFile?> PickSaveFileAsync()
-    {
-        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider)
-        {
-            const string reason = "Система не даёт сохранить файл: нет доступа к выбору файлов.";
-            AppLogMessages.SgfFailed(_log, "Экспорт разбора", "нет доступа к выбору файлов");
-            ShowExportError(reason);
-            return null;
-        }
-
-        return await provider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Экспорт разбора",
-            SuggestedFileName = "review",
-            DefaultExtension = SgfStore.Extension,
-            FileTypeChoices = [SgfFileType]
-        });
-    }
-
-    /// <summary>Тип файла SGF для диалога выбора файла.</summary>
-    private static FilePickerFileType SgfFileType => new("Партия Go (SGF)")
-    {
-        Patterns = [$"*.{SgfStore.Extension}"]
-    };
-
     /// <summary>Открывает предыдущую партию списка.</summary>
     /// <param name="sender">Стрелка «назад» в шапке панели.</param>
     /// <param name="e">Событие нажатия.</param>
@@ -313,12 +181,6 @@ public sealed partial class ReviewView : UserControl
     /// <param name="sender">Стрелка «вперёд» в шапке панели.</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnNextGameClick(object? sender, RoutedEventArgs e) => ViewModel.NextGame();
-
-    /// <summary>Просит показать словарь терминов.</summary>
-    /// <param name="sender">Кнопка «Словарь терминов».</param>
-    /// <param name="e">Событие нажатия.</param>
-    private void OnGlossaryClick(object? sender, RoutedEventArgs e) =>
-        GlossaryRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Переключает партию по выбору в списке.</summary>
     /// <param name="sender">Список партий.</param>
