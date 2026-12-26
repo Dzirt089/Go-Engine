@@ -3,7 +3,7 @@
              x:Class="GoEngine.App.Views.LoadingView"
              Background="{DynamicResource AppBackgroundBrush}">
 
-  <!-- Экран загрузки по макету loading: знак-камень по центру, «Go Engine», подпись «игра го»,
+  <!-- Экран загрузки по макету loading: знак-камень по центру, название «Го», подпись «настольная игра»,
        тонкая полоса прогресса, статус «Загрузка моделей…» и подсказка с переносом по центру
        (на телефоне длинная строка обрезалась).
 
@@ -70,13 +70,13 @@
 
       <TextBlock x:Name="TitleText"
                  Classes="loading-title"
-                 Text="Go Engine"
+                 Text="Го"
                  FontSize="30"
                  HorizontalAlignment="Center" />
 
       <TextBlock x:Name="SubtitleText"
                  Classes="app-eyebrow"
-                 Text="ИГРА ГО"
+                 Text="настольная игра"
                  HorizontalAlignment="Center" />
 
       <ProgressBar x:Name="LoadingBar"

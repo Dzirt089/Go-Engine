@@ -58,8 +58,8 @@ internal static class TerritoryCheck
         failures += CheckToggleAvailability();
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: территория и пленные считаются верно."
-            : $"Go Engine: ошибок подсчёта территории и пленных — {failures}.");
+            ? "Го: территория и пленные считаются верно."
+            : $"Го: ошибок подсчёта территории и пленных — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }

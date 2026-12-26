@@ -14,7 +14,7 @@ using GoEngine.App.Views;
 
 namespace GoEngine.App;
 
-/// <summary>Приложение Go Engine: окно партии и его жизненный цикл.</summary>
+/// <summary>Приложение «Го: настольная игра»: окно партии и его жизненный цикл.</summary>
 /// <remarks>
 /// Слой <c>App</c> — единственный, которому разрешены Avalonia и SkiaSharp
 /// (<c>PROJECT.md</c>, <c>AGENTS.md</c>, п. 1). Бизнес-логики здесь нет: правила живут в <c>Core</c>,
@@ -254,7 +254,7 @@ public sealed partial class App : Application
                 var loadingView = new LoadingView();
                 var loading = new Window
                 {
-                    Title = "Go Engine",
+                    Title = AppIdentity.Name,
                     Content = loadingView,
                     Width = LoadingWidth,
                     Height = LoadingHeight,

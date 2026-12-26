@@ -31,7 +31,7 @@ internal static class StrengthMode
 
         if (!StrengthOptions.TryParse(WithoutModeKey(args), out var options, out var error))
         {
-            Console.Error.WriteLine($"Go Engine: --strength: {error}");
+            Console.Error.WriteLine($"Го: --strength: {error}");
 
             return 1;
         }
@@ -85,7 +85,7 @@ internal static class StrengthMode
             }
 
             File.WriteAllText(outputPath, report.ToCsv(), new UTF8Encoding(false));
-            Console.WriteLine($"Go Engine: CSV замера записан в {Path.GetFileName(outputPath)}.");
+            Console.WriteLine($"Го: CSV замера записан в {Path.GetFileName(outputPath)}.");
 
             return 0;
         }
@@ -95,7 +95,7 @@ internal static class StrengthMode
             or ArgumentException
             or Win32Exception)
         {
-            Console.Error.WriteLine($"Go Engine: --strength: {exception.Message}");
+            Console.Error.WriteLine($"Го: --strength: {exception.Message}");
 
             return 1;
         }

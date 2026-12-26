@@ -348,7 +348,7 @@ public sealed class AppMenuViewTests
         var (view, _) = Create();
 
         Assert.StartsWith(
-            "Go Engine ",
+            $"{AppIdentity.Name} ",
             view.FindControl<TextBlock>("VersionText")!.Text ?? string.Empty,
             StringComparison.Ordinal);
         Assert.Equal("офлайн-игра го", view.FindControl<TextBlock>("OfflineText")!.Text);

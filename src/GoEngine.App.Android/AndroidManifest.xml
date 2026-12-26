@@ -14,7 +14,7 @@
 
   <!-- Автобэкап Android выключен: личные данные (настройки, прогресс, логи) не должны
        уходить в облачный бэкап и переноситься на другое устройство без ведома игрока. -->
-  <application android:label="Go Engine" android:allowBackup="false">
+  <application android:label="Го: настольная игра" android:allowBackup="false">
     <!--
       Скачанный APK отдаётся системному установщику, а лог — меню «Поделиться» через FileProvider:
       прямая ссылка file:// запрещена с Android 7. Authority собирается из applicationId

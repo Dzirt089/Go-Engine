@@ -128,8 +128,8 @@ internal static class UpdateCheck
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: приглашение обновления и ход загрузки работают."
-            : $"Go Engine: ошибок обновления — {failures}.");
+            ? "Го: приглашение обновления и ход загрузки работают."
+            : $"Го: ошибок обновления — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }

@@ -69,8 +69,8 @@ internal static class ClockCheck
         failures += CheckModes.Expect(model.MoveNumber == "0" && !model.CanAbortGame, "отмена партии очистила ходы");
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: часы партии идут, пауза останавливает и время, и ходы, отмена возвращает начало."
-            : $"Go Engine: ошибок часов партии — {failures}.");
+            ? "Го: часы партии идут, пауза останавливает и время, и ходы, отмена возвращает начало."
+            : $"Го: ошибок часов партии — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }

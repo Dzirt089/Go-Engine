@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using GoEngine.App.Services;
 
 namespace GoEngine.App.Tests;
 
@@ -191,16 +192,31 @@ public sealed class HomeViewStyleTests
     }
 
     [Fact]
-    public void Надзаголовок_И_Заголовок_Берут_Общие_Классы()
+    public void Заголовок_Берёт_Общий_Класс()
     {
-        var eyebrow = Element("HomeEyebrow");
         var title = Element("TitleText");
 
-        Assert.Contains("Classes=\"app-eyebrow\"", eyebrow, StringComparison.Ordinal);
-        Assert.Contains("Text=\"GO ENGINE · ИГРА ГО\"", eyebrow, StringComparison.Ordinal);
         Assert.Contains("Classes=\"app-title\"", title, StringComparison.Ordinal);
         Assert.DoesNotContain("home-title", Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("FontSize=", title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Надзаголовок_GO_ENGINE_Удалён_Из_Разметки()
+    {
+        // Задача 1: HomeEyebrow и его класс удалены вместе с надписью «GO ENGINE · ИГРА ГО».
+        Assert.DoesNotContain("HomeEyebrow", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("GO ENGINE", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("ИГРА ГО", Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("app-eyebrow", Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Бренд_И_Версия_В_Разметке_Совпадают_С_Константами()
+    {
+        Assert.Contains($"Text=\"{AppIdentity.ShortName}\"", Element("BrandTitle"), StringComparison.Ordinal);
+        Assert.Contains($"Text=\"{AppIdentity.Subtitle}\"", Element("BrandSubtitle"), StringComparison.Ordinal);
+        Assert.Contains($"Text=\"{AppIdentity.Name}\"", Element("HomeVersionText"), StringComparison.Ordinal);
     }
 
     [Fact]

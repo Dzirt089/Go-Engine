@@ -42,7 +42,7 @@ internal static class Program
             // Верхний перехват: всё, что не поймано ниже, обязано оставить копию лога, а не
             // исчезнуть молча. Причину печатаем и в консоль: из неё запускают проверки.
             CrashReporter.Report(exception, "Program.Main");
-            Console.Error.WriteLine($"Go Engine: сбой — {exception.Message}");
+            Console.Error.WriteLine($"Го: сбой — {exception.Message}");
             exitCode = 1;
         }
         finally
@@ -167,14 +167,14 @@ internal static class Program
             global::GoEngine.App.App.ModelsStatus = global::GoEngine.App.Services.ModelStatusText.Failed(reason);
             AppLogMessages.ModelsUnavailable(logger, reason);
 
-            Console.WriteLine($"Go Engine: модель не загружена — {reason}.");
+            Console.WriteLine($"Го: модель не загружена — {reason}.");
             return;
         }
 
         global::GoEngine.App.App.Evaluator = loaded.Value!;
         global::GoEngine.App.App.ModelsStatus = global::GoEngine.App.Services.ModelStatusText.Loaded(sizes);
         AppLogMessages.ModelsReady(logger, directory, string.Join(", ", sizes.Order()));
-        Console.WriteLine($"Go Engine: нейросеть загружена ({Path.GetFileName(path)}).");
+        Console.WriteLine($"Го: нейросеть загружена ({Path.GetFileName(path)}).");
     }
 
     /// <summary>Отдаёт интерфейсу установщик обновлений и каталог для скачанных файлов.</summary>

@@ -1,4 +1,4 @@
-; Установщик Go Engine для Windows (Inno Setup 6).
+; Установщик «Го: настольная игра» для Windows (Inno Setup 6).
 ;
 ; Собирается в CI на windows-latest: см. .github/workflows/build.yml, шаг «Установщик (Windows)».
 ; Внутрь кладётся вся публикация win-x64 и каталог models — то есть игра ставится сразу с сетями
@@ -26,9 +26,15 @@
   #define ModelsDir "..\models"
 #endif
 
-#define MyAppName "Go Engine"
+#define MyAppName "Го: настольная игра"
+; Имя каталога установки и группы меню «Пуск»: двоеточие недопустимо в путях Windows,
+; а каталог установки должен остаться прежним ({autopf}\Go Engine), иначе обновление
+; поверх старой версии не найдёт её файлы.
+#define MyAppDirName "Go Engine"
+; Подпись ярлыков и пунктов меню: без двоеточия, иначе Windows не создаст .lnk.
+#define MyAppShortcutName "Го — настольная игра"
 #define MyAppExeName "GoEngine.App.Desktop.exe"
-#define MyAppPublisher "Go Engine"
+#define MyAppPublisher "Го"
 
 [Setup]
 ; AppId — постоянный идентификатор приложения: по нему Windows понимает, что это обновление,
@@ -38,8 +44,8 @@ AppName={#MyAppName}
 AppVersion={#MyVersion}
 AppVerName={#MyAppName} {#MyVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\{#MyAppName}
-DefaultGroupName={#MyAppName}
+DefaultDirName={autopf}\{#MyAppDirName}
+DefaultGroupName={#MyAppShortcutName}
 DisableProgramGroupPage=yes
 OutputDir=..\dist-installer
 OutputBaseFilename=GoEngine-Setup{#MySuffix}
@@ -70,9 +76,9 @@ Source: "{#ModelsDir}\*.onnx"; DestDir: "{app}\models"; Flags: ignoreversion
 Source: "{#ModelsDir}\README.md"; DestDir: "{app}\models"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppShortcutName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{cm:UninstallProgram,{#MyAppShortcutName}}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppShortcutName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortcutName}}"; Flags: nowait postinstall skipifsilent

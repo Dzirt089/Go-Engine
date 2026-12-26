@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using AvaloniaPath = Avalonia.Controls.Shapes.Path;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using GoEngine.App.Services;
 using GoEngine.App.Services.Logging;
 using GoEngine.App.Views;
 
@@ -36,14 +37,14 @@ public sealed class LoadingViewTests
     }
 
     [Fact]
-    public void Экран_Загрузки_Показывает_Подпись_Игра_Го()
+    public void Экран_Загрузки_Показывает_Подпись_Настольная_Игра()
     {
         var view = new LoadingView();
 
         var subtitle = view.FindControl<TextBlock>("SubtitleText");
 
         Assert.NotNull(subtitle);
-        Assert.Equal("ИГРА ГО", subtitle!.Text);
+        Assert.Equal(AppIdentity.Subtitle, subtitle!.Text);
         Assert.Contains("app-eyebrow", subtitle.Classes);
     }
 
@@ -105,9 +106,8 @@ public sealed class LoadingViewTests
     public void Экран_Загрузки_Показывает_Название_Приложения()
     {
         var view = new LoadingView();
-        var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
 
-        Assert.Contains("Go Engine", texts);
+        Assert.Equal(AppIdentity.ShortName, view.FindControl<TextBlock>("TitleText")!.Text);
     }
 
     [Fact]

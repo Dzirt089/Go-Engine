@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using GoEngine.App.Services;
 using GoEngine.App.Services.Updates;
 using GoEngine.Core;
 
@@ -84,7 +85,7 @@ public sealed class DesktopUpdateInstaller : IUpdateInstaller
                 Arguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART"
             });
 
-            return Result<string>.Ok("Установщик запущен: приложение закроется и обновится само. После установки запустите Go Engine заново.");
+            return Result<string>.Ok($"Установщик запущен: приложение закроется и обновится само. После установки запустите {AppIdentity.Name} заново.");
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {

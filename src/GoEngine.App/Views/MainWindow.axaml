@@ -3,7 +3,7 @@
         xmlns:vm="clr-namespace:GoEngine.App.ViewModels"
         x:Class="GoEngine.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="Go Engine"
+        Title="Го: настольная игра"
         Icon="/Assets/goengine.ico"
         Width="920"
         Height="720"

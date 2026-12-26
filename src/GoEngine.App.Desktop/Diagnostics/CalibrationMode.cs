@@ -24,7 +24,7 @@ internal static class CalibrationMode
 
         if (!CalibrationOptions.TryParse(WithoutModeKey(args), out var options, out var error))
         {
-            Console.Error.WriteLine($"Go Engine: --calibrate: {error}");
+            Console.Error.WriteLine($"Го: --calibrate: {error}");
 
             return 1;
         }
@@ -41,7 +41,7 @@ internal static class CalibrationMode
 
             if (selectorEvaluator is null)
             {
-                Console.WriteLine("Go Engine: модель не найдена — уровни с сетью будут помечены «нет модели».");
+                Console.WriteLine("Го: модель не найдена — уровни с сетью будут помечены «нет модели».");
             }
 
             var report = new CalibrationRunner(TimeProvider.System).Run(
@@ -65,14 +65,14 @@ internal static class CalibrationMode
                 }
 
                 File.WriteAllText(path, report.ToCsv(), new UTF8Encoding(false));
-                Console.WriteLine($"Go Engine: CSV калибровки записан в {Path.GetFileName(path)}.");
+                Console.WriteLine($"Го: CSV калибровки записан в {Path.GetFileName(path)}.");
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException
                 or ArgumentException
                 or NotSupportedException)
             {
-                Console.Error.WriteLine($"Go Engine: --calibrate: не удалось записать CSV — {exception.Message}");
+                Console.Error.WriteLine($"Го: --calibrate: не удалось записать CSV — {exception.Message}");
 
                 return 1;
             }
@@ -134,7 +134,7 @@ internal static class CalibrationMode
 
         if (!loaded.IsSuccess)
         {
-            Console.Error.WriteLine($"Go Engine: модель не загружена — {loaded.Error}.");
+            Console.Error.WriteLine($"Го: модель не загружена — {loaded.Error}.");
 
             return null;
         }

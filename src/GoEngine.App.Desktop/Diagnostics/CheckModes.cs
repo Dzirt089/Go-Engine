@@ -86,8 +86,8 @@ internal static class CheckModes
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: итог партии называется словами игрока."
-            : $"Go Engine: ошибок итога — {failures}.");
+            ? "Го: итог партии называется словами игрока."
+            : $"Го: ошибок итога — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -149,8 +149,8 @@ internal static class CheckModes
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: попадание щелчка в точку проверено на досках 9×9, 13×13 и 19×19."
-            : $"Go Engine: ошибок попадания — {failures}.");
+            ? "Го: попадание щелчка в точку проверено на досках 9×9, 13×13 и 19×19."
+            : $"Го: ошибок попадания — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -224,7 +224,7 @@ internal static class CheckModes
 
         Console.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"Go Engine: {moves} ходов в {StressGames} партиях ({finishedGames} завершено, {elapsed.TotalSeconds:F1} с), прирост памяти {growth:F2} МБ, детерминизм {deterministic}."));
+            $"Го: {moves} ходов в {StressGames} партиях ({finishedGames} завершено, {elapsed.TotalSeconds:F1} с), прирост памяти {growth:F2} МБ, детерминизм {deterministic}."));
 
         if (!deterministic)
         {
@@ -361,8 +361,8 @@ internal static class CheckModes
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: финальный smoke-тест пройден — v1 готова."
-            : $"Go Engine: ошибок smoke-теста — {failures}.");
+            ? "Го: финальный smoke-тест пройден — v1 готова."
+            : $"Го: ошибок smoke-теста — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -389,8 +389,8 @@ internal static class CheckModes
         failures += Expect(!StoneAnimation.None.IsActive, "без хода анимации нет");
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: кадры анимации считаются верно."
-            : $"Go Engine: ошибок анимации — {failures}.");
+            ? "Го: кадры анимации считаются верно."
+            : $"Го: ошибок анимации — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -427,8 +427,8 @@ internal static class CheckModes
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: партия сохраняется и читается в SGF."
-            : $"Go Engine: ошибок SGF — {failures}.");
+            ? "Го: партия сохраняется и читается в SGF."
+            : $"Го: ошибок SGF — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -462,8 +462,8 @@ internal static class CheckModes
         }
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: настройки сохраняются и читаются."
-            : $"Go Engine: ошибок настроек — {failures}.");
+            ? "Го: настройки сохраняются и читаются."
+            : $"Го: ошибок настроек — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }
@@ -485,7 +485,7 @@ internal static class CheckModes
         GoEngine.App.Services.Logging.AppLogMessages.MovePlayed(logger, 2, "Белые", "C3");
         GoEngine.App.Services.Logging.AppLogMessages.ModeChanged(logger, "Партия");
 
-        Console.WriteLine("Go Engine: события записаны, дальше намеренное падение для проверки лога.");
+        Console.WriteLine("Го: события записаны, дальше намеренное падение для проверки лога.");
 
         throw new InvalidOperationException(
             "Проверка лога падений (--crash-test): это намеренный сбой, а не ошибка игры.");
@@ -693,8 +693,8 @@ internal static class CheckModes
         failures += Expect(model.MoveNumber == "0", "новая партия начата с нуля");
 
         Console.WriteLine(failures == 0
-            ? "Go Engine: панель статуса получает данные партии."
-            : $"Go Engine: ошибок панели статуса — {failures}.");
+            ? "Го: панель статуса получает данные партии."
+            : $"Го: ошибок панели статуса — {failures}.");
 
         return failures == 0 ? 0 : 1;
     }

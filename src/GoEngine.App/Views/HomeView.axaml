@@ -5,7 +5,7 @@
              Background="{DynamicResource AppBackgroundBrush}">
 
   <!-- Главный экран по макету home: верхняя полоса с брендом и версией, в центре —
-       надзаголовок, крупный заголовок и четыре карточки выбора. На рабочем столе карточки
+       крупный заголовок и четыре карточки выбора. На рабочем столе карточки
        стоят сеткой 2×2, на телефоне — столбцом; раскладку переключает HomeView.ApplyLayout
        по ширине вида.
 
@@ -294,15 +294,15 @@
             <Path Data="M0,3 A5,3 0 1 1 10,3 A5,3 0 1 1 0,3 Z" />
           </Border>
           <StackPanel Spacing="2" VerticalAlignment="Center">
-            <TextBlock x:Name="BrandTitle" Classes="home-brand-title" Text="Go Engine" />
-            <TextBlock x:Name="BrandSubtitle" Classes="home-brand-subtitle" Text="ИГРА ГО" />
+            <TextBlock x:Name="BrandTitle" Classes="home-brand-title" Text="Го" />
+            <TextBlock x:Name="BrandSubtitle" Classes="home-brand-subtitle" Text="настольная игра" />
           </StackPanel>
         </StackPanel>
 
         <Border x:Name="HomeVersionChip"
                 Grid.Column="2"
                 Classes="app-chip home-version-chip">
-          <TextBlock x:Name="HomeVersionText" Classes="home-version-text" Text="Go Engine" />
+          <TextBlock x:Name="HomeVersionText" Classes="home-version-text" Text="Го: настольная игра" />
         </Border>
       </Grid>
     </Border>
@@ -313,12 +313,6 @@
                   Margin="20"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center">
-
-        <TextBlock x:Name="HomeEyebrow"
-                   Classes="app-eyebrow"
-                   HorizontalAlignment="Center"
-                   TextAlignment="Center"
-                   Text="GO ENGINE · ИГРА ГО" />
 
         <TextBlock x:Name="TitleText"
                    Classes="app-title"

@@ -74,7 +74,7 @@ public sealed partial class AppMenuView : UserControl
         // Версия — та же, что на экране «О программе» и на главном: игрок видит одно и то же число.
         if (this.FindControl<TextBlock>("VersionText") is { } versionText)
         {
-            versionText.Text = $"Go Engine {AppVersion.Display}";
+            versionText.Text = $"{AppIdentity.Name} {AppVersion.Display}";
         }
 
         WireButton("MenuBackButton", OnHomeClick);

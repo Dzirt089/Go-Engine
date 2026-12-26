@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    Общие свойства всех проектов Go Engine.
+    Общие свойства всех проектов «Го: настольная игра».
     Проекты задают только то, что у них особенное: OutputType, IsTestProject, пакеты и ссылки.
     Правила игры и стиля — GO_RULES.md, AGENTS.md, AGENTS_GO.md.
   -->
@@ -17,8 +17,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <NeutralLanguage>ru</NeutralLanguage>
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
-    <Product>Go Engine</Product>
-    <Authors>Go Engine</Authors>
+    <Product>Го: настольная игра</Product>
+    <Authors>Го</Authors>
 
     <!-- На сборочном агенте пути в сборке детерминированы (воспроизводимые артефакты). -->
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>

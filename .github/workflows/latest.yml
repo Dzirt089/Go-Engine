@@ -132,7 +132,7 @@ jobs:
           fi
           # latest=false: «самым свежим» остаётся плавающий релиз, у версии своя жизнь.
           gh release create "$TAG" "${files[@]}" \
-            --title "Go Engine $TAG" \
+            --title "Го: настольная игра $TAG" \
             --notes "$notes" \
             --latest=false
 

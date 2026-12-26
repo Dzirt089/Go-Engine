@@ -58,13 +58,18 @@ public sealed class HomeViewTests
     }
 
     [Fact]
-    public void Главный_Экран_Показывает_Надзаголовок()
+    public void Главный_Экран_Не_Показывает_Надзаголовок_GO_ENGINE()
     {
+        // Задача 1: верхняя надпись «GO ENGINE · ИГРА ГО» убрана, бренд живёт в шапке.
         var home = new HomeView();
-        var eyebrow = home.FindControl<TextBlock>("HomeEyebrow")!;
+        var texts = home.GetLogicalDescendants()
+            .OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToArray();
 
-        Assert.Equal("GO ENGINE · ИГРА ГО", eyebrow.Text);
-        Assert.Contains("app-eyebrow", eyebrow.Classes);
+        Assert.Null(home.FindControl<TextBlock>("HomeEyebrow"));
+        Assert.DoesNotContain(texts, text => text.Contains("GO ENGINE", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, text => text.Contains("ИГРА ГО", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -73,8 +78,8 @@ public sealed class HomeViewTests
         var home = new HomeView();
 
         Assert.NotNull(home.FindControl<Border>("HomeTopBar"));
-        Assert.Equal("Go Engine", home.FindControl<TextBlock>("BrandTitle")!.Text);
-        Assert.Equal("ИГРА ГО", home.FindControl<TextBlock>("BrandSubtitle")!.Text);
+        Assert.Equal(AppIdentity.ShortName, home.FindControl<TextBlock>("BrandTitle")!.Text);
+        Assert.Equal(AppIdentity.Subtitle, home.FindControl<TextBlock>("BrandSubtitle")!.Text);
     }
 
     [Fact]
@@ -84,9 +89,9 @@ public sealed class HomeViewTests
         var version = home.FindControl<TextBlock>("HomeVersionText")!;
 
         Assert.True(
-            version.Text?.StartsWith("Go Engine ", StringComparison.Ordinal) == true,
-            $"версия «{version.Text}» не начинается с «Go Engine »");
-        Assert.Equal($"Go Engine {AppVersion.Display}", version.Text);
+            version.Text?.StartsWith($"{AppIdentity.Name} ", StringComparison.Ordinal) == true,
+            $"версия «{version.Text}» не начинается с «{AppIdentity.Name} »");
+        Assert.Equal($"{AppIdentity.Name} {AppVersion.Display}", version.Text);
     }
 
     [Fact]

@@ -149,7 +149,7 @@ jobs:
           # latest=false: «самым свежим» релизом GitHub остаётся плавающий latest,
           # у вехи своя жизнь (так же помечает свои выпуски latest.yml).
           gh release create "${TAG}" "${files[@]}" \
-            --title "Go Engine ${TAG}" \
+            --title "Го: настольная игра ${TAG}" \
             --generate-notes \
             --latest=false \
             $flags

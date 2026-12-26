@@ -39,7 +39,7 @@ jobs:
       - name: Проверочные режимы приложения
         run: |
           for mode in --smoke --check --state --settings --sgf --animation --problems --result --territory --clock --update --e2e --stress; do
-            echo "Go Engine: режим $mode"
+            echo "Го: режим $mode"
             dotnet run --project src/GoEngine.App.Desktop/GoEngine.App.Desktop.csproj --no-build -- "$mode" || exit 1
           done
       - name: Аудит уязвимостей пакетов

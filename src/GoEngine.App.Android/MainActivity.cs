@@ -17,7 +17,7 @@ namespace GoEngine.App.Android;
 /// и уровни с сетью должны быть уже доступны.
 /// </remarks>
 [Activity(
-    Label = "Go Engine",
+    Label = global::GoEngine.App.Services.AppIdentity.Name,
     Icon = "@mipmap/ic_launcher",
     Theme = "@style/MyTheme.NoActionBar",
     MainLauncher = true,
@@ -527,7 +527,7 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
             // ClipData нужен получателям на Android 10+: без него часть почтовых клиентов
             // и системное меню не видят вложение и не получают grant на чтение URI (F9).
             intent.ClipData = ClipData.NewUri(context.ContentResolver, "log", uri);
-            intent.PutExtra(Intent.ExtraSubject, "Лог Go Engine");
+            intent.PutExtra(Intent.ExtraSubject, $"Лог {global::GoEngine.App.Services.AppIdentity.Name}");
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
             intent.AddFlags(ActivityFlags.NewTask);
             context.StartActivity(Intent.CreateChooser(intent, "Поделиться логом"));

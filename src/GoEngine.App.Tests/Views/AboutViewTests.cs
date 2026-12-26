@@ -44,7 +44,7 @@ public sealed class AboutViewTests
     {
         var view = new AboutView();
 
-        Assert.StartsWith("Go Engine ", view.FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty, StringComparison.Ordinal);
+        Assert.StartsWith($"{AppIdentity.Name} ", view.FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class AboutViewTests
         var view = new AboutView();
 
         Assert.Equal(
-            $"Go Engine {AppVersion.Display}",
+            $"{AppIdentity.Name} {AppVersion.Display}",
             view.FindControl<TextBlock>("AboutTitle")!.Text ?? string.Empty);
     }
 
@@ -82,7 +82,7 @@ public sealed class AboutViewTests
     [Fact]
     public void Старая_Строка_Версии_Убрана_Из_Разметки()
     {
-        // По макету about версия переехала в заголовок карточки «Go Engine …», отдельной строки нет.
+        // По макету about версия переехала в заголовок карточки «Го: настольная игра …», отдельной строки нет.
         var view = new AboutView();
 
         Assert.Null(view.FindControl<TextBlock>("VersionText"));

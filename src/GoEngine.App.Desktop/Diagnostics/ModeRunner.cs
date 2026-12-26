@@ -35,7 +35,7 @@ internal static class ModeRunner
             "точка входа: приложение собрано и запускается без графической сессии",
             () =>
             {
-                Console.WriteLine("Go Engine: приложение собрано, точка входа работает.");
+                Console.WriteLine("Го: приложение собрано, точка входа работает.");
 
                 return 0;
             }),
@@ -115,7 +115,7 @@ internal static class ModeRunner
         if (args is [var first, var path, ..] && string.Equals(first, key, StringComparison.Ordinal))
         {
             draw(path);
-            Console.WriteLine($"Go Engine: {what} отрисована в {path}.");
+            Console.WriteLine($"Го: {what} отрисована в {path}.");
             exitCode = 0;
 
             return true;
