@@ -419,4 +419,33 @@ public sealed class AboutViewTests
         Assert.Null(view.FindControl<Button>("SaveButton"));
         Assert.Null(view.FindControl<Button>("CancelButton"));
     }
+
+    [Fact]
+    public void Заголовок_В_Шапке_Ограничен_Колонкой_И_Не_Уходит_Под_Крестик()
+    {
+        // Находка UI/UX 2026-12-26: горизонтальный StackPanel измерял заголовок без ограничения
+        // по ширине, и длинное имя с версией уходило под круглую кнопку «×».
+        var markup = ReadMarkup("AboutView.axaml");
+        var header = Regex.Match(
+            markup,
+            "<Grid\\s+x:Name=\"AboutHeader\"[^>]*>(?<body>.*?)</Grid>",
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(header.Success, "в AboutView.axaml нет шапки AboutHeader");
+        Assert.Contains("ColumnDefinitions=\"Auto,*,Auto\"", header.Value, StringComparison.Ordinal);
+        Assert.Contains("ColumnSpacing=\"12\"", header.Value, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"AboutTitle\"", header.Groups["body"].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Orientation=\"Horizontal\"", header.Groups["body"].Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>Читает разметку экрана из каталога тестовой сборки.</summary>
+    /// <param name="name">Имя файла в Views.</param>
+    /// <returns>Текст XAML.</returns>
+    private static string ReadMarkup(string name)
+    {
+        var directory = Path.GetDirectoryName(typeof(AboutViewTests).Assembly.Location)!;
+
+        return File.ReadAllText(Path.Combine(directory, "Views", name));
+    }
 }

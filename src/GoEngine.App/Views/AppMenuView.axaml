@@ -213,11 +213,16 @@
                      IsVisible="False"
                      AutomationProperties.LiveSetting="Assertive" />
 
-          <!-- Версия и режим работы внизу карточки, как в макете. -->
-          <Grid ColumnDefinitions="*,Auto" Margin="2,12,2,0">
+          <!-- Версия и режим работы внизу карточки, как в макете. ColumnSpacing не даёт
+               длинной строке версии слипнуться с подписью «офлайн-игра го» (находка UI/UX
+               2026-12-26), а перенос версии не обрезает её на узком экране. -->
+          <Grid ColumnDefinitions="*,Auto"
+                ColumnSpacing="12"
+                Margin="2,12,2,0">
             <TextBlock x:Name="VersionText"
                        Grid.Column="0"
-                       Classes="menu-foot-text" />
+                       Classes="menu-foot-text"
+                       TextWrapping="Wrap" />
             <TextBlock x:Name="OfflineText"
                        Grid.Column="1"
                        Classes="menu-foot-text"

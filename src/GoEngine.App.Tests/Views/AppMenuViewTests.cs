@@ -355,6 +355,24 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
+    public void Подвал_Меню_Отделяет_Версию_От_Подписи_Зазором()
+    {
+        // Находка UI/UX 2026-12-26: длинная строка версии занимала всю *-колонку и слипалась
+        // с «офлайн-игра го». Зазор задаёт ColumnSpacing, а перенос не даёт обрезать версию.
+        var directory = Path.GetDirectoryName(typeof(AppMenuViewTests).Assembly.Location)!;
+        var markup = File.ReadAllText(Path.Combine(directory, "Views", "AppMenuView.axaml"));
+        var versionStart = markup.IndexOf("x:Name=\"VersionText\"", StringComparison.Ordinal);
+
+        Assert.True(versionStart > 0, "в AppMenuView.axaml нет VersionText");
+        var gridStart = markup.LastIndexOf("<Grid", versionStart, StringComparison.Ordinal);
+        var gridEnd = markup.IndexOf('>', gridStart);
+        var gridTag = markup[gridStart..(gridEnd + 1)];
+
+        Assert.Contains("ColumnSpacing=\"12\"", gridTag, StringComparison.Ordinal);
+        Assert.Contains("TextWrapping=\"Wrap\"", markup[versionStart..], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Версия_В_Меню_И_В_О_Программе_Совпадает()
     {
         // Регрессия QA 2026-10-17: «О программе» показывало 0.2.1, а меню — 0.2.100. Число версии

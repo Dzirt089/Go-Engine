@@ -114,24 +114,27 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center">
       <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-          <StackPanel Grid.Column="0"
-                      Orientation="Horizontal"
-                      Spacing="12"
-                      VerticalAlignment="Center">
-            <Border x:Name="AboutBrandMark" Classes="about-brand-mark">
-              <Path Data="M0,3 A5,3 0 1 1 10,3 A5,3 0 1 1 0,3 Z" />
-            </Border>
-            <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock x:Name="AboutTitle" Classes="app-title about-title" />
-              <TextBlock x:Name="AboutSubtitle"
-                         Classes="about-subtitle"
-                         Text="Игра го · офлайн" />
-            </StackPanel>
+        <!-- Шапка: знак, заголовок с подзаголовком и крестик. Заголовок лежит в *-колонке,
+             а не в горизонтальном StackPanel: иначе он измеряется без ограничения по ширине
+             и с длинным именем и версией уходит под крестик (находка UI/UX 2026-12-26). -->
+        <Grid x:Name="AboutHeader"
+              ColumnDefinitions="Auto,*,Auto"
+              ColumnSpacing="12"
+              Margin="0,0,0,12">
+          <Border x:Name="AboutBrandMark"
+                  Grid.Column="0"
+                  Classes="about-brand-mark">
+            <Path Data="M0,3 A5,3 0 1 1 10,3 A5,3 0 1 1 0,3 Z" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="AboutTitle" Classes="app-title about-title" />
+            <TextBlock x:Name="AboutSubtitle"
+                       Classes="about-subtitle"
+                       Text="Игра го · офлайн" />
           </StackPanel>
 
           <Button x:Name="AboutCloseIconButton"
-                  Grid.Column="1"
+                  Grid.Column="2"
                   Classes="app-icon-btn"
                   AutomationProperties.Name="Закрыть"
                   ToolTip.Tip="Закрыть">

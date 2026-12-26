@@ -141,6 +141,63 @@ public sealed class AboutWindowHeadlessTests
         });
     }
 
+    [Theory]
+    [InlineData(920, 720)]
+    [InlineData(380, 780)]
+    public void Заголовок_О_Программе_Не_Перекрывается_Крестиком_И_Виден_Целиком(double width, double height)
+    {
+        // Находка UI/UX 2026-12-26: длинное имя с версией уходило под кнопку «×» и обрезалось.
+        // Заголовок обязан переноситься внутри своей колонки и оставаться в границах карточки.
+        var updates = new UpdateViewModel(null);
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new AboutView();
+            view.Attach(updates);
+            view.ApplyLayout(width, height);
+            var window = HeadlessScreen.Show(view, width, height);
+
+            try
+            {
+                var title = view.FindControl<TextBlock>("AboutTitle")!;
+                var close = view.FindControl<Button>("AboutCloseIconButton")!;
+                var card = view.FindControl<Border>("AboutCard")!;
+                var titleRect = ToWindow(title, window);
+                var closeRect = ToWindow(close, window);
+                var cardRect = ToWindow(card, window);
+
+                Assert.StartsWith(AppIdentity.Name, title.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.False(
+                    titleRect.Intersects(closeRect),
+                    $"заголовок {titleRect} перекрывает кнопку «Закрыть» {closeRect} на {width}×{height}");
+                Assert.True(
+                    titleRect.Left >= cardRect.Left - 0.5
+                    && titleRect.Right <= cardRect.Right + 0.5
+                    && titleRect.Top >= cardRect.Top - 0.5
+                    && titleRect.Bottom <= cardRect.Bottom + 0.5,
+                    $"заголовок {titleRect} выходит за карточку {cardRect} на {width}×{height}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>Границы элемента в координатах окна.</summary>
+    /// <param name="control">Элемент в дереве вида.</param>
+    /// <param name="window">Окно-верхний уровень.</param>
+    /// <returns>Прямоугольник элемента в координатах окна.</returns>
+    private static Rect ToWindow(Control control, Window window)
+    {
+        var origin = control.TranslatePoint(default, window)
+            ?? throw new InvalidOperationException("элемент не попал в дерево вида");
+
+        return new Rect(origin, control.Bounds.Size);
+    }
+
     [Fact]
     public async Task Общее_Меню_Открывает_О_Программе_С_Моделью_Оболочки()
     {
