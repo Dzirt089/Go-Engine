@@ -102,14 +102,17 @@ internal sealed class BoardPanelLayout
         // «доску центровать»).
         if (narrow)
         {
-            // На телефоне доска занимает ширину панели: сторону задаёт высота раскладки. Ширину
-            // и выравнивание сбрасываем явно — иначе после настольного окна (или поворота экрана)
-            // остаётся прежняя настольная сторона, и доска «уезжает» за край (жалоба пользователя
-            // 2026-10-11: «на android доска поехала, нельзя угробить его»).
-            _board.Width = double.NaN;
-            _board.Height = NarrowBoardHeight(width, height);
-            _board.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _board.VerticalAlignment = VerticalAlignment.Stretch;
+            // На телефоне доска — квадрат по центру ширины: сторону задаёт высота раскладки.
+            // Раньше ширина растягивалась (Stretch) при меньшей высоте, контрол становился
+            // неквадратным, и общий Origin прижимал сетку с подсветкой влево — справа оставалась
+            // пустая полоса (жалоба владельца: «доска смещена, справа полоса пустоты»).
+            // Явное Width/Height и Center сбрасывают прежние настольные размеры при повороте.
+            var side = NarrowBoardHeight(width, height);
+
+            _board.Width = side;
+            _board.Height = side;
+            _board.HorizontalAlignment = HorizontalAlignment.Center;
+            _board.VerticalAlignment = VerticalAlignment.Center;
         }
         else
         {

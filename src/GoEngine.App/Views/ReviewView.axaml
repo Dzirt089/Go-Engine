@@ -89,8 +89,9 @@
                        TextWrapping="Wrap"
                        FontWeight="SemiBold" />
 
-            <!-- Цена хода и оценка позиции по макету: строки «Цена хода 12,4»,
-                 «Лучший ход D4», «Дорогие ходы: E5 (−8,1)» и постоянная полоса оценки. -->
+            <!-- Цена хода и оценка позиции: «Цена хода: 12,4 очка», «Лучший ход D4»,
+                 «Дорогие ходы: E5 (−8,1 очка)», пояснения в одну строку и полоса оценки,
+                 которая скрыта, пока оценки нет (никаких пустых 0%). -->
             <StackPanel x:Name="CostPanel" Spacing="6">
 
               <TextBlock x:Name="CostTextBlock"
@@ -98,6 +99,12 @@
                          IsVisible="{Binding ShowsCost}"
                          TextWrapping="Wrap"
                          FontWeight="SemiBold" />
+
+              <TextBlock x:Name="CostHintText"
+                         Text="{Binding CostHintText}"
+                         IsVisible="{Binding HasCost}"
+                         Classes="app-label"
+                         TextWrapping="Wrap" />
 
               <TextBlock x:Name="BestMoveText"
                          Text="{Binding BestMoveText}"
@@ -113,10 +120,18 @@
                            Minimum="0"
                            Maximum="100"
                            Height="6"
-                           Value="{Binding PositionScorePercent}" />
+                           IsVisible="{Binding HasPositionScore}"
+                           Value="{Binding PositionScoreValue}" />
 
               <TextBlock x:Name="AssessmentText"
                          Text="{Binding PositionAssessmentText}"
+                         IsVisible="{Binding HasAssessmentText}"
+                         Classes="app-label"
+                         TextWrapping="Wrap" />
+
+              <TextBlock x:Name="AssessmentHintText"
+                         Text="{Binding AssessmentHintText}"
+                         IsVisible="{Binding HasPositionScore}"
                          Classes="app-label"
                          TextWrapping="Wrap" />
 

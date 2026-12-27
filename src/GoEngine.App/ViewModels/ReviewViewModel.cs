@@ -27,8 +27,17 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Что показать, когда партия просмотрена.</summary>
     public const string CompletedText = "Партия просмотрена";
 
-    /// <summary>Честный текст, когда цену хода посчитать нечем: нет модели, доска 9×9 или сбой сети.</summary>
-    public const string CostUnavailableText = "Оценка недоступна";
+    /// <summary>Честный текст, когда ни цены хода, ни оценки позиции нет: оценщика нет или сбой сети.</summary>
+    public const string CostUnavailableText = "Оценка хода недоступна";
+
+    /// <summary>Строка на время фонового расчёта цены и оценки хода.</summary>
+    public const string EvaluatingText = "Оценка хода…";
+
+    /// <summary>Пояснение к цене хода: короткое, в одну строку панели, что означает число.</summary>
+    public const string CostHint = "Цена хода — хуже лучшего; меньше — лучше";
+
+    /// <summary>Пояснение к оценке позиции: короткое, в одну строку панели, что показывает процент.</summary>
+    public const string AssessmentHint = "Оценка — вероятность победы хода по ИИ";
 
     /// <summary>
     /// Порог дорогого хода в очках: ход с потерей не меньше 5,0 очка считается дорогим (C1).
@@ -50,7 +59,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         nameof(SelectedShapeIndex), nameof(HasSeveralShapes), nameof(ShapePoints), nameof(ShapeBadges), nameof(ShapesSummary), nameof(HasShapesSummary),
         nameof(IsGameCompleted), nameof(Cost), nameof(CostText), nameof(HasCost), nameof(ShowsCost), nameof(IsEvaluating), nameof(EvaluationProgress), nameof(ExpensiveMoves),
         nameof(BestMoveText), nameof(HasBestMove), nameof(ExpensiveMoveLines), nameof(HasExpensiveMoves),
-        nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(HasPositionScore), nameof(PositionAssessmentText)
+        nameof(ExpensiveMovesText), nameof(PositionScorePercent), nameof(PositionScoreValue), nameof(HasPositionScore),
+        nameof(PositionAssessmentText), nameof(HasAssessmentText), nameof(CostHintText), nameof(AssessmentHintText)
     ];
 
     private readonly IReadOnlyList<ReviewGame> _games;
@@ -312,45 +322,66 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Цена последнего сыгранного хода или <c>null</c>, если она ещё не считалась.</summary>
     public ReviewCost? Cost => _cost;
 
-    /// <summary>Цена хода посчитана и содержит число.</summary>
-    public bool HasCost => _cost is { IsAvailable: true };
+    /// <summary>Цена хода посчитана и содержит число (очки или потерю вероятности победы).</summary>
+    public bool HasCost => _cost is { LossPoints: not null } or { LossWinProbability: not null };
 
-    /// <summary>Есть что показать о цене: она посчитана (числом или «недоступна») или считается.</summary>
+    /// <summary>Есть что показать в строке цены: число, «недоступно» или идёт расчёт.</summary>
     /// <remarks>
     /// Пустая панель до первого расчёта хуже скрытой строки: «оценка недоступна» до нажатия
-    /// «Далее» читается как поломка, а не как честное «ещё не считали».
+    /// «Далее» читалась как поломка, а не как честное «ещё не считали». На 9×9, где есть только
+    /// оценка позиции, строки цены нет вовсе — блок скрыт, работает полоса оценки.
     /// </remarks>
-    public bool ShowsCost => _cost is not null || _isEvaluating;
+    public bool ShowsCost => CostText.Length > 0;
 
     /// <summary>Текст цены хода для панели разбора.</summary>
     /// <remarks>
-    /// На 9×9, без модели и при сбое сети числа нет — показывается честное «оценка недоступна»:
-    /// выдуманное число хуже молчания (C2).
+    /// Отрицательная потеря — прирост, а не «-3,0»; около нуля — «ход оптимален» / «без потерь»;
+    /// малая потеря вероятности показывается с двумя знаками (0,04%), а не «0,0%». Когда очков
+    /// и вероятности нет, но оценка позиции есть (9×9), строка цены пуста: цену не показываем,
+    /// чтобы не выдумывать числа (C2). Честное «оценка хода недоступна» остаётся только там,
+    /// где нет ни цены, ни оценки позиции.
     /// </remarks>
     public string CostText => _cost switch
     {
-        { LossPoints: { } points } =>
-            $"Цена хода {FormatNumber(points)}",
-        { LossWinProbability: { } probability } =>
-            $"Цена хода {FormatNumber(probability * 100)}%",
-        _ => CostUnavailableText
+        { LossPoints: { } points } => FormatPointsCost(points),
+        { LossWinProbability: { } probability } => FormatWinProbabilityCost(probability),
+        { PositionWinProbability: not null } => string.Empty,
+        not null => CostUnavailableText,
+        null when _isEvaluating => EvaluatingText,
+        _ => string.Empty
     };
 
-    /// <summary>Оценка позиции после хода в процентах от 0 до 100; 0 — оценка недоступна.</summary>
-    public int PositionScorePercent => _cost?.PositionWinProbability is { } win
+    /// <summary>Пояснение к «Цене хода»: показывается, только когда есть число цены.</summary>
+    public string CostHintText => CostHint;
+
+    /// <summary>Пояснение к оценке позиции: показывается вместе с полосой оценки.</summary>
+    public string AssessmentHintText => AssessmentHint;
+
+    /// <summary>Оценка позиции после хода в процентах от 0 до 100; <c>null</c> — оценки нет.</summary>
+    public int? PositionScorePercent => _cost?.PositionWinProbability is { } win
         ? (int)Math.Round(Math.Clamp(win, 0.0, 1.0) * 100.0, MidpointRounding.AwayFromZero)
-        : 0;
+        : null;
+
+    /// <summary>Значение полосы оценки от 0 до 100 для привязки <c>ProgressBar</c>; без оценки — 0.</summary>
+    public double PositionScoreValue => PositionScorePercent ?? 0;
 
     /// <summary>Есть ли оценка позиции для постоянной полосы.</summary>
     public bool HasPositionScore => _cost?.PositionWinProbability is not null;
 
     /// <summary>
-    /// Подпись полосы оценки по макету: «Оценка позиции 72% · ход 18 из 25» или прочерк,
-    /// когда оценщика нет.
+    /// Подпись полосы оценки: «Оценка хода 18 из 25 · 54% за чёрных» или пустая, когда оценки нет.
     /// </summary>
-    public string PositionAssessmentText => HasPositionScore
-        ? $"Оценка позиции {PositionScorePercent}% · ход {MoveNumber} из {MoveCount}"
-        : $"Оценка позиции — · ход {MoveNumber} из {MoveCount}";
+    /// <remarks>
+    /// Номер хода берётся из самой цены (<c>MoveNumber + 1</c>): подпись обязана относиться
+    /// к тому же ходу, который оценён, а не к счётчику разбора. Процент — вероятность победы
+    /// стороны, сделавшей ход; поэтому сторона названа словами.
+    /// </remarks>
+    public string PositionAssessmentText => _cost is { PositionWinProbability: not null } cost
+        ? $"Оценка хода {cost.MoveNumber + 1} из {MoveCount} · {PositionScorePercent ?? 0}% {SideInWords(cost.PlayedMove.Color)}"
+        : string.Empty;
+
+    /// <summary>Есть подпись оценки для показа в панели.</summary>
+    public bool HasAssessmentText => PositionAssessmentText.Length > 0;
 
     /// <summary>Идёт фоновая оценка хода.</summary>
     public bool IsEvaluating => _isEvaluating;
@@ -374,6 +405,8 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// в очках не считается, но лучший ход политики остаётся полезным (C2).
     /// </remarks>
     public string BestMoveText => _cost is { BestMove: { } move }
+        && move.Type is not null
+        && move.Type == MoveType.Play
         ? $"Лучший ход {DescribeMove(move)}"
         : string.Empty;
 
@@ -390,7 +423,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _session.ExpensiveCosts(ExpensiveThresholdPoints)
             // ExpensiveCosts отбирает только ходы с числом в очках: строки по вероятности
             // победы здесь нет и не появится без смены порога (ревью фазы C).
-            .Select(static cost => $"{DescribeMove(cost.PlayedMove)} (−{FormatNumber(cost.LossPoints!.Value)})")
+            .Select(static cost => $"{DescribeMove(cost.PlayedMove)} (−{FormatNumber(Math.Abs(cost.LossPoints!.Value))} очка)")
             .ToList()
             .AsReadOnly();
 
@@ -407,6 +440,55 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// <returns>Строка вида «12,4».</returns>
     private static string FormatNumber(double value) =>
         value.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    /// <summary>Форматирует число с двумя знаками после запятой: для малых долей процента.</summary>
+    /// <param name="value">Число.</param>
+    /// <returns>Строка вида «0,04».</returns>
+    private static string FormatNumber2(double value) =>
+        value.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    /// <summary>Собирает строку «Цена хода» по потере в очках.</summary>
+    /// <param name="points">Потеря в очках: положительная — сыгранный ход хуже лучшего.</param>
+    /// <returns>Текст для панели разбора.</returns>
+    private static string FormatPointsCost(double points)
+    {
+        if (Math.Abs(points) < 0.05)
+        {
+            return "Цена хода: 0,0 — ход оптимален";
+        }
+
+        return points < 0
+            ? $"Цена хода: +{FormatNumber(Math.Abs(points))} очка"
+            : $"Цена хода: {FormatNumber(points)} очка";
+    }
+
+    /// <summary>Собирает строку «Цена хода» по потере вероятности победы.</summary>
+    /// <param name="probability">Потеря доли вероятности победы от 0 до 1.</param>
+    /// <returns>Текст для панели разбора.</returns>
+    private static string FormatWinProbabilityCost(double probability)
+    {
+        var percent = probability * 100;
+
+        if (Math.Abs(percent) < 0.005)
+        {
+            return "Цена хода: без потерь";
+        }
+
+        var number = Math.Abs(percent) < 0.1 ? FormatNumber2(Math.Abs(percent)) : FormatNumber(Math.Abs(percent));
+
+        return percent < 0
+            ? $"Цена хода: +{number}% — шансы на победу выросли"
+            : $"Цена хода: {number}% — потеря шансов на победу";
+    }
+
+    /// <summary>Называет сторону, чьи шансы на победу показывает оценка.</summary>
+    /// <param name="color">Цвет стороны, сделавшей оценённый ход.</param>
+    /// <returns>«за чёрных», «за белых» или нейтральная формулировка.</returns>
+    private static string SideInWords(StoneColor? color) => color == StoneColor.Black
+        ? "за чёрных"
+        : color == StoneColor.White
+            ? "за белых"
+            : "за сторону, сделавшую ход";
 
     /// <summary>Описывает ход словами: координата точки, «пас» или имя другого типа хода.</summary>
     /// <param name="move">Ход партии.</param>
@@ -1056,8 +1138,12 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpensiveMovesText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasExpensiveMoves)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PositionScorePercent)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PositionScoreValue)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasPositionScore)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PositionAssessmentText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasAssessmentText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CostHintText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AssessmentHintText)));
     }
 
     /// <summary>Приёмник прогресса без контекста синхронизации: обновляет модель сразу.</summary>

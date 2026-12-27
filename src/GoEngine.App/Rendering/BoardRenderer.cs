@@ -1046,27 +1046,30 @@ public static class BoardRenderer
     private static void DrawGrid(SKCanvas canvas, BoardSize size, BoardGeometry geometry, RenderResources resources)
     {
         var last = size.Value - 1;
-        var start = geometry.Center(0);
-        var end = geometry.Center(last);
+        var startX = geometry.CenterX(0);
+        var endX = geometry.CenterX(last);
+        var startY = geometry.CenterY(0);
+        var endY = geometry.CenterY(last);
 
         for (var index = 0; index < size.Value; index++)
         {
-            var offset = geometry.Center(index);
+            var offsetX = geometry.CenterX(index);
+            var offsetY = geometry.CenterY(index);
 
             canvas.DrawLine(
-                start + GridHighlightOffset,
-                offset + GridHighlightOffset,
-                end + GridHighlightOffset,
-                offset + GridHighlightOffset,
+                startX + GridHighlightOffset,
+                offsetY + GridHighlightOffset,
+                endX + GridHighlightOffset,
+                offsetY + GridHighlightOffset,
                 resources.GridHighlightPaint);
             canvas.DrawLine(
-                offset + GridHighlightOffset,
-                start + GridHighlightOffset,
-                offset + GridHighlightOffset,
-                end + GridHighlightOffset,
+                offsetX + GridHighlightOffset,
+                startY + GridHighlightOffset,
+                offsetX + GridHighlightOffset,
+                endY + GridHighlightOffset,
                 resources.GridHighlightPaint);
-            canvas.DrawLine(start, offset, end, offset, resources.GridPaint);
-            canvas.DrawLine(offset, start, offset, end, resources.GridPaint);
+            canvas.DrawLine(startX, offsetY, endX, offsetY, resources.GridPaint);
+            canvas.DrawLine(offsetX, startY, offsetX, endY, resources.GridPaint);
         }
     }
 
@@ -1084,9 +1087,12 @@ public static class BoardRenderer
     private static void DrawCoordinates(SKCanvas canvas, BoardSize size, BoardGeometry geometry, BoardPalette palette)
     {
         var textSize = Math.Max(8f, geometry.Cell * CoordinateSizeRatio);
-        var first = geometry.Center(0);
-        var last = geometry.Center(size.Value - 1);
-        var gap = geometry.Origin / 2;
+        var firstX = geometry.CenterX(0);
+        var lastX = geometry.CenterX(size.Value - 1);
+        var firstY = geometry.CenterY(0);
+        var lastY = geometry.CenterY(size.Value - 1);
+        var gapX = geometry.OriginX / 2;
+        var gapY = geometry.OriginY / 2;
         var baseline = textSize * CoordinateBaselineRatio;
 
         using var font = new SKFont(SKTypeface.Default, textSize);
@@ -1116,14 +1122,15 @@ public static class BoardRenderer
 
         for (var index = 0; index < size.Value; index++)
         {
-            var center = geometry.Center(index);
+            var centerX = geometry.CenterX(index);
+            var centerY = geometry.CenterY(index);
             var letter = ColumnLetters[index].ToString();
             var number = (index + 1).ToString(CultureInfo.InvariantCulture);
 
-            Label(letter, center, first - gap + baseline);
-            Label(letter, center, last + gap + baseline);
-            Label(number, first - gap, center + baseline);
-            Label(number, last + gap, center + baseline);
+            Label(letter, centerX, firstY - gapY + baseline);
+            Label(letter, centerX, lastY + gapY + baseline);
+            Label(number, firstX - gapX, centerY + baseline);
+            Label(number, lastX + gapX, centerY + baseline);
         }
     }
 
@@ -1161,7 +1168,7 @@ public static class BoardRenderer
     {
         foreach (var (column, line) in StarPoints(size))
         {
-            var center = new SKPoint(geometry.Center(column), geometry.Center(line));
+            var center = new SKPoint(geometry.CenterX(column), geometry.CenterY(line));
 
             canvas.DrawCircle(center, StarRadius, resources.StarPaint);
             canvas.DrawCircle(

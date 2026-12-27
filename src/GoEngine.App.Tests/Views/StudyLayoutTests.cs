@@ -131,10 +131,56 @@ public sealed class StudyLayoutTests
         Assert.DoesNotContain(AllTexts(view), text => text.StartsWith("Партия №", StringComparison.Ordinal));
 
         var bar = view.FindControl<ProgressBar>("CostProgress")!;
-        Assert.True(bar.IsVisible);
-        Assert.Equal(0d, bar.Value);
+        Assert.False(bar.IsVisible);
         Assert.Equal(model.PositionAssessmentText, view.FindControl<TextBlock>("AssessmentText")!.Text);
-        Assert.StartsWith("Оценка позиции ", view.FindControl<TextBlock>("AssessmentText")!.Text);
+        Assert.Equal(string.Empty, view.FindControl<TextBlock>("AssessmentText")!.Text);
+    }
+
+    [Theory]
+    [InlineData(920, 720)]
+    [InlineData(380, 780)]
+    public void Доска_Обучения_Стоит_По_Центру_Своей_Области_Без_Правой_Полосы(double width, double height)
+    {
+        var views = new UserControl[]
+        {
+            new ReviewView(new ReviewViewModel()),
+            new LessonView(new LessonViewModel())
+        };
+
+        foreach (var view in views)
+        {
+            Arrange(view, width, height);
+
+            var layout = view.FindControl<Grid>("Layout")!;
+            var board = view.FindControl<GoEngine.App.Controls.BoardControl>("Board")!;
+            var panel = view.FindControl<Border>("Panel")!;
+            var narrow = width < GoEngine.App.Services.BoardLayoutRules.NarrowWidth;
+
+            Assert.True(board.Bounds.Width > 100, $"{view.GetType().Name}: доска не разложена");
+            Assert.Equal(board.Bounds.Width, board.Bounds.Height, 1);
+
+            var left = board.Bounds.Left;
+            var right = narrow
+                ? layout.Bounds.Width - board.Bounds.Right
+                : panel.Bounds.Left - board.Bounds.Right;
+
+            Assert.True(
+                Math.Abs(left - right) <= 1.5,
+                $"{view.GetType().Name} {width:F0}×{height:F0}: слева {left:F1}, справа {right:F1}");
+        }
+    }
+
+    [Fact]
+    public void Доска_Компакта_Квадратная_И_Не_Растянута_На_Ширину()
+    {
+        var view = new ReviewView(new ReviewViewModel());
+
+        Arrange(view, 380, 780);
+
+        var board = view.FindControl<GoEngine.App.Controls.BoardControl>("Board")!;
+
+        Assert.Equal(board.Bounds.Width, board.Bounds.Height, 1);
+        Assert.True(board.Bounds.Width <= 380, "доска шире экрана");
     }
 
     [Fact]
@@ -233,15 +279,24 @@ public sealed class StudyLayoutTests
     /// не создаётся, и вложенные элементы остаются нулевого размера — проверка «сколько места
     /// занимает управление» превратилась бы в проверку нулей (проверено прогоном).
     /// </remarks>
-    private static void Arrange(UserControl view)
-    {
-        view.Measure(new Size(380, 780));
-        view.Arrange(new Rect(0, 0, 380, 780));
+    private static void Arrange(UserControl view) => Arrange(view, 380, 780);
 
-        if (view.Content is Control content)
+    /// <summary>Укладывает вид в заданный размер за два прохода, как окно после смены размера.</summary>
+    /// <param name="view">Вид раздела.</param>
+    /// <param name="width">Ширина вида.</param>
+    /// <param name="height">Высота вида.</param>
+    private static void Arrange(UserControl view, double width, double height)
+    {
+        for (var pass = 0; pass < 2; pass++)
         {
-            content.Measure(new Size(380, 780));
-            content.Arrange(new Rect(0, 0, 380, 780));
+            view.Measure(new Size(width, height));
+            view.Arrange(new Rect(0, 0, width, height));
+
+            if (view.Content is Control content)
+            {
+                content.Measure(new Size(width, height));
+                content.Arrange(new Rect(0, 0, width, height));
+            }
         }
     }
 }

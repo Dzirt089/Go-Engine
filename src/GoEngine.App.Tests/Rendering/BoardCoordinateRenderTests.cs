@@ -95,7 +95,7 @@ public sealed class BoardCoordinateRenderTests
     {
         var geometry = BoardGeometry.Fit(board.Size, CanvasSize, CanvasSize);
         var textSize = Math.Max(8f, geometry.Cell * BoardRenderer.CoordinateSizeRatio);
-        var centre = new SKPoint(geometry.Center(column), geometry.Center(0) - (geometry.Origin / 2));
+        var centre = new SKPoint(geometry.CenterX(column), geometry.CenterY(0) - (geometry.OriginY / 2));
 
         return BoardRenderer.CoordinatePlateRect(letter, textSize, centre);
     }

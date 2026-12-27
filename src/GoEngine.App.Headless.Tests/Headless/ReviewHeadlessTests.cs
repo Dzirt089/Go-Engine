@@ -54,8 +54,11 @@ public sealed class ReviewHeadlessTests
 
                 Assert.True(costText.IsVisible, "строка цены не видна после расчёта");
                 Assert.Equal(model.CostText, costText.Text);
-                Assert.StartsWith("Цена хода ", costText.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.StartsWith("Цена хода: ", costText.Text ?? string.Empty, StringComparison.Ordinal);
                 Assert.Equal(model.PositionAssessmentText, view.FindControl<TextBlock>("AssessmentText")!.Text);
+                Assert.True(view.FindControl<ProgressBar>("CostProgress")!.IsVisible, "полоса оценки скрыта при живой оценке");
+                Assert.True(view.FindControl<TextBlock>("CostHintText")!.IsVisible, "пояснение к цене скрыто");
+                Assert.True(view.FindControl<TextBlock>("AssessmentHintText")!.IsVisible, "пояснение к оценке скрыто");
             }
             finally
             {

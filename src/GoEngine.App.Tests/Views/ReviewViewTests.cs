@@ -73,16 +73,28 @@ public sealed class ReviewViewTests
     }
 
     [Fact]
-    public void Разбор_Показывает_Форматы_Цены_И_Постоянную_Полосу_Оценки()
+    public void Разбор_Прячет_Пустую_Полосу_Оценки_И_Показывает_Пояснения()
     {
         var view = new ReviewView(new ReviewViewModel());
         var model = view.ViewModel;
 
-        Assert.Equal("Оценка позиции — · ход 0 из " + model.MoveCount, model.PositionAssessmentText);
+        Assert.Equal(string.Empty, model.PositionAssessmentText);
         Assert.NotNull(view.FindControl<ProgressBar>("CostProgress"));
-        Assert.True(view.FindControl<ProgressBar>("CostProgress")!.IsVisible);
+        Assert.False(view.FindControl<ProgressBar>("CostProgress")!.IsVisible, "пустая полоса 0% не должна показываться");
         Assert.NotNull(view.FindControl<TextBlock>("AssessmentText"));
+        Assert.False(view.FindControl<TextBlock>("AssessmentText")!.IsVisible);
         Assert.NotNull(view.FindControl<TextBlock>("ExpensiveMovesText"));
+        Assert.False(view.FindControl<TextBlock>("CostTextBlock")!.IsVisible);
+
+        var costHint = view.FindControl<TextBlock>("CostHintText");
+        var assessmentHint = view.FindControl<TextBlock>("AssessmentHintText");
+
+        Assert.NotNull(costHint);
+        Assert.NotNull(assessmentHint);
+        Assert.Equal(model.CostHintText, costHint!.Text);
+        Assert.Equal(model.AssessmentHintText, assessmentHint!.Text);
+        Assert.False(costHint.IsVisible);
+        Assert.False(assessmentHint.IsVisible);
     }
 
     [Fact]

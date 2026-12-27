@@ -95,4 +95,40 @@ public sealed class BoardGeometryTapTests
             }
         }
     }
+
+    /// <summary>В неквадратной области сетка по центру контрола, поля слева/справа и сверху/снизу равны.</summary>
+    [Theory]
+    [InlineData(600f, 300f)]
+    [InlineData(300f, 600f)]
+    [InlineData(420f, 280f)]
+    public void Неквадратная_Область_Центрирует_Сетку_По_Обеим_Осям(float width, float height)
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, width, height);
+        var first = geometry.Pixel(new Point(0, 0));
+        var last = geometry.Pixel(new Point(8, 8));
+
+        Assert.Equal(width / 2f, (first.X + last.X) / 2f, 2);
+        Assert.Equal(height / 2f, (first.Y + last.Y) / 2f, 2);
+        Assert.Equal(first.X, width - last.X, 2);
+        Assert.Equal(first.Y, height - last.Y, 2);
+        Assert.Equal(geometry.CenterX(0), first.X, 3);
+        Assert.Equal(geometry.CenterY(0), first.Y, 3);
+    }
+
+    /// <summary>Тапы и ближайшая точка в неквадратной области совпадают с отрисованными пересечениями.</summary>
+    [Theory]
+    [InlineData(600f, 300f)]
+    [InlineData(300f, 600f)]
+    public void Неквадратная_Область_Тапы_Попадают_В_Те_Же_Клетки(float width, float height)
+    {
+        var geometry = BoardGeometry.Fit(BoardSize.Size9, width, height);
+
+        foreach (var point in new Board(BoardSize.Size9).AllPoints())
+        {
+            var pixel = geometry.Pixel(point);
+
+            Assert.Equal(point, geometry.PointAt(pixel.X, pixel.Y));
+            Assert.Equal(point, geometry.NearestPoint(pixel.X, pixel.Y));
+        }
+    }
 }

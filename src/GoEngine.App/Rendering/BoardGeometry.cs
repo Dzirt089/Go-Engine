@@ -29,11 +29,12 @@ public readonly record struct BoardGeometry
     /// </remarks>
     public const float TapToleranceRatio = 1f / 3f;
 
-    private BoardGeometry(BoardSize size, float cell, float origin)
+    private BoardGeometry(BoardSize size, float cell, float originX, float originY)
     {
         Size = size;
         Cell = cell;
-        Origin = origin;
+        OriginX = originX;
+        OriginY = originY;
     }
 
     /// <summary>Размер доски.</summary>
@@ -42,8 +43,15 @@ public readonly record struct BoardGeometry
     /// <summary>Расстояние между линиями сетки в пикселях.</summary>
     public float Cell { get; }
 
-    /// <summary>Координата первой линии сетки в пикселях.</summary>
-    public float Origin { get; }
+    /// <summary>Горизонтальная координата первой линии сетки в пикселях.</summary>
+    /// <remarks>
+    /// Оси раздельные: на неквадратной области сетка центрируется по каждой оси отдельно,
+    /// иначе при общем <c>Origin = min(...)</c> поле и подсветка уезжают влево/вверх.
+    /// </remarks>
+    public float OriginX { get; }
+
+    /// <summary>Вертикальная координата первой линии сетки в пикселях.</summary>
+    public float OriginY { get; }
 
     /// <summary>Радиус камня в пикселях.</summary>
     public float StoneRadius => Cell * StoneRadiusRatio;
@@ -53,28 +61,38 @@ public readonly record struct BoardGeometry
     /// <param name="width">Ширина области в пикселях.</param>
     /// <param name="height">Высота области в пикселях.</param>
     /// <returns>Геометрия доски.</returns>
+    /// <remarks>
+    /// Сторона сетки считается по меньшей стороне области, а поля по каждой оси свои: на широкой
+    /// области сетка центрируется по горизонтали, на высокой — по вертикали. Общий сдвиг по
+    /// меньшей оси прижимал доску к левому/верхнему краю и оставлял пустую полосу справа/снизу.
+    /// </remarks>
     public static BoardGeometry Fit(BoardSize size, float width, float height)
     {
         var side = Math.Min(width, height);
         var margin = side * MarginRatio;
         var cell = (side - (2 * margin)) / (size.Value - 1);
+        var gridSide = cell * (size.Value - 1);
 
-        // Сетка центрируется по меньшей стороне области, поэтому доска не «уезжает» при вытянутом окне.
-        var originX = (width - (cell * (size.Value - 1))) / 2;
-        var originY = (height - (cell * (size.Value - 1))) / 2;
+        var originX = (width - gridSide) / 2;
+        var originY = (height - gridSide) / 2;
 
-        return new BoardGeometry(size, cell, Math.Min(originX, originY));
+        return new BoardGeometry(size, cell, originX, originY);
     }
 
-    /// <summary>Возвращает координату линии сетки в пикселях.</summary>
+    /// <summary>Возвращает горизонтальную координату линии сетки в пикселях.</summary>
     /// <param name="line">Номер линии от 0.</param>
-    /// <returns>Пиксельная координата линии.</returns>
-    public float Center(int line) => Origin + (Cell * line);
+    /// <returns>Пиксельная координата линии по горизонтали.</returns>
+    public float CenterX(int line) => OriginX + (Cell * line);
+
+    /// <summary>Возвращает вертикальную координату линии сетки в пикселях.</summary>
+    /// <param name="line">Номер линии от 0.</param>
+    /// <returns>Пиксельная координата линии по вертикали.</returns>
+    public float CenterY(int line) => OriginY + (Cell * line);
 
     /// <summary>Возвращает центр точки доски в пикселях.</summary>
     /// <param name="point">Точка доски.</param>
     /// <returns>Пиксельные координаты центра.</returns>
-    public SKPoint Pixel(Point point) => new(Center(point.X), Center(point.Y));
+    public SKPoint Pixel(Point point) => new(CenterX(point.X), CenterY(point.Y));
 
     /// <summary>Переводит пиксельные координаты в точку доски.</summary>
     /// <param name="x">Координата по горизонтали в пикселях.</param>
@@ -87,8 +105,8 @@ public readonly record struct BoardGeometry
     /// </remarks>
     public Point? PointAt(float x, float y)
     {
-        var column = MathF.Round((x - Origin) / Cell);
-        var line = MathF.Round((y - Origin) / Cell);
+        var column = MathF.Round((x - OriginX) / Cell);
+        var line = MathF.Round((y - OriginY) / Cell);
 
         if (column < 0 || column >= Size.Value || line < 0 || line >= Size.Value)
         {
@@ -97,7 +115,7 @@ public readonly record struct BoardGeometry
 
         var tolerance = Cell * TapToleranceRatio;
 
-        if (Math.Abs(x - Center((int)column)) > tolerance || Math.Abs(y - Center((int)line)) > tolerance)
+        if (Math.Abs(x - CenterX((int)column)) > tolerance || Math.Abs(y - CenterY((int)line)) > tolerance)
         {
             return null;
         }
@@ -118,8 +136,8 @@ public readonly record struct BoardGeometry
     public Point NearestPoint(float x, float y)
     {
         var last = Size.Value - 1;
-        var column = Math.Clamp((int)MathF.Round((x - Origin) / Cell), 0, last);
-        var line = Math.Clamp((int)MathF.Round((y - Origin) / Cell), 0, last);
+        var column = Math.Clamp((int)MathF.Round((x - OriginX) / Cell), 0, last);
+        var line = Math.Clamp((int)MathF.Round((y - OriginY) / Cell), 0, last);
 
         return new Point((byte)column, (byte)line);
     }

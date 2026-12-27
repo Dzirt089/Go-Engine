@@ -160,6 +160,26 @@ public sealed class BoardPaletteTests
             "метка мёртвого камня сливается с белым камнем");
     }
 
+    /// <summary>Чёрный камень в «Обсидиане» обязан читаться на тёмном поле, а не сливаться с ним.</summary>
+    [Fact]
+    public void Обсидиан_Чёрный_Камень_Контрастен_Полю()
+    {
+        var palette = BoardPalettes.Obsidian;
+        var delta = Math.Max(
+            Math.Max(Math.Abs(palette.Board.Red - palette.BlackCore.Red), Math.Abs(palette.Board.Green - palette.BlackCore.Green)),
+            Math.Abs(palette.Board.Blue - palette.BlackCore.Blue));
+
+        Assert.True(delta >= 24, $"чёрный камень сливается с полем: перепад {delta}");
+        Assert.True(
+            ContrastRatio(palette.Board, palette.BlackCore) >= 1.2,
+            $"контраст чёрного камня к полю {ContrastRatio(palette.Board, palette.BlackCore):F2} меньше 1,2");
+        var rimDelta = Math.Max(
+            Math.Max(Math.Abs(palette.Board.Red - palette.BlackRim.Red), Math.Abs(palette.Board.Green - palette.BlackRim.Green)),
+            Math.Abs(palette.Board.Blue - palette.BlackRim.Blue));
+
+        Assert.True(rimDelta >= 24, $"контур чёрного камня сливается с тёмным полем: перепад {rimDelta}");
+    }
+
     [Theory]
     [MemberData(nameof(Palettes))]
     public void Надпись_Значка_Светлая_И_Контрастна_Кругу(BoardPalette palette)

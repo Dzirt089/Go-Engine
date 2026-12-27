@@ -263,7 +263,7 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => model.Cost is not null, "цена по вероятности победы не посчиталась");
 
             Assert.True(model.HasCost, model.CostText);
-            Assert.Equal("Цена хода 40,0%", model.CostText);
+            Assert.Equal("Цена хода: 40,0% — потеря шансов на победу", model.CostText);
             Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
         }
         finally
@@ -416,8 +416,10 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась после «Далее»");
 
             Assert.True(model.HasCost, model.CostText);
-            Assert.Equal("Цена хода 18,0", model.CostText);
-            Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
+            Assert.Equal("Цена хода: 18,0 очка", model.CostText);
+            Assert.Contains("очк", model.CostText, StringComparison.Ordinal);
+            Assert.True(model.HasPositionScore);
+            Assert.Equal("Оценка хода 1 из 2 · 50% за чёрных", model.PositionAssessmentText);
         }
         finally
         {
@@ -425,9 +427,9 @@ public sealed class ReviewViewModelTests
         }
     }
 
-    /// <summary>Лучший ход-пас показывается в панели цены словом «пас».</summary>
+    /// <summary>Пас не показывается как лучший ход: строка лучшего хода скрывается.</summary>
     [Fact]
-    public async Task Лучший_ход_пас_показывается_словом()
+    public async Task Лучший_ход_пас_скрывает_строку()
     {
         var previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
@@ -439,29 +441,8 @@ public sealed class ReviewViewModelTests
             model.Next();
             await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
 
-            Assert.Equal("Лучший ход пас", model.BestMoveText);
-        }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(previous);
-        }
-    }
-
-    /// <summary>При лучшем ходе-пасе панель цены знает, что есть что показать.</summary>
-    [Fact]
-    public async Task Лучший_ход_пас_доступен_для_показа()
-    {
-        var previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(null);
-
-        try
-        {
-            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator(preferPass: true));
-
-            model.Next();
-            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
-
-            Assert.True(model.HasBestMove);
+            Assert.Equal(string.Empty, model.BestMoveText);
+            Assert.False(model.HasBestMove);
         }
         finally
         {
@@ -513,9 +494,9 @@ public sealed class ReviewViewModelTests
         }
     }
 
-    /// <summary>На 9×9 с оценщиком число недоступно, но лучший ход политики показывается.</summary>
+    /// <summary>На 9×9 с оценщиком цена хода скрыта, но оценка позиции и лучший ход показаны.</summary>
     [Fact]
-    public async Task Девять_на_девять_с_оценщиком_показывает_недоступность_и_лучший_ход()
+    public async Task Девять_на_девять_с_оценщиком_показывает_оценку_позиции_без_цены_хода()
     {
         var previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
@@ -530,8 +511,12 @@ public sealed class ReviewViewModelTests
                 () => model.Cost is not null && !model.IsEvaluating,
                 "оценка на 9×9 не завершилась");
 
-            Assert.True(model.ShowsCost);
-            Assert.Equal(ReviewViewModel.CostUnavailableText, model.CostText);
+            Assert.False(model.ShowsCost);
+            Assert.Equal(string.Empty, model.CostText);
+            Assert.False(model.HasCost);
+            Assert.True(model.HasPositionScore);
+            Assert.Equal(50, model.PositionScorePercent);
+            Assert.Equal("Оценка хода 1 из 2 · 50% за чёрных", model.PositionAssessmentText);
             Assert.True(model.HasBestMove);
         }
         finally
@@ -700,10 +685,10 @@ public sealed class ReviewViewModelTests
             Assert.Equal(0, expensive.ExpensiveMoves[0].MoveNumber);
             Assert.True(expensive.ExpensiveMoves[0].LossPoints >= ReviewViewModel.ExpensiveThresholdPoints);
             Assert.Single(expensive.ExpensiveMoveLines);
-            Assert.Equal("D4 (−18,0)", expensive.ExpensiveMoveLines[0]);
-            Assert.Equal("Дорогие ходы: D4 (−18,0)", expensive.ExpensiveMovesText);
+            Assert.Equal("D4 (−18,0 очка)", expensive.ExpensiveMoveLines[0]);
+            Assert.Equal("Дорогие ходы: D4 (−18,0 очка)", expensive.ExpensiveMovesText);
             Assert.Equal(50, expensive.PositionScorePercent);
-            Assert.Equal("Оценка позиции 50% · ход 1 из 2", expensive.PositionAssessmentText);
+            Assert.Equal("Оценка хода 1 из 2 · 50% за чёрных", expensive.PositionAssessmentText);
 
             var cheap = new ReviewViewModel([TestGame()], null, new FlatEvaluator());
 
@@ -711,6 +696,8 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => cheap.Cost is not null, "цена хода без потери не посчиталась");
 
             Assert.True(cheap.HasCost);
+            Assert.Equal("Цена хода: 0,0 — ход оптимален", cheap.CostText);
+            Assert.DoesNotContain("0,0%", cheap.CostText, StringComparison.Ordinal);
             Assert.Empty(cheap.ExpensiveMoves);
             Assert.False(cheap.HasExpensiveMoves);
         }
@@ -718,6 +705,141 @@ public sealed class ReviewViewModelTests
         {
             SynchronizationContext.SetSynchronizationContext(previous);
         }
+    }
+
+    /// <summary>Без оценки полоса скрыта, процента нет и подписи пусты.</summary>
+    [Fact]
+    public void Начало_разбора_без_оценки_не_показывает_ноль_процентов()
+    {
+        var model = new ReviewViewModel([TestGame()], null, null);
+
+        Assert.False(model.HasCost);
+        Assert.False(model.HasPositionScore);
+        Assert.Null(model.PositionScorePercent);
+        Assert.False(model.ShowsCost);
+        Assert.Equal(string.Empty, model.CostText);
+        Assert.Equal(string.Empty, model.PositionAssessmentText);
+        Assert.False(model.HasAssessmentText);
+    }
+
+    /// <summary>Оценка называет сторону и 1-базовый номер реально оценённого хода.</summary>
+    [Fact]
+    public async Task Оценка_хода_называет_сторону_и_номер_хода()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new LeadEvaluator());
+
+            model.Next();
+            await WaitAsync(
+                () => model.Cost is not null && !model.IsEvaluating,
+                "оценка первого хода не завершилась");
+
+            Assert.Equal("Оценка хода 1 из 2 · 50% за чёрных", model.PositionAssessmentText);
+            Assert.Equal(0, model.Cost!.Value.MoveNumber);
+
+            model.Next();
+            await WaitAsync(
+                () => model.Cost?.MoveNumber == 1 && !model.IsEvaluating,
+                "оценка второго хода не завершилась");
+
+            Assert.Equal("Оценка хода 2 из 2 · 50% за белых", model.PositionAssessmentText);
+            Assert.Equal(1, model.Cost!.Value.MoveNumber);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Отрицательная потеря показывается как прирост со знаком плюс, а не «-6,0».</summary>
+    [Fact]
+    public async Task Отрицательная_потеря_очков_показывается_со_знаком_плюс()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new FirstPointEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.Equal(-6.0, model.Cost!.Value.LossPoints);
+            Assert.True(model.HasCost);
+            Assert.Equal("Цена хода: +6,0 очка", model.CostText);
+            Assert.DoesNotContain("-6", model.CostText, StringComparison.Ordinal);
+            Assert.DoesNotContain("-0,0", model.CostText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Малая потеря шансов на победу не схлопывается в «0,0%».</summary>
+    [Fact]
+    public async Task Малая_потеря_вероятности_показывается_с_двумя_знаками()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new TinyLossEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.True(model.HasCost);
+            Assert.Equal("Цена хода: 0,04% — потеря шансов на победу", model.CostText);
+            Assert.DoesNotContain("0,0%", model.CostText, StringComparison.Ordinal);
+            Assert.DoesNotContain("очк", model.CostText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Нулевая потеря шансов на победу — «без потерь», а не «Цена хода 0,0%».</summary>
+    [Fact]
+    public async Task Нулевая_потеря_вероятности_показывается_без_потерь()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            var model = new ReviewViewModel([TestGame()], null, new FlatWinProbabilityEvaluator());
+
+            model.Next();
+            await WaitAsync(() => model.Cost is not null, "цена хода не посчиталась");
+
+            Assert.True(model.HasCost);
+            Assert.Equal("Цена хода: без потерь", model.CostText);
+            Assert.DoesNotContain("0,0%", model.CostText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>Поясняющие подписи к цене и оценке — короткие и на русском.</summary>
+    [Fact]
+    public void Подписи_поясняют_цену_хода_и_оценку()
+    {
+        var model = new ReviewViewModel([TestGame()], null, null);
+
+        Assert.Contains("хуже лучшего", model.CostHintText, StringComparison.Ordinal);
+        Assert.Contains("меньше — лучше", model.CostHintText, StringComparison.Ordinal);
+        Assert.Contains("вероятность победы", model.AssessmentHintText, StringComparison.Ordinal);
+        Assert.Contains("ИИ", model.AssessmentHintText, StringComparison.Ordinal);
     }
 
     /// <summary>Ждёт выполнения условия, уступая планировщику, без привязки к реальному времени.</summary>
@@ -905,6 +1027,80 @@ public sealed class ReviewViewModelTests
             policy[area - 1] = 1.0;
 
             return new PositionEvaluation(policy, 0.5, area, 0.0);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик с политикой на (0,0): сыгранный ход лучше «лучшего» по политике, потеря отрицательна.</summary>
+    private sealed class FirstPointEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[0] = 1.0;
+
+            var blackLead = 0.0;
+
+            for (var y = 0; y < board.Size.Value; y++)
+            {
+                for (var x = 0; x < board.Size.Value; x++)
+                {
+                    var stone = board.At(new Point((byte)x, (byte)y));
+
+                    if (stone == StoneColor.Black)
+                    {
+                        blackLead += x + y;
+                    }
+                    else if (stone == StoneColor.White)
+                    {
+                        blackLead -= x + y;
+                    }
+                }
+            }
+
+            var lead = toMove == StoneColor.White ? -blackLead : blackLead;
+
+            return new PositionEvaluation(policy, 0.5, area, lead);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик без ScoreLead: потеря вероятности 0,0004 доли (0,04 процентного пункта).</summary>
+    private sealed class TinyLossEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            var win = board.At(new Point(3, 3)) == StoneColor.Black ? 0.5004 : 0.5;
+
+            return new PositionEvaluation(policy, win, area, null);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
+
+    /// <summary>Оценщик без ScoreLead с постоянной вероятностью 0,5: потеря равна нулю.</summary>
+    private sealed class FlatWinProbabilityEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[area - 1] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area, null);
         }
 
         /// <inheritdoc />

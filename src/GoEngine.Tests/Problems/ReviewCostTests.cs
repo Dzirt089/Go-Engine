@@ -60,9 +60,9 @@ public sealed class ReviewCostTests
         Assert.Equal(calls, evaluator.Calls);
     }
 
-    /// <summary>На 9×9 сеть не считает счёт: числа нет, «оценка недоступна».</summary>
+    /// <summary>На 9×9 очков нет, но оценка позиции есть: цена без чисел, но оценка доступна.</summary>
     [Fact]
-    public void Девять_на_девять_оценка_недоступна_без_числа()
+    public void Девять_на_девять_оценка_позиции_есть_цена_без_чисел()
     {
         var game = GameOn(BoardSize.Size9, Move.Play(new Point(5, 5), StoneColor.Black));
         var session = new ReviewSession(game, new WeightedEvaluator());
@@ -70,10 +70,29 @@ public sealed class ReviewCostTests
         var result = session.EvaluateCost(0);
 
         Assert.True(result.IsSuccess, result.Error);
-        Assert.False(result.Value.IsAvailable);
+        Assert.True(result.Value.IsAvailable);
         Assert.Null(result.Value.LossPoints);
         Assert.Null(result.Value.LossWinProbability);
+        Assert.Equal(0.5, result.Value.PositionWinProbability!.Value, 6);
         Assert.Null(result.Value.Comment);
+    }
+
+    /// <summary>Оценка позиции входит в доступность: «недоступно» при ней показывать нельзя.</summary>
+    [Fact]
+    public void Оценка_позиции_входит_в_IsAvailable()
+    {
+        var cost = new ReviewCost(
+            0,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            null,
+            null,
+            null)
+        {
+            PositionWinProbability = 0.62
+        };
+
+        Assert.True(cost.IsAvailable);
+        Assert.Null(cost.Comment);
     }
 
     /// <summary>Оценка позиции после хода: 9×9, 13×13 и 19×19 сверяются с вероятностью после хода.</summary>
@@ -276,6 +295,48 @@ public sealed class ReviewCostTests
 
         Assert.Equal("Лучший ход: E5; потеря: 12.5% вероятности победы", cost.Comment);
         Assert.DoesNotContain("очк", cost.Comment ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>Отрицательная потеря — прирост: без минуса и без «-0.0».</summary>
+    [Fact]
+    public void Комментарий_к_улучшению_показывает_прирост_а_не_минус()
+    {
+        var cost = new ReviewCost(
+            0,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White),
+            -3.0,
+            null);
+
+        Assert.Equal("Лучший ход: E5; прирост: 3.0 очка", cost.Comment);
+    }
+
+    /// <summary>Околонулевая потеря округляется в честный ноль без «-0.0».</summary>
+    [Fact]
+    public void Комментарий_к_нулевой_потере_без_минус_ноль()
+    {
+        var cost = new ReviewCost(
+            0,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White),
+            -0.001,
+            null);
+
+        Assert.Equal("Лучший ход: E5; потеря: 0.0 очка", cost.Comment);
+    }
+
+    /// <summary>Малая потеря вероятности не схлопывается в «0.0%».</summary>
+    [Fact]
+    public void Комментарий_к_малой_потере_вероятности_не_схлопывает_в_ноль()
+    {
+        var cost = new ReviewCost(
+            0,
+            Move.Play(new Point(3, 3), StoneColor.Black),
+            Move.Play(new Point(4, 4), StoneColor.White),
+            null,
+            0.0004);
+
+        Assert.Equal("Лучший ход: E5; потеря: 0.04% вероятности победы", cost.Comment);
     }
 
     /// <summary>

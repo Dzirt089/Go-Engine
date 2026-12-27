@@ -104,6 +104,25 @@ public sealed class DesktopLayoutTests
         Assert.True(panel.Bounds.Width >= BoardLayoutRules.MinimumDesktopPanelWidth, $"панель {panel.Bounds.Width:F0}");
     }
 
+    [Theory]
+    [InlineData(920, 720)]
+    public void Доска_Разбора_На_Компактном_Столе_По_Центру_Области(double width, double height)
+    {
+        var view = Arrange(new ReviewView(new ReviewViewModel()), width, height);
+        var layout = view.FindControl<Grid>("Layout")!;
+        var board = view.FindControl<GoEngine.App.Controls.BoardControl>("Board")!;
+        var panel = view.FindControl<Border>("Panel")!;
+
+        Assert.Equal(board.Bounds.Width, board.Bounds.Height, 1);
+
+        var left = board.Bounds.Left;
+        var right = panel.Bounds.Left - board.Bounds.Right;
+
+        Assert.True(
+            Math.Abs(left - right) <= 1.5,
+            $"доска не по центру области: слева {left:F1}, справа {right:F1} (ширина {layout.Bounds.Width:F0})");
+    }
+
     [Fact]
     public void Разделы_Раскладываются_Одним_Правилом()
     {

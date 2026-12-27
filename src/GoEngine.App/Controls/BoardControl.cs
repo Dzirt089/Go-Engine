@@ -740,11 +740,13 @@ public sealed class BoardControl : Control
 
         var geometry = BoardGeometry.Fit(board.Size, (float)Bounds.Width, (float)Bounds.Height);
         var half = geometry.Cell / 2f;
-        var first = geometry.Center(0);
-        var last = geometry.Center(board.Size.Value - 1);
+        var firstX = geometry.CenterX(0);
+        var firstY = geometry.CenterY(0);
+        var lastX = geometry.CenterX(board.Size.Value - 1);
+        var lastY = geometry.CenterY(board.Size.Value - 1);
 
-        if (position.X < first - half || position.Y < first - half
-            || position.X > last + half || position.Y > last + half)
+        if (position.X < firstX - half || position.Y < firstY - half
+            || position.X > lastX + half || position.Y > lastY + half)
         {
             return null;
         }

@@ -34,8 +34,14 @@ public readonly record struct ReviewCost(
     /// </summary>
     public double? PositionWinProbability { get; init; }
 
-    /// <summary>Оценка доступна: есть число в очках или по вероятности победы.</summary>
-    public bool IsAvailable => LossPoints.HasValue || LossWinProbability.HasValue;
+    /// <summary>
+    /// Оценка доступна: есть число в очках, потеря вероятности победы или хотя бы оценка позиции.
+    /// </summary>
+    /// <remarks>
+    /// На 9×9 сеть не считает счёт и потерю, но вероятность позиции после хода есть: считать
+    /// такую цену «недоступной» значило бы показывать «оценка недоступна» при живой оценке.
+    /// </remarks>
+    public bool IsAvailable => LossPoints.HasValue || LossWinProbability.HasValue || PositionWinProbability.HasValue;
 
     /// <summary>Комментарий к ходу для SGF с оценкой или <c>null</c>, если оценивать нечего.</summary>
     public string? Comment
@@ -51,16 +57,52 @@ public readonly record struct ReviewCost(
 
             if (LossPoints is { } points)
             {
-                return $"Лучший ход: {best}; потеря: {points.ToString("0.0", CultureInfo.InvariantCulture)} очка";
+                return FormatPointsComment(best, points);
             }
 
             if (LossWinProbability is { } probability)
             {
-                return $"Лучший ход: {best}; потеря: {(probability * 100).ToString("0.0", CultureInfo.InvariantCulture)}% вероятности победы";
+                return FormatProbabilityComment(best, probability);
             }
 
             return null;
         }
+    }
+
+    /// <summary>Собирает комментарий о потере в очках: отрицательное значение — прирост, ноль без минуса.</summary>
+    /// <param name="best">Лучший ход словами.</param>
+    /// <param name="points">Потеря в очках; положительная — сыгранный ход хуже.</param>
+    /// <returns>Комментарий для SGF.</returns>
+    private static string FormatPointsComment(string best, double points)
+    {
+        if (Math.Abs(points) < 0.05)
+        {
+            return $"Лучший ход: {best}; потеря: 0.0 очка";
+        }
+
+        return points < 0
+            ? $"Лучший ход: {best}; прирост: {Math.Abs(points).ToString("0.0", CultureInfo.InvariantCulture)} очка"
+            : $"Лучший ход: {best}; потеря: {points.ToString("0.0", CultureInfo.InvariantCulture)} очка";
+    }
+
+    /// <summary>Собирает комментарий о потере вероятности победы; малые доли не схлопываются в ноль.</summary>
+    /// <param name="best">Лучший ход словами.</param>
+    /// <param name="probability">Потеря доли вероятности победы от 0 до 1.</param>
+    /// <returns>Комментарий для SGF.</returns>
+    private static string FormatProbabilityComment(string best, double probability)
+    {
+        var percent = probability * 100;
+
+        if (Math.Abs(percent) < 0.005)
+        {
+            return $"Лучший ход: {best}; потеря: 0.0% вероятности победы";
+        }
+
+        var format = Math.Abs(percent) < 0.1 ? "0.00" : "0.0";
+
+        return percent < 0
+            ? $"Лучший ход: {best}; прирост: {Math.Abs(percent).ToString(format, CultureInfo.InvariantCulture)}% вероятности победы"
+            : $"Лучший ход: {best}; потеря: {percent.ToString(format, CultureInfo.InvariantCulture)}% вероятности победы";
     }
 
     /// <summary>Описывает ход для комментария: координата точки, «пас», имя типа или «—».</summary>
