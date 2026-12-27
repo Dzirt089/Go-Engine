@@ -110,14 +110,18 @@
     <Setter Property="Padding" Value="3" />
   </Style>
 
+  <!-- Компактные сегменты: поля 4 вместо 10, чтобы даже слово «оформлении» в трёх равных
+       колонках на 360 dp переносилось целиком, а не обрезалось по ширине кнопки. -->
   <Style Selector="Border.app-segmented.compact Button.app-seg-btn">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
+    <Setter Property="Padding" Value="4,0" />
   </Style>
 
   <Style Selector="Border.app-segmented.compact ToggleButton.app-seg-btn">
     <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppMobileRadiusSegment}" />
+    <Setter Property="Padding" Value="4,0" />
   </Style>
 
   <Style Selector="Button.app-seg-btn.compact">

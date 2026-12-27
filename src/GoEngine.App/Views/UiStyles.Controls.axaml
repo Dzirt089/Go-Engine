@@ -477,6 +477,15 @@
     <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
   </Style>
 
+  <!-- Подпись кнопки панели обучения переносится внутри кнопки, а не обрезается: на узкой
+       настольной панели «Задач» (300–320 DIP, четыре колонки) «Отменить ход» не помещается
+       в одну строку. Высота остаётся не меньше 48 DIP (MinHeight выше), двухстрочная подпись
+       в неё помещается целиком. -->
+  <Style Selector="Button.study-action /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+
   <!-- ==================================================================================== -->
   <!-- КОЛЕСО УРОВНЯ                                                                        -->
   <!-- ==================================================================================== -->

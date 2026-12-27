@@ -119,6 +119,71 @@ public sealed class StatsChartRenderTests
             $"последняя подпись даты не у правого края: {rightmost} из {bitmap.Width - 1}");
     }
 
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Подпись_Последней_Точки_Винрейта_Не_Пересекает_Линию_И_Точку(StatsChartPalette palette)
+    {
+        // Регрессия: подпись последней точки рисовалась вплотную к точке и поверх линии.
+        // Теперь она ставится с запасом над точкой или сдвигается в свободную сторону и
+        // зажимается в область построения — на обеих темах, узких и широких графиках,
+        // при одной-двух точках и частом зигзаге.
+        var sizes = new[] { (280, 170), (320, 170), (360, 190), (600, 170) };
+        var cases = new (string Name, double[] Values)[]
+        {
+            ("одна точка 100%", [100]),
+            ("одна точка 0%", [0]),
+            ("одна точка 50%", [50]),
+            ("две точки 100→0", [100, 0]),
+            ("две точки 0→100", [0, 100]),
+            ("две точки 50→100", [50, 100]),
+            ("две точки 100→50", [100, 50]),
+            ("три точки", [100, 50, 66.7]),
+            ("много точек зигзагом", [0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0])
+        };
+
+        foreach (var (width, height) in sizes)
+        {
+            var bounds = new SKRect(0, 0, width, height);
+
+            foreach (var (name, values) in cases)
+            {
+                var data = new WinrateChartData(values);
+                var layout = StatsChartRenderer.ComputeWinrateLayout(bounds, data);
+                var context = $"{name} ({width}×{height})";
+
+                Assert.NotNull(layout);
+                var label = layout!.LabelRect;
+
+                Assert.True(label.Width > 0 && label.Height > 0, $"{context}: подпись не измерена");
+                Assert.True(
+                    label.Left >= layout.Plot.Left - 0.5
+                    && label.Right <= layout.Plot.Right + 0.5
+                    && label.Top >= layout.Plot.Top - 0.5
+                    && label.Bottom <= layout.Plot.Bottom + 0.5,
+                    $"{context}: подпись {label} вышла за область построения {layout.Plot}");
+                Assert.True(
+                    label.Left >= -0.5 && label.Right <= width + 0.5 && label.Top >= -0.5 && label.Bottom <= height + 0.5,
+                    $"{context}: подпись {label} вышла за границы графика {width}×{height}");
+
+                var last = layout.Points[^1];
+                Assert.True(
+                    DistanceToRect(last, label) > StatsChartRenderer.PointRadius,
+                    $"{context}: подпись задевает последнюю точку {last}");
+
+                for (var index = 1; index < layout.Points.Length; index++)
+                {
+                    Assert.False(
+                        SegmentIntersectsRect(layout.Points[index - 1], layout.Points[index], label),
+                        $"{context}: подпись пересекает отрезок {index - 1}–{index}");
+                }
+
+                using var bitmap = RenderBitmap("winrate", data, palette, width, height);
+                Assert.Equal(width, bitmap.Width);
+                Assert.Equal(height, bitmap.Height);
+            }
+        }
+    }
+
     [Fact]
     public void Светлая_И_Тёмная_Темы_Дают_Разные_Кадры()
     {
@@ -202,4 +267,36 @@ public sealed class StatsChartRenderTests
     }
 
     private static SKColor S(string hex) => SKColor.Parse(hex);
+
+    private static float DistanceToRect(SKPoint point, SKRect rect)
+    {
+        var closestX = Math.Clamp(point.X, rect.Left, rect.Right);
+        var closestY = Math.Clamp(point.Y, rect.Top, rect.Bottom);
+        var dx = point.X - closestX;
+        var dy = point.Y - closestY;
+
+        return MathF.Sqrt((dx * dx) + (dy * dy));
+    }
+
+    private static bool SegmentIntersectsRect(SKPoint start, SKPoint end, SKRect rect)
+    {
+        if (rect.Contains(start) || rect.Contains(end))
+        {
+            return true;
+        }
+
+        const int samples = 200;
+
+        for (var step = 0; step <= samples; step++)
+        {
+            var t = step / (float)samples;
+
+            if (rect.Contains(new SKPoint(start.X + ((end.X - start.X) * t), start.Y + ((end.Y - start.Y) * t))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

@@ -667,6 +667,10 @@
   <Style Selector="Button.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+    <!-- Длинная подпись сегмента переносится и центрируется, а не обрезается на 360 dp:
+         «Как в оформлении» в трёх равных колонках не помещается в одну строку. -->
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextAlignment" Value="Center" />
   </Style>
 
   <Style Selector="Button.app-seg-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -708,6 +712,8 @@
   <Style Selector="ToggleButton.app-seg-btn /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextAlignment" Value="Center" />
   </Style>
 
   <Style Selector="ToggleButton.app-seg-btn:checked">
