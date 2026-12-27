@@ -140,6 +140,41 @@ public sealed class GameHistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Пустой_Файл_Даёт_Пустую_Историю_И_Копию_Как_Испорченный()
+    {
+        var path = Path.Combine(_directory, "games.json");
+        var recovery = new DataRecoveryNotice();
+        _ = Directory.CreateDirectory(_directory);
+        File.WriteAllText(path, string.Empty);
+
+        var history = new GameHistoryStore(path).Load(recovery: recovery);
+
+        Assert.Empty(history.Records);
+        Assert.True(File.Exists(path + ".corrupt"));
+        var item = Assert.Single(recovery.Items);
+        Assert.Equal("games.json", item.FileName);
+        Assert.True(item.BackupSaved);
+    }
+
+    [Fact]
+    public void Повторное_Чтение_Того_Же_Испорченного_Файла_Не_Размножает_Копии()
+    {
+        var path = Path.Combine(_directory, "games.json");
+        var store = new GameHistoryStore(path);
+        _ = Directory.CreateDirectory(_directory);
+        File.WriteAllText(path, "это не json");
+
+        _ = store.Load();
+        _ = store.Load();
+        _ = store.Load();
+
+        var backups = Directory.GetFiles(_directory, "games.json.corrupt*");
+        var backup = Assert.Single(backups);
+        Assert.Equal("games.json.corrupt", Path.GetFileName(backup));
+        Assert.Equal("это не json", File.ReadAllText(backup));
+    }
+
+    [Fact]
     public void Неполные_И_Неизвестные_Записи_Пропускаются()
     {
         var json = """

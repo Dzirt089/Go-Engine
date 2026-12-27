@@ -427,6 +427,35 @@ public sealed class MainViewModelTests
         });
     }
 
+    [Fact]
+    public void Загрузка_Sgf_Сбрасывает_Режим_Друга()
+    {
+        var model = Create();
+        model.StartFriendGame();
+        Assert.True(model.IsLocalFriendGame);
+
+        var loaded = model.LoadGame(new SgfGame(
+            BoardSize.Size9,
+            Komi.For9x9,
+            [Move.Play(new Point(4, 4), StoneColor.Black), Move.Play(new Point(5, 5), StoneColor.White)],
+            null));
+
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.False(model.IsLocalFriendGame);
+    }
+
+    [Fact]
+    public void Новые_Настройки_Сбрасывают_Режим_Друга()
+    {
+        var model = Create();
+        model.StartFriendGame();
+        Assert.True(model.IsLocalFriendGame);
+
+        model.ApplySettings(AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9));
+
+        Assert.False(model.IsLocalFriendGame);
+    }
+
     /// <summary>Временно задаёт каталог моделей и восстанавливает прежнее значение.</summary>
     /// <param name="test">Проверка, которой нужен заданный каталог.</param>
     private static void WithModelsDirectory(Action test)

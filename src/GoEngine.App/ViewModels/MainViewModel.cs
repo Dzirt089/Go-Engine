@@ -1545,7 +1545,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        _localFriendMode = false;
         ApplySettings(_settings);
     }
 
@@ -1562,8 +1561,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        _localFriendMode = true;
-        ApplySettings(_settings);
+        ApplySettingsCore(_settings, friendMode: true);
     }
 
     /// <summary>Идёт партия с другом за одним устройством: ИИ за соперника не играет.</summary>
@@ -1577,8 +1575,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             return Task.CompletedTask;
         }
-
-        _localFriendMode = false;
 
         return ApplySettingsAsync(_settings);
     }
@@ -1762,6 +1758,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
+        // Партия снова идёт: запись о ней появится, только когда она завершится по-настоящему.
+        _finishedGameRecorded = false;
         _scoring.Sync(_game.Board, _game.Status);
         InvalidateScoreCache();
         SyncClockWithGame();
@@ -2268,6 +2266,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         CancelThinking();
         _game = state;
         _finishedGameRecorded = false;
+        _localFriendMode = false;
         _loadedRootProperties = rootProperties;
         _settings = AppSettings.From(
             state.Board.Size,
@@ -2309,8 +2308,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        ApplySettingsCore(settings, friendMode: false);
+    }
+
+    /// <summary>Начинает новую партию по настройкам с явным выбором режима «друг» или ИИ.</summary>
+    /// <param name="settings">Настройки партии.</param>
+    /// <param name="friendMode">Играть с другом за одним устройством без ходов ИИ.</param>
+    /// <remarks>
+    /// Режим сбрасывается при каждом новом входе в партию: раньше после <see cref="StartFriendGame"/>
+    /// прямой <see cref="ApplySettings"/> или загрузка SGF оставляли признак друга, и ИИ молчал.
+    /// </remarks>
+    private void ApplySettingsCore(AppSettings settings, bool friendMode)
+    {
         LogSettings(settings);
         BeginGame(settings);
+        _localFriendMode = friendMode;
 
         // Смена настроек, доски и уровня означают игру: часы идут с этого мгновения, а не ждут
         // нажатия «Начать партию». Иначе игрок, поменявший доску, играл бы без счёта времени,
@@ -2451,6 +2463,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         _game = CreateGame(settings);
         _finishedGameRecorded = false;
+        _localFriendMode = false;
 
         // Новая партия не связана с загруженным файлом: сохранять её прежним деревом нельзя.
         _loadedRootProperties = null;
@@ -2602,15 +2615,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Записывает завершённую живую партию в историю один раз.</summary>
     /// <remarks>
     /// Единая точка для всех режимов — с ИИ, с другом и по сети: запись попадает в <c>games.json</c>
-    /// при первом завершении партии. Повторный вызов (итог, согласие, возврат после недоигранного
-    /// счёта) дубликата не даёт: признак сбрасывается только при новой или загруженной партии.
-    /// Ошибка записи не мешает играть — причина уходит в лог.
+    /// при первом завершении партии. Партия с непринятым счётом (<see cref="NeedsScoreConfirmation"/>)
+    /// не записывается: её исход ещё не определён, а после «Доиграть» она завершится по-настоящему
+    /// и попадёт в историю один раз. Повторный вызов дубликата не даёт: признак сбрасывается при
+    /// новой, загруженной или возвращённой в игру партии. Ошибка записи не мешает играть — причина
+    /// уходит в лог.
     /// </remarks>
     private void RecordFinishedGameIfNeeded()
     {
         if (_historyStore is null
             || _finishedGameRecorded
-            || _game.Status == GameStatus.InProgress)
+            || _game.Status == GameStatus.InProgress
+            || NeedsScoreConfirmation)
         {
             return;
         }
@@ -2635,12 +2651,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ? _networkPlayerColor
             : mode == GameMode.Friend ? StoneColor.Black : _settings.ToPlayerColor();
 
-        // Недоигранная позиция (счёт не принят) победителя не называет — запись идёт как ничья;
-        // если игрок доиграет ту же партию, повторно она не записывается.
-        StoneColor? winner = NeedsScoreConfirmation
-            ? null
-            : DecisiveWinner() ?? CurrentScore.Winner;
-        var outcome = winner is null || winner == StoneColor.Empty
+        // Сюда попадают только по-настоящему завершённые партии: счёт не принят — записи нет,
+        // а после «Доиграть» исход считается уже по доигранной позиции.
+        var winner = DecisiveWinner() ?? CurrentScore.Winner;
+        var outcome = winner == StoneColor.Empty
             ? GameOutcome.Draw
             : winner == playerColor ? GameOutcome.Win : GameOutcome.Loss;
 

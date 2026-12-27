@@ -104,6 +104,96 @@ public sealed class StatsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Винрейт_Не_Включает_Ничьи_В_Знаменатель()
+    {
+        // Контрольный набор QA: AI 4 = 2 победы и 2 поражения, Network 1 = ничья, Friend 1 = победа.
+        // Всё время: 2 / (2 + 2) = 50%, а не 2 / 5 = 40%; 30 дней: 1 / (1 + 2) = 33%, а не 25%.
+        var vm = Create(
+        [
+            Record("old-win", Now.AddDays(-40), GameMode.AI, GameOutcome.Win, difficulty: "20 кю"),
+            Record("far-loss", Now.AddDays(-20), GameMode.AI, GameOutcome.Loss, difficulty: "20 кю"),
+            Record("net-draw", Now.AddDays(-10), GameMode.Network, GameOutcome.Draw, color: StoneColor.White),
+            Record("recent-win", Now.AddDays(-5), GameMode.AI, GameOutcome.Win, difficulty: "20 кю"),
+            Record("recent-loss", Now.AddDays(-3), GameMode.AI, GameOutcome.Loss, difficulty: "20 кю"),
+            Record("friend-win", Now, GameMode.Friend, GameOutcome.Win)
+        ]);
+        vm.Refresh();
+
+        Assert.Equal(6, vm.TotalGames);
+        Assert.Equal(3, vm.Wins);
+        Assert.Equal(2, vm.Losses);
+        Assert.Equal(1, vm.Draws);
+        Assert.Equal(5, vm.PersonalGames);
+        Assert.Equal(50, vm.WinratePercent!.Value, 6);
+        Assert.Equal("50%", vm.WinrateText);
+
+        Assert.Equal(5, vm.WinrateChart.Values.Count);
+        Assert.Equal(100, vm.WinrateChart.Values[0], 6);
+        Assert.Equal(50, vm.WinrateChart.Values[1], 6);
+        Assert.Equal(50, vm.WinrateChart.Values[2], 6);
+        Assert.Equal(2 * 100.0 / 3, vm.WinrateChart.Values[3], 6);
+        Assert.Equal(50, vm.WinrateChart.Values[4], 6);
+
+        Assert.Equal("50%", vm.SizeChart.Rows.Single(static row => row.Label == "9×9").WinrateText);
+        Assert.Equal("50%", vm.ModeChart.Rows.Single(static row => row.Label == "С ИИ").WinrateText);
+        Assert.Equal("—", vm.ModeChart.Rows.Single(static row => row.Label == "По сети").WinrateText);
+        Assert.Equal("—", vm.ModeChart.Rows.Single(static row => row.Label == "С другом").WinrateText);
+        Assert.Equal("50%", vm.ColorChart.Rows.Single(static row => row.Label == "Чёрные").WinrateText);
+        Assert.Equal("—", vm.ColorChart.Rows.Single(static row => row.Label == "Белые").WinrateText);
+        Assert.Equal("50%", vm.DifficultyChart.Rows.Single(static row => row.Label == "20 кю").WinrateText);
+
+        vm.Select30Days();
+        Assert.Equal(5, vm.TotalGames);
+        Assert.Equal(2, vm.Wins);
+        Assert.Equal(2, vm.Losses);
+        Assert.Equal(1, vm.Draws);
+        Assert.Equal(4, vm.PersonalGames);
+        Assert.Equal(100.0 / 3, vm.WinratePercent!.Value, 6);
+        Assert.Equal("33%", vm.WinrateText);
+        Assert.Equal(4, vm.WinrateChart.Values.Count);
+        Assert.Equal(100.0 / 3, vm.WinrateChart.Values[^1], 6);
+        Assert.Equal("33%", vm.SizeChart.Rows.Single(static row => row.Label == "9×9").WinrateText);
+        Assert.Equal("33%", vm.ModeChart.Rows.Single(static row => row.Label == "С ИИ").WinrateText);
+        Assert.Equal("—", vm.ModeChart.Rows.Single(static row => row.Label == "По сети").WinrateText);
+        Assert.Equal("33%", vm.ColorChart.Rows.Single(static row => row.Label == "Чёрные").WinrateText);
+        Assert.Equal("33%", vm.DifficultyChart.Rows.Single(static row => row.Label == "20 кю").WinrateText);
+
+        vm.Select7Days();
+        Assert.Equal(3, vm.TotalGames);
+        Assert.Equal(2, vm.Wins);
+        Assert.Equal(1, vm.Losses);
+        Assert.Equal(0, vm.Draws);
+        Assert.Equal(2, vm.PersonalGames);
+        Assert.Equal("50%", vm.WinrateText);
+        Assert.Equal([100, 50], vm.WinrateChart.Values.ToArray());
+    }
+
+    [Fact]
+    public void Фильтр_Периодов_Не_Пропускает_Даты_В_Будущем()
+    {
+        var vm = Create(
+        [
+            Record("today", Now, GameMode.AI, GameOutcome.Win),
+            Record("tomorrow", Now.AddDays(1), GameMode.AI, GameOutcome.Win),
+            Record("far", Now.AddDays(40), GameMode.AI, GameOutcome.Loss)
+        ]);
+        vm.Refresh();
+
+        Assert.Equal(1, vm.TotalGames);
+        Assert.Equal(1, vm.Wins);
+        Assert.Equal(0, vm.Losses);
+        Assert.True(vm.HasGames);
+
+        vm.Select7Days();
+        Assert.Equal(1, vm.TotalGames);
+        Assert.Equal(1, vm.Wins);
+
+        vm.Select30Days();
+        Assert.Equal(1, vm.TotalGames);
+        Assert.Equal(1, vm.Wins);
+    }
+
+    [Fact]
     public void Серия_Побед_И_Поражений_Считается_С_Конца()
     {
         var wins = Create(

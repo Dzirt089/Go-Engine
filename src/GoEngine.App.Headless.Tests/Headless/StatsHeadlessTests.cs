@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Styling;
 using GoEngine.AI;
 using GoEngine.App.Services;
@@ -38,17 +39,23 @@ public sealed class StatsHeadlessTests : IDisposable
             try
             {
                 Assert.True(view.MenuArea!.IsVisible, "меню не открылось");
-                HeadlessScreen.Click(window, view.MenuArea.FindControl<Button>("StatsRow")!);
+                var statsRow = view.MenuArea.FindControl<Button>("StatsRow")!;
+                HeadlessScreen.Click(window, statsRow);
+                HeadlessScreen.Pump();
 
                 Assert.True(view.IsStatsShown, "«Статистика» не открылась из меню");
                 Assert.False(view.FindControl<Panel>("ModeContent")!.IsVisible, "содержимое меню осталось в кадре");
                 Assert.True(view.StatsArea!.FindControl<Border>("EmptyStateCard")!.IsVisible, "пустое состояние не показано");
 
-                HeadlessScreen.Click(window, view.FindControl<Button>("StatsBackButton")!);
+                var back = view.FindControl<Button>("StatsBackButton")!;
+                Assert.True(back.IsFocused, "фокус не встал на «Назад» статистики сразу после открытия из меню");
+
+                HeadlessScreen.Click(window, back);
 
                 Assert.False(view.IsStatsShown, "«Назад» не закрыл статистику");
                 Assert.True(shell.IsMenuSection, "закрытие статистики увело из меню");
                 Assert.True(view.MenuArea.IsVisible, "меню не вернулось в кадр");
+                Assert.True(statsRow.IsFocused, "фокус не вернулся на строку «Статистика»");
             }
             finally
             {
@@ -70,12 +77,14 @@ public sealed class StatsHeadlessTests : IDisposable
 
             try
             {
-                HeadlessScreen.Click(window, view.MenuArea!.FindControl<Button>("StatsRow")!);
+                // Реальный сценарий UI/UX: клик по строке меню мышью, без принудительной установки фокуса.
+                var statsRow = view.MenuArea!.FindControl<Button>("StatsRow")!;
+                HeadlessScreen.Click(window, statsRow);
+                HeadlessScreen.Pump();
                 Assert.True(view.IsStatsShown, "«Статистика» не открылась");
 
                 var back = view.FindControl<Button>("StatsBackButton")!;
-                Assert.True(back.Focus(NavigationMethod.Tab), "кнопка «Назад» не получила фокус");
-                HeadlessScreen.Pump();
+                Assert.True(back.IsFocused, "фокус не встал на «Назад» статистики сразу после клика по строке меню");
 
                 window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
                 window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
@@ -83,6 +92,7 @@ public sealed class StatsHeadlessTests : IDisposable
 
                 Assert.False(view.IsStatsShown, "Esc не закрыл статистику");
                 Assert.True(shell.IsMenuSection, "Esc увёл из меню");
+                Assert.True(statsRow.IsFocused, "фокус не вернулся на строку «Статистика» после Esc");
             }
             finally
             {
@@ -213,6 +223,105 @@ public sealed class StatsHeadlessTests : IDisposable
             finally
             {
                 window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight)]
+    [InlineData(HeadlessScreen.WindowWidth, HeadlessScreen.WindowHeight)]
+    public void Заголовок_Карточки_Винрейта_Виден_Целиком_На_Телефоне_И_Столе(double width, double height)
+    {
+        var records = Enumerable.Range(0, 5)
+            .Select(index => new GameRecord
+            {
+                Id = $"game-{index}",
+                PlayedAt = Now.AddMinutes(-index),
+                Mode = GameMode.AI,
+                BoardSize = 9,
+                Komi = 5.5,
+                PlayerColor = StoneColor.Black,
+                Outcome = GameOutcome.Win,
+                MoveCount = 20,
+                DurationSeconds = 60,
+                Difficulty = "20 кю"
+            })
+            .ToList();
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var application = Application.Current!;
+            var previousTheme = application.RequestedThemeVariant;
+
+            try
+            {
+                application.RequestedThemeVariant = ThemeVariant.Light;
+                HeadlessScreen.Pump();
+
+                var (view, shell, _) = Create(0, records);
+                shell.ShowMenu();
+                var window = HeadlessScreen.Show(view, width, height);
+
+                try
+                {
+                    HeadlessScreen.Click(window, view.MenuArea!.FindControl<Button>("StatsRow")!);
+                    HeadlessScreen.Pump();
+
+                    var stats = view.StatsArea!;
+                    var card = stats.FindControl<Border>("WinrateCard")!;
+                    var title = stats.FindControl<TextBlock>("WinrateCardTitle")!;
+                    var caption = stats.FindControl<TextBlock>("WinrateCardCaption")!;
+
+                    Assert.Equal("Винрейт по партиям", title.Text);
+                    Assert.Equal("Личные партии: последние 5 из 5", caption.Text);
+                    Assert.Equal(TextWrapping.Wrap, title.TextWrapping);
+                    Assert.Equal(TextWrapping.Wrap, caption.TextWrapping);
+
+                    foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+                    {
+                        application.RequestedThemeVariant = theme;
+                        HeadlessScreen.Pump();
+
+                        Assert.True(title.IsEffectivelyVisible, $"заголовок не виден ({theme})");
+                        Assert.True(caption.IsEffectivelyVisible, $"подпись не видна ({theme})");
+
+                        // Заголовок либо помещается в одну строку целиком, либо переносится на несколько
+                        // строк — но не обрезается по ширине колонки, как было при подписи справа.
+                        var probe = new TextBlock
+                        {
+                            Text = title.Text,
+                            FontFamily = title.FontFamily,
+                            FontSize = title.FontSize,
+                            FontWeight = title.FontWeight
+                        };
+                        probe.Measure(Avalonia.Size.Infinity);
+                        var singleLineWidth = probe.DesiredSize.Width;
+                        var fitsOneLine = title.Bounds.Width + 0.5 >= singleLineWidth;
+                        var wrapped = title.Bounds.Width + 0.5 < singleLineWidth
+                            && title.Bounds.Height >= title.FontSize * 1.5;
+
+                        Assert.True(fitsOneLine || wrapped, $"заголовок «{title.Text}» обрезан: ширина {title.Bounds.Width:0.#}, нужно {singleLineWidth:0.#}, высота {title.Bounds.Height:0.#} ({theme}, {width}×{height})");
+
+                        var titleRight = title.TranslatePoint(new AvaloniaPoint(title.Bounds.Width, 0), card)!.Value.X;
+                        var captionRight = caption.TranslatePoint(new AvaloniaPoint(caption.Bounds.Width, 0), card)!.Value.X;
+                        var titleBottom = title.TranslatePoint(new AvaloniaPoint(0, title.Bounds.Height), card)!.Value.Y;
+                        var captionTop = caption.TranslatePoint(new AvaloniaPoint(0, 0), card)!.Value.Y;
+
+                        Assert.True(titleRight <= card.Bounds.Width + 0.5, $"заголовок выходит за карточку: {titleRight:0.#} > {card.Bounds.Width:0.#}");
+                        Assert.True(captionRight <= card.Bounds.Width + 0.5, $"подпись выходит за карточку: {captionRight:0.#} > {card.Bounds.Width:0.#}");
+                        Assert.True(captionTop >= titleBottom - 0.5, $"подпись наезжает на заголовок: {captionTop:0.#} < {titleBottom:0.#}");
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                application.RequestedThemeVariant = previousTheme;
             }
         });
     }

@@ -17,9 +17,10 @@ namespace GoEngine.App.ViewModels;
 /// </para>
 /// <para>
 /// Винрейт считается только по личным партиям (с ИИ и по сети): у партии с другом за одним
-/// устройством нет одного «игрока», относительно которого называть победу. Ничьи входят в число
-/// личных партий и не считаются победой. Серия побед/поражений подряд считается по всем партиям
-/// периода; ничья серию обрывает.
+/// устройством нет одного «игрока», относительно которого называть победу. Формула —
+/// победы / (победы + поражения): ничьи в знаменатель не входят, а без решающих личных партий
+/// винрейт не определён и показывается «—». Серия побед/поражений подряд считается по всем
+/// партиям периода; ничья серию обрывает.
 /// </para>
 /// <para>
 /// Период «7 дней» и «30 дней» включают сегодняшний день: семь календарных дней от сегодня
@@ -133,7 +134,7 @@ public sealed class StatsViewModel : INotifyPropertyChanged
     /// <summary>Личных партий (с ИИ и по сети) за период.</summary>
     public int PersonalGames { get; private set; }
 
-    /// <summary>Винрейт по личным партиям, 0…100, или <c>null</c>, если личных партий нет.</summary>
+    /// <summary>Винрейт по личным партиям (победы / (победы + поражения)), 0…100, или <c>null</c>, если решающих партий нет.</summary>
     public double? WinratePercent { get; private set; }
 
     /// <summary>Винрейт строкой: «62%» или «—».</summary>
@@ -306,9 +307,16 @@ public sealed class StatsViewModel : INotifyPropertyChanged
             _ => null
         };
 
-        var filtered = from is { } start
-            ? _allRecords.Where(record => LocalDate(record.PlayedAt) >= start).ToList()
-            : [.. _allRecords];
+        // Даты в будущем отсекаются наравне со старыми: при сбое часов или правке файла запись
+        // «из будущего» не должна попадать в итоги и разбивки, хотя в столбцы по дням она и так не входит.
+        var filtered = _allRecords
+            .Where(record =>
+            {
+                var date = LocalDate(record.PlayedAt);
+
+                return date <= today && (from is null || date >= from.Value);
+            })
+            .ToList();
 
         TotalGames = filtered.Count;
         Wins = filtered.Count(static record => record.Outcome == GameOutcome.Win);
@@ -317,8 +325,7 @@ public sealed class StatsViewModel : INotifyPropertyChanged
 
         var personal = filtered.Where(static record => record.IsPersonal).ToList();
         PersonalGames = personal.Count;
-        var personalWins = personal.Count(static record => record.Outcome == GameOutcome.Win);
-        WinratePercent = PersonalGames > 0 ? personalWins * 100.0 / PersonalGames : null;
+        WinratePercent = WinrateOf(personal);
 
         ComputeStreak(filtered);
 
@@ -330,7 +337,7 @@ public sealed class StatsViewModel : INotifyPropertyChanged
             CultureInfo.InvariantCulture,
             $"{TotalDurationSeconds / 3600:D2}:{(TotalDurationSeconds % 3600) / 60:D2}");
 
-        HasAnyGames = _allRecords.Count > 0;
+        HasAnyGames = _allRecords.Any(record => LocalDate(record.PlayedAt) <= today);
         HasGames = filtered.Count > 0;
 
         DailyChart = BuildDaily(today, filtered);
@@ -341,7 +348,9 @@ public sealed class StatsViewModel : INotifyPropertyChanged
         WinrateChart = BuildWinrate(personal);
         WinrateChartCaption = personal.Count == 0
             ? "Нет личных партий за период"
-            : $"Личные партии: последние {WinrateChart.Values.Count} из {personal.Count}";
+            : WinrateChart.IsEmpty
+                ? "Личные партии: только ничьи"
+                : $"Личные партии: последние {WinrateChart.Values.Count} из {personal.Count}";
 
         OutcomeChart = new OutcomeChartData(Wins, Losses, Draws);
 
@@ -461,6 +470,7 @@ public sealed class StatsViewModel : INotifyPropertyChanged
 
         List<double> values = [];
         var winsSoFar = 0;
+        var lossesSoFar = 0;
         var firstIndex = Math.Max(0, personal.Count - WinrateChartLimit);
 
         for (var index = 0; index < personal.Count; index++)
@@ -469,14 +479,47 @@ public sealed class StatsViewModel : INotifyPropertyChanged
             {
                 winsSoFar++;
             }
-
-            if (index >= firstIndex)
+            else if (personal[index].Outcome == GameOutcome.Loss)
             {
-                values.Add(winsSoFar * 100.0 / (index + 1));
+                lossesSoFar++;
+            }
+
+            // Ничьи не меняют знаменатель. Пока решающих партий не было, винрейт не определён:
+            // точку не рисуем, иначе линия начиналась бы с ложного нуля.
+            var decisive = winsSoFar + lossesSoFar;
+
+            if (index >= firstIndex && decisive > 0)
+            {
+                values.Add(winsSoFar * 100.0 / decisive);
             }
         }
 
         return new WinrateChartData(values.AsReadOnly());
+    }
+
+    /// <summary>Винрейт: победы / (победы + поражения), ничьи в знаменатель не входят.</summary>
+    /// <param name="games">Партии, по которым считается винрейт.</param>
+    /// <returns>Проценты 0…100 или <c>null</c>, если решающих партий нет.</returns>
+    private static double? WinrateOf(IEnumerable<GameRecord> games)
+    {
+        var wins = 0;
+        var losses = 0;
+
+        foreach (var record in games)
+        {
+            if (record.Outcome == GameOutcome.Win)
+            {
+                wins++;
+            }
+            else if (record.Outcome == GameOutcome.Loss)
+            {
+                losses++;
+            }
+        }
+
+        var decisive = wins + losses;
+
+        return decisive > 0 ? wins * 100.0 / decisive : null;
     }
 
     /// <summary>Строит разбивку по размеру доски: все три размера, даже с нулями.</summary>
@@ -490,12 +533,9 @@ public sealed class StatsViewModel : INotifyPropertyChanged
         foreach (var size in BoardSizes.All)
         {
             var games = filtered.Count(record => record.BoardSize == size.Value);
-            var personalSize = personal.Where(record => record.BoardSize == size.Value).ToList();
-            double? winrate = personalSize.Count > 0
-                ? personalSize.Count(static record => record.Outcome == GameOutcome.Win) * 100.0 / personalSize.Count
-                : null;
+            var personalSize = personal.Where(record => record.BoardSize == size.Value);
 
-            rows.Add(new BreakdownRow(BoardSizes.Label(size), games, winrate));
+            rows.Add(new BreakdownRow(BoardSizes.Label(size), games, WinrateOf(personalSize)));
         }
 
         return new BreakdownChartData(rows.AsReadOnly());
@@ -514,7 +554,7 @@ public sealed class StatsViewModel : INotifyPropertyChanged
             .Select(static group => new BreakdownRow(
                 group.Key,
                 group.Count(),
-                group.Count(static record => record.Outcome == GameOutcome.Win) * 100.0 / group.Count()))
+                WinrateOf(group)))
             .ToList()
             .AsReadOnly();
 
@@ -531,9 +571,9 @@ public sealed class StatsViewModel : INotifyPropertyChanged
         foreach (var mode in GameMode.All)
         {
             var games = filtered.Count(record => record.Mode == mode);
-            double? winrate = mode == GameMode.Friend || games == 0
+            double? winrate = mode == GameMode.Friend
                 ? null
-                : filtered.Count(record => record.Mode == mode && record.Outcome == GameOutcome.Win) * 100.0 / games;
+                : WinrateOf(filtered.Where(record => record.Mode == mode));
 
             rows.Add(new BreakdownRow(ModeLabel(mode), games, winrate));
         }
@@ -552,12 +592,9 @@ public sealed class StatsViewModel : INotifyPropertyChanged
         foreach (var color in new[] { StoneColor.Black, StoneColor.White })
         {
             var games = filtered.Count(record => record.PlayerColor == color);
-            var personalColor = personal.Where(record => record.PlayerColor == color).ToList();
-            double? winrate = personalColor.Count > 0
-                ? personalColor.Count(static record => record.Outcome == GameOutcome.Win) * 100.0 / personalColor.Count
-                : null;
+            var personalColor = personal.Where(record => record.PlayerColor == color);
 
-            rows.Add(new BreakdownRow(StoneColorLabels.Label(color), games, winrate));
+            rows.Add(new BreakdownRow(StoneColorLabels.Label(color), games, WinrateOf(personalColor)));
         }
 
         return new BreakdownChartData(rows.AsReadOnly());

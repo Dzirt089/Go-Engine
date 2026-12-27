@@ -22,6 +22,9 @@ public sealed class GameHistoryStore
     /// <summary>Имя файла истории партий.</summary>
     private const string FileName = "games.json";
 
+    /// <summary>Суффикс резервной копии испорченного файла.</summary>
+    private const string CorruptSuffix = ".corrupt";
+
     /// <summary>Предельный размер файла истории: больше — повреждение, а не журнал партий.</summary>
     internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
 
@@ -72,6 +75,13 @@ public sealed class GameHistoryStore
             return history;
         }
 
+        // Статистика перечитывает историю при каждом открытии: если рядом уже лежит копия ровно
+        // этого испорченного содержимого, не ротируем её и не пишем одно и то же предупреждение снова.
+        if (AlreadyPreserved(file, text))
+        {
+            return history;
+        }
+
         CorruptFileBackup.Preserve(
             file,
             text,
@@ -79,6 +89,24 @@ public sealed class GameHistoryStore
             reason => AppLogMessages.GameHistoryLoadFailed(AppLog.For(nameof(GameHistoryStore)), reason));
 
         return history;
+    }
+
+    /// <summary>Проверяет, что рядом уже сохранена точная копия испорченного файла.</summary>
+    /// <param name="file">Путь к испорченному файлу.</param>
+    /// <param name="text">Его содержимое.</param>
+    /// <returns><c>true</c>, если копия <c>.corrupt</c> есть и совпадает с содержимым файла.</returns>
+    private static bool AlreadyPreserved(string file, string text)
+    {
+        var backup = file + CorruptSuffix;
+
+        if (!File.Exists(backup))
+        {
+            return false;
+        }
+
+        var read = LimitedTextFile.Read(backup, MaxFileBytes);
+
+        return read.IsSuccess && string.Equals(read.Value, text, StringComparison.Ordinal);
     }
 
     /// <summary>Записывает историю партий в файл атомарно.</summary>

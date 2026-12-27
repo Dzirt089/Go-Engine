@@ -75,19 +75,21 @@
       <Setter Property="Background" Value="{DynamicResource AppDrawTextBrush}" />
     </Style>
 
-    <!-- Заголовок карточки с подписью-периодом справа. -->
+    <!-- Заголовок карточки и подпись под ним: на узком экране подпись уходит на вторую строку,
+         а заголовок переносится целиком и не обрезается колонкой. -->
     <Style Selector="TextBlock.stats-card-title">
       <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontSubtitle}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="TextBlock.stats-card-caption">
       <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
       <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <!-- Таблица последних партий: строки-сетки без переноса, мелкий кегль. -->
@@ -224,9 +226,15 @@
         <!-- Партии по дням: столбцы побед/поражений/ничьих за 7 или 30 дней. -->
         <Border x:Name="DailyCard" Classes="app-card" Padding="0">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" Classes="stats-card-title" Text="Партии по дням" />
-              <TextBlock Grid.Column="1" Classes="stats-card-caption" Text="{Binding DailyChartCaption}" />
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="2">
+              <TextBlock x:Name="DailyCardTitle"
+                         Grid.Row="0"
+                         Classes="stats-card-title"
+                         Text="Партии по дням" />
+              <TextBlock x:Name="DailyCardCaption"
+                         Grid.Row="1"
+                         Classes="stats-card-caption"
+                         Text="{Binding DailyChartCaption}" />
             </Grid>
             <controls:DailyBarsChart x:Name="DailyChart"
                                      Height="190"
@@ -249,12 +257,19 @@
           </StackPanel>
         </Border>
 
-        <!-- Винрейт по последним личным партиям: линия накопленного процента. -->
+        <!-- Винрейт по последним личным партиям: линия накопленного процента. Подпись под
+             заголовком, а не справа: на 380×780 длинная подпись сжимала заголовок до обрезки. -->
         <Border x:Name="WinrateCard" Classes="app-card" Padding="0">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" Classes="stats-card-title" Text="Винрейт по партиям" />
-              <TextBlock Grid.Column="1" Classes="stats-card-caption" Text="{Binding WinrateChartCaption}" />
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="2">
+              <TextBlock x:Name="WinrateCardTitle"
+                         Grid.Row="0"
+                         Classes="stats-card-title"
+                         Text="Винрейт по партиям" />
+              <TextBlock x:Name="WinrateCardCaption"
+                         Grid.Row="1"
+                         Classes="stats-card-caption"
+                         Text="{Binding WinrateChartCaption}" />
             </Grid>
             <controls:WinrateLineChart x:Name="WinrateChart"
                                        Height="170"

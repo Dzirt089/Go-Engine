@@ -79,6 +79,9 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Фокус экрана «О программе»: захват на крестике, удержание и возврат в меню.</summary>
     private readonly ModalFocus _aboutFocus = new();
+
+    /// <summary>Фокус экрана «Статистика»: захват на «Назад», удержание и возврат в меню.</summary>
+    private readonly ModalFocus _statsFocus = new();
     private readonly AboutView? _aboutArea;
     private readonly UpdateBanner? _updateBanner;
 
@@ -490,11 +493,26 @@ public sealed partial class ShellView : UserControl
     public void ShowStats()
     {
         StatsArea?.ViewModel.Refresh();
-        ShowOverlay(_statsOverlay);
+
+        // Как у «О программе»: слой показываем и забираем фокус на «Назад» до того, как содержимое
+        // меню уйдёт из кадра. Иначе строка «Статистика» исчезала вместе с фокусом, и Esc не доходил
+        // до HandleBack (регрессия UI/UX задачи 8).
+        if (_statsOverlay is not null)
+        {
+            _statsOverlay.IsVisible = true;
+        }
+
+        _statsFocus.Show(_statsOverlay, this.FindControl<Button>("StatsBackButton"));
+        UpdateContentVisibility();
     }
 
     /// <summary>Закрывает «Статистику»: игрок возвращается в раздел «Меню».</summary>
-    public void HideStats() => HideOverlay(_statsOverlay);
+    public void HideStats()
+    {
+        // Сначала возвращаем содержимое раздела в кадр, потом фокус — строке «Статистика».
+        HideOverlay(_statsOverlay);
+        _statsFocus.Hide(_statsOverlay);
+    }
 
     /// <summary>Показывает полноэкранный слой и убирает из кадра содержимое раздела.</summary>
     /// <param name="overlay">Слой или <c>null</c>, если его нет в разметке.</param>
@@ -1321,7 +1339,7 @@ public sealed partial class ShellView : UserControl
     /// <remarks>
     /// <para>
     /// Порядок обратный открытию: сетевое лобби, подтверждения оболочки (выход из игры, выход
-    /// из сети), словарь, «О программе», окна и шторка партии (<see cref="BoardView.TryHandleBack"/>:
+    /// из сети), словарь, «Статистика», «О программе», окна и шторка партии (<see cref="BoardView.TryHandleBack"/>:
     /// подробности, настройки, отмена, конец, меню, карточка итога), выпадающий список и только
     /// потом раздел «Меню» уступает текущему экрану. Дальше «Назад» идёт вверх по иерархии
     /// экранов, а не закрывает приложение:

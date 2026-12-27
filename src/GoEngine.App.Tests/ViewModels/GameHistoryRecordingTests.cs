@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using GoEngine.AI;
 using GoEngine.App.Services;
 using GoEngine.App.ViewModels;
@@ -27,7 +29,7 @@ public sealed class GameHistoryRecordingTests : IDisposable
         Assert.True(model.PlayMove(new Point(4, 4)));
         Assert.True(model.FinishGame());
         var finishedAt = time.GetUtcNow();
-        var moves = model.MoveNumber;
+        var moves = int.Parse(model.MoveNumber, CultureInfo.InvariantCulture);
         var expected = ExpectedOutcome(model);
 
         Assert.False(model.FinishGame());
@@ -39,7 +41,7 @@ public sealed class GameHistoryRecordingTests : IDisposable
         Assert.Equal(expected, record.Outcome);
         Assert.Equal(9, record.BoardSize);
         Assert.Equal(5.5, record.Komi, 6);
-        Assert.Equal(moves, record.MoveCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(moves, record.MoveCount);
         Assert.Equal(95, record.DurationSeconds);
         Assert.Equal(finishedAt, record.PlayedAt);
         Assert.Equal("20 кю", record.Difficulty);
@@ -64,11 +66,102 @@ public sealed class GameHistoryRecordingTests : IDisposable
         var record = Assert.Single(store.Load().Records);
         Assert.Equal(GameMode.Friend, record.Mode);
         Assert.Equal(StoneColor.Black, record.PlayerColor);
-        Assert.Equal(GameMode.Friend, record.Mode);
         Assert.Equal(expected, record.Outcome);
         Assert.Equal(2, record.MoveCount);
         Assert.Null(record.Difficulty);
         Assert.False(record.IsPersonal);
+    }
+
+    [Fact]
+    public void Недоигранная_Партия_С_Непринятым_Счётом_В_Историю_Не_Пишется()
+    {
+        var store = new GameHistoryStore(Path.Combine(_directory, "games.json"));
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        using var model = new MainViewModel(settings, new Random(TestViewModel.Seed), history: store);
+
+        model.StartFriendGame();
+        Assert.True(model.Pass());
+        Assert.True(model.Pass());
+        Assert.True(model.NeedsScoreConfirmation);
+
+        Assert.Empty(store.Load().Records);
+        Assert.False(File.Exists(Path.Combine(_directory, "games.json")));
+    }
+
+    [Fact]
+    public void Доигранная_После_Непринятого_Счёта_Партия_Пишется_Один_Раз_С_Реальным_Исходом()
+    {
+        var store = new GameHistoryStore(Path.Combine(_directory, "games.json"));
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        using var model = new MainViewModel(settings, new Random(TestViewModel.Seed), history: store);
+
+        model.StartFriendGame();
+        Assert.True(model.Pass());
+        Assert.True(model.Pass());
+        Assert.True(model.NeedsScoreConfirmation);
+        Assert.Empty(store.Load().Records);
+
+        Assert.True(model.ResumeFinishedGame());
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        Assert.True(model.PlayMove(new Point(5, 5)));
+        Assert.True(model.FinishGame());
+        Assert.False(model.FinishGame());
+
+        var record = Assert.Single(store.Load().Records);
+        Assert.Equal(GameMode.Friend, record.Mode);
+        Assert.Equal(StoneColor.Black, record.PlayerColor);
+        Assert.Equal(GameOutcome.Loss, record.Outcome);
+        Assert.Equal(ExpectedOutcome(model), record.Outcome);
+        Assert.NotEqual(GameOutcome.Draw, record.Outcome);
+        Assert.Equal(4, record.MoveCount);
+    }
+
+    [Fact]
+    public void Два_Паса_После_Ходов_Пишутся_Один_Раз_С_Верным_Исходом()
+    {
+        var store = new GameHistoryStore(Path.Combine(_directory, "games.json"));
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        using var model = new MainViewModel(settings, new Random(TestViewModel.Seed), history: store);
+
+        model.StartFriendGame();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        Assert.True(model.PlayMove(new Point(5, 5)));
+        Assert.True(model.Pass());
+        Assert.True(model.Pass());
+        Assert.Equal("Завершена двумя пасами", model.Status);
+        Assert.False(model.NeedsScoreConfirmation);
+
+        var record = Assert.Single(store.Load().Records);
+        Assert.Equal(GameMode.Friend, record.Mode);
+        Assert.Equal(GameOutcome.Loss, record.Outcome);
+        Assert.Equal(ExpectedOutcome(model), record.Outcome);
+        Assert.False(model.FinishGame());
+        Assert.Single(store.Load().Records);
+    }
+
+    [Fact]
+    public void Сдача_Пишется_Один_Раз_С_Верным_Исходом()
+    {
+        var store = new GameHistoryStore(Path.Combine(_directory, "games.json"));
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+        using var model = new MainViewModel(settings, new Random(TestViewModel.Seed), history: store);
+
+        model.StartFriendGame();
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        Assert.True(model.PlayMove(new Point(5, 5)));
+
+        // Публичного входа «сдаться» у локальной партии нет — он есть только у сети; здесь
+        // проверяется тот же путь завершения, что и у UI, через внутренний TryPlay.
+        var tryPlay = typeof(MainViewModel).GetMethod("TryPlay", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.True((bool)tryPlay.Invoke(model, [Move.Resign(StoneColor.Black), 0.0, false, false])!);
+        Assert.Equal("Завершена сдачей", model.Status);
+
+        var record = Assert.Single(store.Load().Records);
+        Assert.Equal(GameMode.Friend, record.Mode);
+        Assert.Equal(StoneColor.Black, record.PlayerColor);
+        Assert.Equal(GameOutcome.Loss, record.Outcome);
+        Assert.False(model.FinishGame());
+        Assert.Single(store.Load().Records);
     }
 
     [Fact]

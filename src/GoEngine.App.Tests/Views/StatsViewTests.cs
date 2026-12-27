@@ -49,6 +49,25 @@ public sealed class StatsViewTests : IDisposable
     }
 
     [Fact]
+    public void Заголовок_Карточки_Винрейта_Стоит_Отдельной_Строкой_От_Подписи()
+    {
+        var view = new StatsView(CreateViewModel(3));
+        var title = view.FindControl<TextBlock>("WinrateCardTitle");
+        var caption = view.FindControl<TextBlock>("WinrateCardCaption");
+
+        Assert.NotNull(title);
+        Assert.NotNull(caption);
+        Assert.Equal("Винрейт по партиям", title!.Text);
+        Assert.Equal("Личные партии: последние 3 из 3", caption!.Text);
+
+        var grid = Assert.IsType<Grid>(title.Parent);
+        Assert.Equal(2, grid.RowDefinitions.Count);
+        Assert.Equal(0, Grid.GetRow(title));
+        Assert.Equal(1, Grid.GetRow(caption));
+        Assert.Equal(2, Grid.GetRow(caption) - Grid.GetRow(title) + 1);
+    }
+
+    [Fact]
     public void Периоды_Переключаются_Кнопками_И_Подсвечиваютcя()
     {
         var vm = CreateViewModel(1);
