@@ -28,13 +28,14 @@ public sealed class StudyGlossaryHeadlessTests
     [Fact]
     public void Кнопка_Словаря_И_Вкладки_На_380x780_Не_Перекрываются_И_Не_Обрезаются()
     {
-        var (view, shell) = Create();
+        var shell = CreateShell();
         shell.ShowStudy(StudyPart.Lessons);
 
         using var session = HeadlessSession.Start();
 
         session.Run(() =>
         {
+            var view = new ShellView(shell);
             var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
 
             try
@@ -98,13 +99,14 @@ public sealed class StudyGlossaryHeadlessTests
     [Fact]
     public void Клик_По_Кнопке_Словаря_Открывает_Словарь_И_Назад_Возвращает_В_Ту_Же_Вкладку()
     {
-        var (view, shell) = Create();
+        var shell = CreateShell();
         shell.ShowStudy(StudyPart.Lessons);
 
         using var session = HeadlessSession.Start();
 
         session.Run(() =>
         {
+            var view = new ShellView(shell);
             var window = HeadlessScreen.Show(view, HeadlessScreen.PhoneWidth, HeadlessScreen.PhoneHeight);
 
             try
@@ -133,20 +135,23 @@ public sealed class StudyGlossaryHeadlessTests
         });
     }
 
-    /// <summary>Собирает оболочку на пустой партии с фиксированным зерном.</summary>
-    /// <returns>Вид оболочки и её модель.</returns>
-    private static (ShellView View, ShellViewModel Shell) Create()
+    /// <summary>Собирает модель оболочки на пустой партии с фиксированным зерном.</summary>
+    /// <remarks>
+    /// Только модель: вид создаётся внутри <c>session.Run(...)</c> после <c>HeadlessSession.Start()</c>.
+    /// В конструкторе <c>ShellView</c> резолвится <c>Geometry.Parse</c> и другие объекты платформы —
+    /// до старта headless-сессии это роняет тест на Linux (IPlatformRenderInterface не найден).
+    /// </remarks>
+    /// <returns>Модель оболочки.</returns>
+    private static ShellViewModel CreateShell()
     {
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var game = new MainViewModel(settings, new Random(TestViewModel.Seed));
-        var shell = new ShellViewModel(
+        return new ShellViewModel(
             settings,
             game,
             new ProblemViewModel(),
             new UpdateViewModel(null),
             new Random(TestViewModel.Seed));
-
-        return (new ShellView(shell), shell);
     }
 
     /// <summary>Прямоугольник элемента в координатах общего предка.</summary>
