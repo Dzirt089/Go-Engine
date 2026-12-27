@@ -124,22 +124,12 @@ public sealed class StatsChartRenderTests
     public void Подпись_Последней_Точки_Винрейта_Не_Пересекает_Линию_И_Точку(StatsChartPalette palette)
     {
         // Регрессия: подпись последней точки рисовалась вплотную к точке и поверх линии.
-        // Теперь она ставится с запасом над точкой или сдвигается в свободную сторону и
-        // зажимается в область построения — на обеих темах, узких и широких графиках,
-        // при одной-двух точках и частом зигзаге.
+        // Теперь под неё зарезервирована полоса над областью построения: линия и точки лежат
+        // только внутри plot, поэтому пересечение исключено по построению при любых данных
+        // и метриках шрифта. Проверка не зависит от размеров конкретного шрифта: используются
+        // рассчитанные прямоугольники и пиксели холста.
         var sizes = new[] { (280, 170), (320, 170), (360, 190), (600, 170) };
-        var cases = new (string Name, double[] Values)[]
-        {
-            ("одна точка 100%", [100]),
-            ("одна точка 0%", [0]),
-            ("одна точка 50%", [50]),
-            ("две точки 100→0", [100, 0]),
-            ("две точки 0→100", [0, 100]),
-            ("две точки 50→100", [50, 100]),
-            ("две точки 100→50", [100, 50]),
-            ("три точки", [100, 50, 66.7]),
-            ("много точек зигзагом", [0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0, 100, 0])
-        };
+        var cases = BuildWinrateCases();
 
         foreach (var (width, height) in sizes)
         {
@@ -152,23 +142,37 @@ public sealed class StatsChartRenderTests
                 var context = $"{name} ({width}×{height})";
 
                 Assert.NotNull(layout);
-                var label = layout!.LabelRect;
+                var plot = layout!.Plot;
+
+                Assert.NotNull(layout.LabelRect);
+                var label = layout.LabelRect!.Value;
 
                 Assert.True(label.Width > 0 && label.Height > 0, $"{context}: подпись не измерена");
                 Assert.True(
-                    label.Left >= layout.Plot.Left - 0.5
-                    && label.Right <= layout.Plot.Right + 0.5
-                    && label.Top >= layout.Plot.Top - 0.5
-                    && label.Bottom <= layout.Plot.Bottom + 0.5,
-                    $"{context}: подпись {label} вышла за область построения {layout.Plot}");
+                    label.Left >= plot.Left - 0.5 && label.Right <= plot.Right + 0.5,
+                    $"{context}: подпись {label} вышла за область построения {plot} по горизонтали");
                 Assert.True(
                     label.Left >= -0.5 && label.Right <= width + 0.5 && label.Top >= -0.5 && label.Bottom <= height + 0.5,
                     $"{context}: подпись {label} вышла за границы графика {width}×{height}");
+                Assert.True(
+                    label.Bottom <= plot.Top - StatsChartRenderer.PointRadius - 1f,
+                    $"{context}: подпись {label} не отделена запасом от области построения {plot}");
 
+                foreach (var point in layout.Points)
+                {
+                    Assert.True(
+                        point.Y >= plot.Top - 0.01f && point.Y <= plot.Bottom + 0.01f,
+                        $"{context}: точка {point} вышла за область построения {plot}");
+                    Assert.True(
+                        point.Y > label.Bottom,
+                        $"{context}: точка {point} оказалась не ниже подписи {label}");
+                }
+
+                var lastRadius = layout.DrawAllDots ? StatsChartRenderer.PointRadius : StatsChartRenderer.PointRadius + 1f;
                 var last = layout.Points[^1];
                 Assert.True(
-                    DistanceToRect(last, label) > StatsChartRenderer.PointRadius,
-                    $"{context}: подпись задевает последнюю точку {last}");
+                    DistanceToRect(last, label) > lastRadius,
+                    $"{context}: подпись задевает последнюю точку {last} (радиус {lastRadius})");
 
                 for (var index = 1; index < layout.Points.Length; index++)
                 {
@@ -178,9 +182,97 @@ public sealed class StatsChartRenderTests
                 }
 
                 using var bitmap = RenderBitmap("winrate", data, palette, width, height);
-                Assert.Equal(width, bitmap.Width);
-                Assert.Equal(height, bitmap.Height);
+
+                // Растровая проверка: подпись нарисована (в её прямоугольнике есть пиксели),
+                // а пикселей линии/точки цвета Accent в нём нет; в области построения линия/точка есть.
+                var labelTextPixels = 0;
+                var accentInLabel = 0;
+                var left = Math.Max(0, (int)MathF.Floor(label.Left));
+                var right = Math.Min(width - 1, (int)MathF.Ceiling(label.Right));
+                var top = Math.Max(0, (int)MathF.Floor(label.Top));
+                var bottom = Math.Min(height - 1, (int)MathF.Ceiling(label.Bottom));
+
+                for (var y = top; y <= bottom; y++)
+                {
+                    for (var x = left; x <= right; x++)
+                    {
+                        var pixel = bitmap.GetPixel(x, y);
+
+                        if (pixel.Alpha > 0)
+                        {
+                            labelTextPixels++;
+                        }
+
+                        if (IsAccent(pixel, palette.Accent))
+                        {
+                            accentInLabel++;
+                        }
+                    }
+                }
+
+                Assert.True(labelTextPixels > 0, $"{context}: подпись не нарисована в {label}");
+                Assert.Equal(0, accentInLabel);
+
+                var accentInPlot = 0;
+                var plotLeft = Math.Max(0, (int)MathF.Floor(plot.Left));
+                var plotRight = Math.Min(width - 1, (int)MathF.Ceiling(plot.Right));
+                var plotTop = Math.Max(0, (int)MathF.Floor(plot.Top));
+                var plotBottom = Math.Min(height - 1, (int)MathF.Ceiling(plot.Bottom));
+
+                for (var y = plotTop; y <= plotBottom && accentInPlot == 0; y++)
+                {
+                    for (var x = plotLeft; x <= plotRight; x++)
+                    {
+                        if (IsAccent(bitmap.GetPixel(x, y), palette.Accent))
+                        {
+                            accentInPlot++;
+                            break;
+                        }
+                    }
+                }
+
+                Assert.True(accentInPlot > 0, $"{context}: линия или точка не нарисованы в {plot}");
             }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Подпись_Винрейта_Не_Выходит_За_Границы_На_Узком_Графике(StatsChartPalette palette)
+    {
+        // Очень узкий график: область построения уже подписи — подпись скрывается, а не
+        // прижимается к краю и не вылезает за границы контрола. Если же она помещается,
+        // то обязана остаться внутри области построения и выше неё.
+        foreach (var width in new[] { 40, 50 })
+        {
+            var layout = StatsChartRenderer.ComputeWinrateLayout(new SKRect(0, 0, width, 170), new WinrateChartData([100]));
+            Assert.Null(layout);
+        }
+
+        foreach (var width in new[] { 60, 70, 80 })
+        {
+            var bounds = new SKRect(0, 0, width, 170);
+            var data = new WinrateChartData([100]);
+            var layout = StatsChartRenderer.ComputeWinrateLayout(bounds, data);
+
+            if (layout is null)
+            {
+                continue;
+            }
+
+            if (layout.LabelRect is { } label)
+            {
+                Assert.True(
+                    label.Left >= layout.Plot.Left - 0.5 && label.Right <= layout.Plot.Right + 0.5,
+                    $"ширина {width}: подпись {label} вышла за область построения {layout.Plot}");
+                Assert.True(
+                    label.Left >= -0.5 && label.Right <= width + 0.5 && label.Top >= -0.5 && label.Bottom <= 170 + 0.5,
+                    $"ширина {width}: подпись {label} вышла за границы графика");
+                Assert.True(label.Bottom <= layout.Plot.Top - 0.5, $"ширина {width}: подпись задела область построения");
+            }
+
+            using var bitmap = RenderBitmap("winrate", data, palette, width, 170);
+            Assert.Equal(width, bitmap.Width);
         }
     }
 
@@ -267,6 +359,68 @@ public sealed class StatsChartRenderTests
     }
 
     private static SKColor S(string hex) => SKColor.Parse(hex);
+
+    private static bool IsAccent(SKColor pixel, SKColor accent) =>
+        pixel.Alpha > 0
+        && pixel.Red == accent.Red
+        && pixel.Green == accent.Green
+        && pixel.Blue == accent.Blue;
+
+    private static (string Name, double[] Values)[] BuildWinrateCases()
+    {
+        static double[] Zigzag(int count, double last)
+        {
+            var values = Enumerable.Range(0, count)
+                .Select(index => index % 2 == 0 ? 0.0 : 100.0)
+                .ToArray();
+
+            if (values[^1] != last)
+            {
+                for (var index = 0; index < values.Length; index++)
+                {
+                    values[index] = 100.0 - values[index];
+                }
+            }
+
+            return values;
+        }
+
+        static double[] RealWinrate()
+        {
+            int[] outcomes = [1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1];
+            var values = new double[outcomes.Length];
+            var wins = 0;
+
+            for (var index = 0; index < outcomes.Length; index++)
+            {
+                wins += outcomes[index];
+                values[index] = Math.Round(wins * 100.0 / (index + 1), 1, MidpointRounding.AwayFromZero);
+            }
+
+            return values;
+        }
+
+        return
+        [
+            ("одна точка 100%", [100]),
+            ("одна точка 0%", [0]),
+            ("одна точка 50%", [50]),
+            ("две точки 100→0", [100, 0]),
+            ("две точки 0→100", [0, 100]),
+            ("две точки 50→100", [50, 100]),
+            ("две точки 100→50", [100, 50]),
+            ("три точки", [100, 50, 66.7]),
+            ("зигзаг 19 конец 0%", Zigzag(19, 0)),
+            ("зигзаг 19 конец 100%", Zigzag(19, 100)),
+            ("зигзаг 21 конец 0%", Zigzag(21, 0)),
+            ("зигзаг 21 конец 100%", Zigzag(21, 100)),
+            ("зигзаг 25 конец 0%", Zigzag(25, 0)),
+            ("зигзаг 25 конец 100%", Zigzag(25, 100)),
+            ("зигзаг 30 конец 0%", Zigzag(30, 0)),
+            ("зигзаг 30 конец 100%", Zigzag(30, 100)),
+            ("реальный винрейт 30 партий", RealWinrate())
+        ];
+    }
 
     private static float DistanceToRect(SKPoint point, SKRect rect)
     {

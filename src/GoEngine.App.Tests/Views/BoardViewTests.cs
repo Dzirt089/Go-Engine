@@ -1949,29 +1949,59 @@ public sealed class BoardViewTests
     }
 
     [Fact]
-    public void После_Окончания_Партии_Строки_Оценки_И_Подсказка_Скрыты()
+    public async Task После_Окончания_Партии_Строки_Оценки_И_Подсказка_Скрыты()
     {
-        var (view, model) = Create();
-        model.StartGame();
-        view.ShowDetails();
+        SynchronizationContext.SetSynchronizationContext(null);
+        var previousModels = global::GoEngine.App.App.ModelsDirectory;
+        global::GoEngine.App.App.ModelsDirectory = "models";
 
-        var rows = view.FindControl<StackPanel>("DetailsRows")!;
-        var during = rows.GetLogicalDescendants().OfType<TextBlock>()
-            .Select(block => block.Text ?? string.Empty)
-            .ToList();
-        Assert.Contains("Оценка позиции", during);
+        try
+        {
+            var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu20, StoneColor.Black, Komi.For9x9);
+            using var model = new MainViewModel(
+                settings,
+                new Random(TestViewModel.Seed),
+                new HintEvaluator(),
+                new HashSet<int> { 9 });
+            var view = new BoardView(settings, model);
+            model.StartGame();
 
-        Finish(model);
-        view.ShowDetails();
+            var evaluation = model.ActiveGameEvaluationTask;
+            Assert.NotNull(evaluation);
+            await evaluation!.WaitAsync(TimeSpan.FromSeconds(10));
 
-        var after = rows.GetLogicalDescendants().OfType<TextBlock>()
-            .Select(block => block.Text ?? string.Empty)
-            .ToList();
-        Assert.DoesNotContain("Оценка позиции", after);
-        Assert.DoesNotContain("Лучший ход", after);
-        Assert.DoesNotContain("Цена вашего хода", after);
-        Assert.False(model.HintAvailable);
-        Assert.Equal(string.Empty, model.HintText);
+            Assert.True(model.HintAvailable, "подсказка недоступна в идущей партии с ИИ");
+            model.ToggleHint();
+            Assert.True(model.IsHintShown, "подсказка не показана до окончания партии");
+            Assert.NotNull(model.HintPoint);
+
+            view.ShowDetails();
+            var rows = view.FindControl<StackPanel>("DetailsRows")!;
+            var during = rows.GetLogicalDescendants().OfType<TextBlock>()
+                .Select(block => block.Text ?? string.Empty)
+                .ToList();
+            Assert.Contains("Оценка позиции", during);
+
+            Finish(model);
+
+            Assert.False(model.IsHintShown, "подсказка осталась после окончания партии");
+            Assert.Null(model.HintPoint);
+            Assert.Equal(string.Empty, model.HintText);
+            Assert.False(model.HintAvailable);
+
+            view.ShowDetails();
+            var after = rows.GetLogicalDescendants().OfType<TextBlock>()
+                .Select(block => block.Text ?? string.Empty)
+                .ToList();
+            Assert.DoesNotContain("Оценка позиции", after);
+            Assert.DoesNotContain("Лучший ход", after);
+            Assert.DoesNotContain("Цена вашего хода", after);
+        }
+        finally
+        {
+            global::GoEngine.App.App.ModelsDirectory = previousModels;
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
     }
 
     [Fact]
@@ -2787,4 +2817,24 @@ public sealed class BoardViewTests
             Move.Pass(StoneColor.White)
         ],
         null);
+
+    /// <summary>Оценщик для теста подсказки: лучший ход E5, вероятность 50%.</summary>
+    private sealed class HintEvaluator : IPositionEvaluator
+    {
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = toMove;
+            _ = komi;
+            _ = moves;
+            var area = board.Size.Area;
+            var policy = new double[area + 1];
+            policy[40] = 1.0;
+
+            return new PositionEvaluation(policy, 0.5, area);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+    }
 }
