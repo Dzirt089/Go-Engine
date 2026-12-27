@@ -64,12 +64,57 @@ public sealed class AiColorDrawHeadlessTests
                 Assert.Equal(MainViewModel.AiColorDrawSpinText, view.GameArea.FindControl<TextBlock>("ColorDrawState")!.Text);
                 Assert.False(game.IsGameStarted, "партия началась до розыгрыша");
 
+                // Пока идёт спин, цвет ещё не выпал: подписей сторон нет ни в шапке, ни в карточках,
+                // ни в «Подробностях», а строк оценки до старта партии нет.
+                var spinTurnColors = view.GameArea.FindControl<TextBlock>("TurnColorsText")!;
+                var spinMobileColors = view.GameArea.FindControl<TextBlock>("MobileColorsText")!;
+                var spinTopMeta = view.GameArea.FindControl<TextBlock>("TopMetaText")!;
+                Assert.False(game.ShowsSideColors, "во время спина цвета сторон ещё не выпали");
+                Assert.Equal(string.Empty, spinTurnColors.Text);
+                Assert.Equal(string.Empty, spinMobileColors.Text);
+                Assert.DoesNotContain("Вы ", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.DoesNotContain("Чёрные", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.DoesNotContain("Белые", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+
+                view.GameArea.ShowDetails();
+                HeadlessScreen.Pump();
+                var spinDetailsTexts = view.GameArea.FindControl<StackPanel>("DetailsRows")!
+                    .GetLogicalDescendants()
+                    .OfType<TextBlock>()
+                    .Select(block => block.Text ?? string.Empty)
+                    .ToList();
+                Assert.DoesNotContain("Чёрные", spinDetailsTexts);
+                Assert.DoesNotContain("Белые", spinDetailsTexts);
+                Assert.DoesNotContain("Оценка позиции", spinDetailsTexts);
+                Assert.Contains("Мой цвет", spinDetailsTexts);
+                Assert.Contains("—", spinDetailsTexts);
+                view.GameArea.HideDetails();
+                HeadlessScreen.Pump();
+
                 time.Advance(MainViewModel.AiColorDrawSpinDuration);
                 HeadlessScreen.Pump();
 
                 Assert.True(overlay.IsVisible);
                 Assert.Equal(expectedLine, view.GameArea.FindControl<TextBlock>("ColorDrawState")!.Text);
                 Assert.False(game.IsGameStarted);
+
+                // На показе итога цвета сторон уже настоящие: в шапке и карточках они видны,
+                // в «Подробностях» — реальные «Мой цвет»/«Цвет ИИ».
+                Assert.True(game.ShowsSideColors);
+                Assert.Equal(expectedLine, spinTurnColors.Text);
+                Assert.Equal(expectedLine, spinMobileColors.Text);
+                Assert.Contains(game.SidesColorShortText, spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+                view.GameArea.ShowDetails();
+                HeadlessScreen.Pump();
+                var resultDetailsTexts = view.GameArea.FindControl<StackPanel>("DetailsRows")!
+                    .GetLogicalDescendants()
+                    .OfType<TextBlock>()
+                    .Select(block => block.Text ?? string.Empty)
+                    .ToList();
+                Assert.Contains(StoneColorLabels.Label(expected), resultDetailsTexts);
+                Assert.Contains(StoneColorLabels.Label(opposite), resultDetailsTexts);
+                view.GameArea.HideDetails();
+                HeadlessScreen.Pump();
 
                 time.Advance(MainViewModel.AiColorDrawResultDuration);
                 await HeadlessScreen.WaitAsync(
@@ -160,8 +205,13 @@ public sealed class AiColorDrawHeadlessTests
                 HeadlessScreen.Pump();
 
                 Assert.False(game.IsColorDrawActive, "Esc не закрыл розыгрыш");
+                Assert.False(game.IsAiColorDrawActive, "Esc не снял жребий");
+                Assert.Equal(string.Empty, game.ColorDrawStateText);
                 Assert.False(game.IsGameStarted, "Esc начал партию");
                 Assert.True(shell.IsHomeSection, "Esc не вернул на главный экран");
+                Assert.False(
+                    view.GameArea!.FindControl<Border>("ColorDrawOverlay")!.IsVisible,
+                    "оверлей розыгрыша остался после Esc");
 
                 time.Advance(TimeSpan.FromSeconds(10));
                 HeadlessScreen.Pump();

@@ -26,6 +26,13 @@ public sealed partial class MainViewModel
     /// <summary>Идёт розыгрыш случайного цвета перед партией с ИИ.</summary>
     private bool _aiColorDrawActive;
 
+    /// <summary>Итог розыгрыша уже показан: цвета сторон можно называть.</summary>
+    /// <remarks>
+    /// На спине жребия (<c>false</c>) подписи сторон скрыты, на показе итога и после него
+    /// (<c>true</c>) показываются настоящие цвета — см. <c>SideColorsRevealed</c>.
+    /// </remarks>
+    private bool _aiColorDrawRevealed;
+
     /// <summary>Отмена текущего розыгрыша цвета перед партией с ИИ.</summary>
     private CancellationTokenSource? _aiColorDrawCancellation;
 
@@ -74,6 +81,7 @@ public sealed partial class MainViewModel
         var cancellation = new CancellationTokenSource();
         _aiColorDrawCancellation = cancellation;
         _aiColorDrawActive = true;
+        _aiColorDrawRevealed = false;
         _colorDrawActive = true;
         _colorDrawShowGuess = false;
         _colorDrawShowChoice = false;
@@ -97,6 +105,7 @@ public sealed partial class MainViewModel
             // Подписи цветов на экране обновляются сразу вместе с итогом: иначе под оверлеем
             // (особенно в нижней шторке телефона) оставался бы старый цвет прошлой партии.
             _colorDrawStateText = SidesColorLine(playerColor);
+            _aiColorDrawRevealed = true;
             _gamePlayerColor = playerColor;
             NotifyColorDraw();
             NotifyAll();
@@ -122,6 +131,7 @@ public sealed partial class MainViewModel
         _aiColorDrawActive = false;
         _aiColorDrawCancellation = null;
         cancellation.Dispose();
+        _aiColorDrawRevealed = false;
         _colorDrawActive = false;
         _colorDrawStateText = string.Empty;
         NotifyColorDraw();
@@ -168,6 +178,8 @@ public sealed partial class MainViewModel
             _aiColorDrawActive = false;
             changed = true;
         }
+
+        _aiColorDrawRevealed = false;
 
         if (!_networkMode && _colorDrawActive)
         {

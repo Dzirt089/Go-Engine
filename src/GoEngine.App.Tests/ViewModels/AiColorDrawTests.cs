@@ -151,6 +151,46 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.False(model.IsGameStarted);
         Assert.Equal("0", model.MoveNumber);
         Assert.False(model.CancelAiColorDraw());
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key is "Оценка позиции" or "Лучший ход" or "Цена вашего хода");
+    }
+
+    [Fact]
+    public async Task Во_Время_Спина_Цвета_Сторон_И_Строки_Оценки_Скрыты()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        var settings = RandomSettings();
+        using var model = new MainViewModel(settings, new Random(SeedFor(0)), time: time);
+
+        var starting = model.ApplySettingsAsync(settings);
+
+        Assert.True(model.IsAiColorDrawActive);
+        Assert.False(model.ShowsSideColors);
+        Assert.Equal(string.Empty, model.SidesColorShortText);
+        Assert.Equal(string.Empty, model.SidesColorFullText);
+        Assert.Equal("—", model.PlayerColor);
+        Assert.Equal("—", model.OpponentColor);
+        Assert.Equal("Коми 5,5 · 9×9", model.TopMetaText);
+        Assert.Equal("—", model.DetailsFieldRows.Single(row => row.Key == "Мой цвет").Value);
+        Assert.Equal("—", model.DetailsFieldRows.Single(row => row.Key == "Цвет ИИ").Value);
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key is "Оценка позиции" or "Лучший ход" or "Цена вашего хода");
+
+        time.Advance(MainViewModel.AiColorDrawSpinDuration);
+
+        Assert.True(model.ShowsSideColors);
+        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.Equal("Чёрные", model.PlayerColor);
+        Assert.Equal("Белые", model.OpponentColor);
+        Assert.Contains(new KeyValuePair<string, string>("Мой цвет", "Чёрные"), model.DetailsFieldRows);
+        Assert.Contains(new KeyValuePair<string, string>("Цвет ИИ", "Белые"), model.DetailsFieldRows);
+        Assert.False(model.IsGameStarted);
+
+        time.Advance(MainViewModel.AiColorDrawResultDuration);
+        await starting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(model.IsGameStarted);
+        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.Contains(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
     }
 
     [Fact]

@@ -266,6 +266,22 @@ public sealed class GameEvaluationTests : IDisposable
     }
 
     [Fact]
+    public async Task Строки_оценки_в_Подробностях_есть_только_в_идущей_партии()
+    {
+        var model = CreateModel(new FixedEvaluator(win: 0.5, bestIndex: 40));
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+        Assert.Contains(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
+
+        model.AbortGame();
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Лучший ход");
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Цена вашего хода");
+    }
+
+    [Fact]
     public void Без_модели_оценка_и_подсказка_честно_недоступны()
     {
         var model = CreateModel(null);

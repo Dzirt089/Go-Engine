@@ -672,8 +672,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Цвет игрока словами: фактический цвет текущей партии.</summary>
     /// <remarks>
     /// После розыгрыша случайного цвета это выпавшая сторона, а не подстановка из настроек.
+    /// Пока жребий ещё не показал исход, цвет не назван — «—».
     /// </remarks>
-    public string PlayerColor => StoneColorLabels.Label(PlayerSideColor);
+    public string PlayerColor => SideColorsRevealed ? StoneColorLabels.Label(PlayerSideColor) : EvaluationTexts.NoValueMark;
 
     /// <summary>Игрок играет чёрными в текущей партии.</summary>
     public bool IsPlayerBlack => PlayerSideColor == StoneColor.Black;
@@ -682,10 +683,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool IsPlayerWhite => PlayerSideColor == StoneColor.White;
 
     /// <summary>Цвет соперника в партии с ИИ словами: противоположный цвету игрока.</summary>
-    public string OpponentColor => StoneColorLabels.Label(OpponentSideColor);
+    /// <remarks>Пока жребий ещё не показал исход, цвет не назван — «—».</remarks>
+    public string OpponentColor => SideColorsRevealed ? StoneColorLabels.Label(OpponentSideColor) : EvaluationTexts.NoValueMark;
+
+    /// <summary>
+    /// Цвета сторон раскрыты: не идёт первая фаза розыгрыша случайного цвета.
+    /// </summary>
+    /// <remarks>
+    /// На спине жребия цвет ещё не выпал, и подписи сторон не показываются ни в шапке, ни в карточках,
+    /// ни в «Подробностях» — иначе под оверлеем мелькал бы прошлый или подстановочный цвет.
+    /// На показе итога (<c>_aiColorDrawRevealed</c>) и после старта партии цвета настоящие.
+    /// </remarks>
+    private bool SideColorsRevealed => !_aiColorDrawActive || _aiColorDrawRevealed;
 
     /// <summary>Показывать подписи цветов сторон «Вы · ИИ»: в сети свои подписи «Ты · Соперник».</summary>
-    public bool ShowsSideColors => !IsNetworkGame && !IsLocalFriendGame;
+    public bool ShowsSideColors => !IsNetworkGame && !IsLocalFriendGame && SideColorsRevealed;
 
     /// <summary>Короткий чип цветов сторон для шапки: «Вы ● · ИИ ○».</summary>
     public string SidesColorShortText => ShowsSideColors
@@ -947,9 +959,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             rows.Add(new("Система подсчёта", ScoringRuleLabel));
 
-            // Оценка позиции, лучший ход и цена последнего хода игрока есть только в партии с ИИ:
-            // в сети и с другом строки не добавляются, как и раньше.
-            if (!IsNetworkGame && !IsLocalFriendGame)
+            // Оценка позиции, лучший ход и цена последнего хода игрока есть только в идущей партии
+            // с ИИ: в сети и с другом строк нет, до старта/жребия и после итога они не показываются
+            // (раньше в этих состояниях стояли прочерки — замечание ревью задачи A).
+            if (IsGameEvaluationVisible)
             {
                 rows.Add(new("Оценка позиции", DetailsEvaluationText));
                 rows.Add(new("Лучший ход", DetailsBestMoveText));

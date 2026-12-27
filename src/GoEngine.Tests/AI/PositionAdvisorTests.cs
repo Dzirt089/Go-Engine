@@ -297,6 +297,40 @@ public sealed class PositionAdvisorTests
         Assert.Equal(2, evaluator.Calls);
     }
 
+    [Fact]
+    public void Цена_хода_с_незаданным_ходом_даёт_понятный_отказ()
+    {
+        var advisor = new PositionAdvisor(new FakeEvaluator((board, toMove) =>
+            Evaluation(board, toMove, 0.5, null)));
+
+        var result = advisor.EvaluateMoveCost(
+            new Board(BoardSize.Size9),
+            StoneColor.Black,
+            Komi.For9x9,
+            [],
+            Move.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Ход не задан: оценивать нечего.", result.Error);
+    }
+
+    [Fact]
+    public void Цена_хода_другого_цвета_даёт_отказ()
+    {
+        var advisor = new PositionAdvisor(new FakeEvaluator((board, toMove) =>
+            Evaluation(board, toMove, 0.5, null)));
+
+        var result = advisor.EvaluateMoveCost(
+            new Board(BoardSize.Size9),
+            StoneColor.Black,
+            Komi.For9x9,
+            [],
+            Move.Play(new Point(4, 4), StoneColor.White));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Сыгранный ход относится к другому цвету.", result.Error);
+    }
+
     /// <summary>Собирает оценку с заданной политикой: пары «индекс — вероятность».</summary>
     /// <param name="board">Позиция.</param>
     /// <param name="toMove">Цвет, который ходит.</param>

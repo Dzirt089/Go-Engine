@@ -1827,6 +1827,7 @@ public sealed class BoardViewTests
     public void Подробности_Показывают_Строку_Статуса_И_Поля_Партии()
     {
         var (view, model) = Create();
+        model.StartGame();
         view.ShowDetails();
 
         var status = view.FindControl<TextBlock>("DetailsStatusLine")!.Text ?? string.Empty;
@@ -1903,6 +1904,22 @@ public sealed class BoardViewTests
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 
         Assert.Equal("Партия идёт · Ход 0 · Чёрные ходят", model.DetailsStatusLine);
+        // До старта партии строк оценки, лучшего хода и цены хода нет: они относятся только
+        // к идущей партии с ИИ (замечание ревью задачи A).
+        Assert.Equal(
+            [
+                new KeyValuePair<string, string>("Ход", "0"),
+                new KeyValuePair<string, string>("Коми", "5,5"),
+                new KeyValuePair<string, string>("Размер доски", "9×9"),
+                new KeyValuePair<string, string>("Уровень соперника", "20 кю"),
+                new KeyValuePair<string, string>("Мой цвет", "Чёрные"),
+                new KeyValuePair<string, string>("Цвет ИИ", "Белые"),
+                new KeyValuePair<string, string>("Система подсчёта", "Японская")
+            ],
+            model.DetailsFieldRows.ToArray());
+
+        model.StartGame();
+
         Assert.Equal(
             [
                 new KeyValuePair<string, string>("Ход", "0"),
@@ -1924,9 +1941,37 @@ public sealed class BoardViewTests
         Assert.Contains(model.Outcome, model.DetailsStatusLine, StringComparison.Ordinal);
         Assert.Equal("Победа чёрных", model.ResultHeadline);
         Assert.Equal("Японская система · коми 5,5", model.ResultCaption);
+        Assert.Equal(7, model.DetailsFieldRows.Count);
+        Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key is "Оценка позиции" or "Лучший ход" or "Цена вашего хода");
         Assert.Equal(3, model.DetailsScoreRows.Count);
         Assert.Equal("Итог", model.DetailsScoreRows[2].Key);
         Assert.StartsWith("Чёрные +", model.DetailsScoreRows[2].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void После_Окончания_Партии_Строки_Оценки_И_Подсказка_Скрыты()
+    {
+        var (view, model) = Create();
+        model.StartGame();
+        view.ShowDetails();
+
+        var rows = view.FindControl<StackPanel>("DetailsRows")!;
+        var during = rows.GetLogicalDescendants().OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
+        Assert.Contains("Оценка позиции", during);
+
+        Finish(model);
+        view.ShowDetails();
+
+        var after = rows.GetLogicalDescendants().OfType<TextBlock>()
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
+        Assert.DoesNotContain("Оценка позиции", after);
+        Assert.DoesNotContain("Лучший ход", after);
+        Assert.DoesNotContain("Цена вашего хода", after);
+        Assert.False(model.HintAvailable);
+        Assert.Equal(string.Empty, model.HintText);
     }
 
     [Fact]

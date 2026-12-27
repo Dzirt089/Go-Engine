@@ -187,7 +187,11 @@ public sealed class PositionAdvisor
     /// </param>
     /// <param name="cancellationToken">Токен отмены; проверяется перед каждым проходом сети и после него.</param>
     /// <returns>Цена хода или причина отказа на русском языке.</returns>
-    /// <exception cref="ArgumentNullException">Позиция, цвет, история или ход не заданы.</exception>
+    /// <remarks>
+    /// <see cref="Move.None"/> — ожидаемый отказ с понятным текстом, а не исключение: <c>Move</c> —
+    /// структура, и проверка на <c>null</c> для неё не работает.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Позиция, цвет или история ходов не заданы.</exception>
     public Result<MoveCost> EvaluateMoveCost(
         Board board,
         StoneColor toMove,
@@ -201,7 +205,11 @@ public sealed class PositionAdvisor
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(toMove);
         ArgumentNullException.ThrowIfNull(moves);
-        ArgumentNullException.ThrowIfNull(played);
+
+        if (played.IsNone)
+        {
+            return Result<MoveCost>.Fail("Ход не задан: оценивать нечего.");
+        }
 
         if (toMove != StoneColor.Black && toMove != StoneColor.White)
         {

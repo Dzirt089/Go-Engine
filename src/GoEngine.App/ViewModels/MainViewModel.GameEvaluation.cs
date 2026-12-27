@@ -844,8 +844,18 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Отменяет текущий расчёт и сбрасывает всё состояние оценки и подсказки.</summary>
+    /// <remarks>
+    /// Вызывается из <see cref="NotifyAll"/> на каждом общем уведомлении, когда оценка невидима
+    /// (до старта, во время жребия, после итога, при уходе с экрана). Если сбрасывать нечего,
+    /// выходим сразу: иначе каждое уведомление брало замок и очищало кэш оценок впустую.
+    /// </remarks>
     private void ResetGameEvaluation()
     {
+        if (!HasGameEvaluationState())
+        {
+            return;
+        }
+
         CancelGameEvaluationWork();
         _gameEvalPosition = null;
         _gameRootEvaluation = null;
@@ -855,6 +865,34 @@ public sealed partial class MainViewModel
         _gameMoveCostFailed = false;
         ClearHintState();
         _gameAdvisor.ClearCache();
+    }
+
+    /// <summary>Есть ли что сбрасывать в состоянии оценки, цены или подсказки.</summary>
+    /// <returns><c>true</c>, если есть активная работа или сохранённое состояние.</returns>
+    private bool HasGameEvaluationState()
+    {
+        bool hasCancellation;
+
+        lock (_gameEvalSync)
+        {
+            hasCancellation = _gameEvalCancellation is not null;
+        }
+
+        return hasCancellation
+            || _isGameEvalJobRunning
+            || _isGameEvaluating
+            || _isMoveCostEvaluating
+            || _gameEvalPosition is not null
+            || _gameRootEvaluation is not null
+            || _gameEvalFailure
+            || _pendingMoveCost is not null
+            || _gameMoveCost is not null
+            || _gameMoveCostFailed
+            || _hintPending
+            || _hintShown
+            || _hintUnavailable
+            || _hintMove is not null
+            || _hintPoint is not null;
     }
 
     /// <summary>Отменяет текущий фоновый расчёт: версия растёт, CTS отменяется, флаги снимаются.</summary>

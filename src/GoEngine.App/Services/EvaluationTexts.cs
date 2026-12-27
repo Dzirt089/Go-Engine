@@ -38,6 +38,9 @@ public static class EvaluationTexts
     /// <summary>Оценка позиции ещё считается в фоне.</summary>
     public const string GameEvaluationPendingText = "Оценка…";
 
+    /// <summary>Префикс строки оценки позиции в карточке хода: «Оценка: 54% за чёрных».</summary>
+    public const string GameEvaluationPrefix = "Оценка";
+
     /// <summary>Подсказка хода ещё ищется.</summary>
     public const string HintSearchingText = "Ищу подсказку…";
 
@@ -183,7 +186,7 @@ public static class EvaluationTexts
         double whiteWinProbability,
         Move? bestMove)
     {
-        var line = $"{GameEvaluationPendingText.TrimEnd('…')}: {LeadingSideLine(blackWinProbability, whiteWinProbability)}";
+        var line = $"{GameEvaluationPrefix}: {LeadingSideLine(blackWinProbability, whiteWinProbability)}";
 
         if (bestMove is { } move && move.Type is not null)
         {
