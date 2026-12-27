@@ -98,7 +98,8 @@ public sealed class ProblemReportBuilder
         {
             AppLogMessages.ReportBuildFailed(_log, exception.Message);
 
-            return Result<ProblemReport>.Fail($"Не удалось собрать отчёт о проблеме: {exception.Message}");
+            // Игроку — понятная русская причина; текст исключения уже в логе.
+            return Result<ProblemReport>.Fail(ProblemReportTexts.BuildFailed);
         }
     }
 
@@ -145,7 +146,11 @@ public sealed class ProblemReportBuilder
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Result<IReadOnlyList<string>>.Fail($"Не удалось прочитать лог: {exception.Message}");
+            AppLogMessages.ReportBuildFailed(
+                AppLog.For(nameof(ProblemReportBuilder)),
+                $"лог не прочитан: {Path.GetFileName(path)}; {exception.Message}");
+
+            return Result<IReadOnlyList<string>>.Fail(ProblemReportTexts.ReadFailed);
         }
     }
 

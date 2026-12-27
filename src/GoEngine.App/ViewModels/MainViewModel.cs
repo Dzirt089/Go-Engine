@@ -3144,7 +3144,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private async Task HandleAiFailureAsync(Exception exception, StoneColor playerColor)
     {
         var expected = exception is AiException or DomainException;
-        var reason = expected ? exception.Message : "внутренняя ошибка";
 
         if (expected)
         {
@@ -3155,6 +3154,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             LogAiTurnCrashed(_log, exception.GetType().Name);
         }
 
+        // Игроку — понятная русская причина; текст исключения уже остался в логе.
+        var reason = expected ? "ошибка расчёта" : "внутренняя ошибка";
         SetAiErrorMessage($"Соперник не смог сделать ход: {reason}. Ход передан вам.");
 
         if (_game.Status == GameStatus.InProgress

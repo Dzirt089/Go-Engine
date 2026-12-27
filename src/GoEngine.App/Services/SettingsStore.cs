@@ -16,6 +16,15 @@ public static class SettingsStore
     /// <summary>Предельный размер файла настроек: больше — повреждение, а не настройки.</summary>
     internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
 
+    /// <summary>Причина отказа записи настроек для игрока.</summary>
+    internal const string SaveFailedText = "Не удалось сохранить настройки.";
+
+    /// <summary>Причина отказа доступа к файлу настроек для игрока.</summary>
+    internal const string AccessFailedText = "Нет доступа к файлу настроек.";
+
+    /// <summary>Причина отказа из-за недопустимого пути к файлу настроек.</summary>
+    internal const string PathFailedText = "Недопустимый путь к файлу настроек.";
+
     /// <summary>Возвращает путь к файлу настроек в профиле пользователя для текущей системы.</summary>
     /// <returns>Полный путь к файлу.</returns>
     /// <remarks>
@@ -114,22 +123,34 @@ public static class SettingsStore
         }
         catch (IOException exception)
         {
-            return Result.Fail($"Не удалось сохранить настройки: {exception.Message}");
+            return SaveFailed(exception, SaveFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail($"Нет доступа к файлу настроек: {exception.Message}");
+            return SaveFailed(exception, AccessFailedText);
         }
         catch (ArgumentException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу настроек: {exception.Message}");
+            return SaveFailed(exception, PathFailedText);
         }
         catch (NotSupportedException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу настроек: {exception.Message}");
+            return SaveFailed(exception, PathFailedText);
         }
     }
 
+    /// <summary>Пишет техническую причину отказа в лог и возвращает русский текст игроку.</summary>
+    /// <param name="exception">Исключение записи файла.</param>
+    /// <param name="message">Русская причина для игрока.</param>
+    /// <returns>Неуспешный результат.</returns>
+    private static Result SaveFailed(Exception exception, string message)
+    {
+        AppLogMessages.SettingsSaveFailed(
+            AppLog.For(nameof(SettingsStore)),
+            $"{exception.GetType().Name}: {exception.Message}");
+
+        return Result.Fail(message);
+    }
 }
 
 /// <summary>Сведения о повреждённом файле данных, который сброшен к значениям по умолчанию.</summary>

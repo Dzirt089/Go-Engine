@@ -1,4 +1,5 @@
 using Android.Content;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
 using GoEngine.Core;
 
@@ -50,7 +51,9 @@ public sealed class AndroidUpdateInstaller : IUpdateInstaller
         }
         catch (Java.Lang.Exception exception)
         {
-            return Result<string>.Fail($"Не удалось открыть установщик: {exception.Message}. Файл обновления: {filePath}");
+            LogFailure(exception);
+
+            return Result<string>.Fail($"Не удалось открыть установщик. Файл обновления: {filePath}");
         }
     }
 
@@ -71,9 +74,18 @@ public sealed class AndroidUpdateInstaller : IUpdateInstaller
         }
         catch (Java.Lang.Exception exception)
         {
-            return Result<string>.Fail($"Не удалось открыть браузер: {exception.Message}. Скачайте обновление вручную: {url}");
+            LogFailure(exception);
+
+            return Result<string>.Fail($"Не удалось открыть браузер. Скачайте обновление вручную: {url}");
         }
     }
+
+    /// <summary>Пишет техническую причину отказа установщика в лог приложения.</summary>
+    /// <param name="exception">Исключение платформы Android.</param>
+    private static void LogFailure(Java.Lang.Exception exception) =>
+        AppLogMessages.UpdateFailed(
+            AppLog.For(nameof(AndroidUpdateInstaller)),
+            $"{exception.GetType().Name}: {exception.Message}");
 
     /// <summary>Собирает имя поставщика файлов.</summary>
     /// <param name="context">Контекст приложения.</param>

@@ -1,4 +1,5 @@
 using System.Text;
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services;
@@ -28,6 +29,24 @@ public static class SgfStore
     /// <summary>Размер порции чтения при ограничении размера файла.</summary>
     private const int BufferSize = 8192;
 
+    /// <summary>Причина отказа записи партии для игрока.</summary>
+    internal const string WriteFailedText = "Не удалось записать партию.";
+
+    /// <summary>Причина отказа чтения партии для игрока.</summary>
+    internal const string ReadFailedText = "Не удалось прочитать партию.";
+
+    /// <summary>Причина отказа доступа к файлу партии для игрока.</summary>
+    internal const string AccessFailedText = "Нет доступа к файлу партии.";
+
+    /// <summary>Причина отказа из-за недопустимого пути к файлу партии.</summary>
+    internal const string PathFailedText = "Недопустимый путь к файлу партии.";
+
+    /// <summary>Причина отказа записи в поток для игрока.</summary>
+    internal const string StreamWriteFailedText = "Поток не годится для записи партии.";
+
+    /// <summary>Причина отказа чтения пустого потока для игрока.</summary>
+    internal const string EmptyFailedText = "Файл партии пуст.";
+
     /// <summary>Записывает партию в файл.</summary>
     /// <param name="game">Партия.</param>
     /// <param name="path">Путь к файлу.</param>
@@ -48,19 +67,19 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result.Fail($"Не удалось записать партию: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", WriteFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", AccessFailedText);
         }
         catch (ArgumentException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", PathFailedText);
         }
         catch (NotSupportedException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", PathFailedText);
         }
     }
 
@@ -97,20 +116,20 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result.Fail($"Не удалось записать партию: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", WriteFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", AccessFailedText);
         }
         catch (NotSupportedException exception)
         {
             // Поток открыт только для чтения: запись в него невозможна.
-            return Result.Fail($"Поток не годится для записи партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", StreamWriteFailedText);
         }
         catch (ArgumentException exception)
         {
-            return Result.Fail($"Поток не годится для записи партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", StreamWriteFailedText);
         }
     }
 
@@ -139,11 +158,11 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result<SgfGame>.Fail($"Не удалось прочитать партию: {exception.Message}");
+            return FailWithLog<SgfGame>(exception, "Загрузка партии", ReadFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result<SgfGame>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog<SgfGame>(exception, "Загрузка партии", AccessFailedText);
         }
     }
 
@@ -164,16 +183,16 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result<SgfGame>.Fail($"Не удалось прочитать партию: {exception.Message}");
+            return FailWithLog<SgfGame>(exception, "Загрузка партии", ReadFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result<SgfGame>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog<SgfGame>(exception, "Загрузка партии", AccessFailedText);
         }
         catch (ArgumentException exception)
         {
             // Пустой поток: формат требует хотя бы один узел.
-            return Result<SgfGame>.Fail($"Файл партии пуст: {exception.Message}");
+            return FailWithLog<SgfGame>(exception, "Загрузка партии", EmptyFailedText);
         }
     }
 
@@ -197,19 +216,19 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result.Fail($"Не удалось записать партию: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", WriteFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", AccessFailedText);
         }
         catch (ArgumentException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", PathFailedText);
         }
         catch (NotSupportedException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу партии: {exception.Message}");
+            return FailWithLog(exception, "Сохранение партии", PathFailedText);
         }
     }
 
@@ -253,11 +272,11 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result<SgfTree>.Fail($"Не удалось прочитать партию: {exception.Message}");
+            return FailWithLog<SgfTree>(exception, "Загрузка партии", ReadFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result<SgfTree>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog<SgfTree>(exception, "Загрузка партии", AccessFailedText);
         }
     }
 
@@ -278,16 +297,16 @@ public static class SgfStore
         }
         catch (IOException exception)
         {
-            return Result<SgfTree>.Fail($"Не удалось прочитать партию: {exception.Message}");
+            return FailWithLog<SgfTree>(exception, "Загрузка партии", ReadFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result<SgfTree>.Fail($"Нет доступа к файлу партии: {exception.Message}");
+            return FailWithLog<SgfTree>(exception, "Загрузка партии", AccessFailedText);
         }
         catch (ArgumentException exception)
         {
             // Пустой поток: формат требует хотя бы один узел.
-            return Result<SgfTree>.Fail($"Файл партии пуст: {exception.Message}");
+            return FailWithLog<SgfTree>(exception, "Загрузка партии", EmptyFailedText);
         }
     }
 
@@ -321,6 +340,40 @@ public static class SgfStore
 
         return Result<string>.Ok(reader.ReadToEnd());
     }
+
+    /// <summary>Пишет техническую причину отказа в лог и возвращает русский текст игроку.</summary>
+    /// <param name="exception">Исключение чтения или записи.</param>
+    /// <param name="operation">Операция для лога: сохранение или загрузка партии.</param>
+    /// <param name="message">Русская причина для игрока.</param>
+    /// <returns>Неуспешный результат.</returns>
+    private static Result FailWithLog(Exception exception, string operation, string message)
+    {
+        LogFailure(exception, operation);
+
+        return Result.Fail(message);
+    }
+
+    /// <summary>Пишет техническую причину отказа в лог и возвращает типизированный неуспешный результат.</summary>
+    /// <typeparam name="T">Тип значения результата.</typeparam>
+    /// <param name="exception">Исключение чтения или записи.</param>
+    /// <param name="operation">Операция для лога: сохранение или загрузка партии.</param>
+    /// <param name="message">Русская причина для игрока.</param>
+    /// <returns>Неуспешный результат с русской причиной.</returns>
+    private static Result<T> FailWithLog<T>(Exception exception, string operation, string message)
+    {
+        LogFailure(exception, operation);
+
+        return Result<T>.Fail(message);
+    }
+
+    /// <summary>Записывает техническую подробность отказа SGF в лог приложения.</summary>
+    /// <param name="exception">Исключение чтения или записи.</param>
+    /// <param name="operation">Операция для лога.</param>
+    private static void LogFailure(Exception exception, string operation) =>
+        AppLogMessages.SgfFailed(
+            AppLog.For(nameof(SgfStore)),
+            operation,
+            $"{exception.GetType().Name}: {exception.Message}");
 
     /// <summary>Сообщение об отказе из-за превышения предела размера.</summary>
     /// <returns>Текст для игрока.</returns>

@@ -1305,7 +1305,12 @@ public sealed partial class MainViewModel : IDisposable
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
         {
-            AbortColorDraw($"Розыгрыш цвета прерван: {exception.Message}");
+            // Подробность отказа — в лог; игроку понятная русская причина без текста исключения.
+            AppLogMessages.NetworkError(
+                _log,
+                LanErrorCodes.ProtocolError,
+                NetworkText.Sanitize($"{exception.GetType().Name}: {exception.Message}"));
+            AbortColorDraw("Розыгрыш цвета прерван: связь потеряна.");
         }
         finally
         {

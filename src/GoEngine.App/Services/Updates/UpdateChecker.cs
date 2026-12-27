@@ -1,4 +1,5 @@
 using System.Text;
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services.Updates;
@@ -128,11 +129,15 @@ public sealed class UpdateChecker
         }
         catch (HttpRequestException exception)
         {
-            return Result<UpdateCheck>.Fail($"Нет связи с сервером обновлений: {exception.Message}");
+            LogFailure(exception);
+
+            return Result<UpdateCheck>.Fail("Нет связи с сервером обновлений.");
         }
         catch (IOException exception)
         {
-            return Result<UpdateCheck>.Fail($"Нет связи с сервером обновлений: {exception.Message}");
+            LogFailure(exception);
+
+            return Result<UpdateCheck>.Fail("Нет связи с сервером обновлений.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -143,6 +148,13 @@ public sealed class UpdateChecker
             return Result<UpdateCheck>.Fail("Сервер обновлений не ответил вовремя.");
         }
     }
+
+    /// <summary>Пишет техническую причину сетевого отказа проверки в лог приложения.</summary>
+    /// <param name="exception">Исключение сетевого запроса.</param>
+    private static void LogFailure(Exception exception) =>
+        AppLogMessages.UpdateFailed(
+            AppLog.For(nameof(UpdateChecker)),
+            $"{exception.GetType().Name}: {exception.Message}");
 
     /// <summary>Читает тело ответа с манифестом, не превышая предел размера.</summary>
     /// <param name="content">Тело ответа.</param>

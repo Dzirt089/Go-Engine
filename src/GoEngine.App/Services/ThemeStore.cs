@@ -25,6 +25,15 @@ public static class ThemeStore
     /// <summary>Предельный размер файла оформления: больше — повреждение, а не тема.</summary>
     internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
 
+    /// <summary>Причина отказа записи оформления для игрока.</summary>
+    internal const string SaveFailedText = "Не удалось сохранить оформление.";
+
+    /// <summary>Причина отказа доступа к файлу оформления для игрока.</summary>
+    internal const string AccessFailedText = "Нет доступа к файлу оформления.";
+
+    /// <summary>Причина отказа из-за недопустимого пути к файлу оформления.</summary>
+    internal const string PathFailedText = "Недопустимый путь к файлу оформления.";
+
     /// <summary>Параметры записи: отступы, чтобы файл читался человеком.</summary>
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -126,20 +135,33 @@ public static class ThemeStore
         }
         catch (IOException exception)
         {
-            return Result.Fail($"Не удалось сохранить оформление: {exception.Message}");
+            return SaveFailed(exception, SaveFailedText);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail($"Нет доступа к файлу оформления: {exception.Message}");
+            return SaveFailed(exception, AccessFailedText);
         }
         catch (ArgumentException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу оформления: {exception.Message}");
+            return SaveFailed(exception, PathFailedText);
         }
         catch (NotSupportedException exception)
         {
-            return Result.Fail($"Недопустимый путь к файлу оформления: {exception.Message}");
+            return SaveFailed(exception, PathFailedText);
         }
+    }
+
+    /// <summary>Пишет техническую причину отказа в лог и возвращает русский текст игроку.</summary>
+    /// <param name="exception">Исключение записи файла.</param>
+    /// <param name="message">Русская причина для игрока.</param>
+    /// <returns>Неуспешный результат.</returns>
+    private static Result SaveFailed(Exception exception, string message)
+    {
+        AppLogMessages.ThemeSaveFailed(
+            AppLog.For(nameof(ThemeStore)),
+            $"{exception.GetType().Name}: {exception.Message}");
+
+        return Result.Fail(message);
     }
 
     /// <summary>Файл оформления: одно поле, чтобы формат было видно целиком.</summary>

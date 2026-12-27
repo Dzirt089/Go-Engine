@@ -340,7 +340,7 @@ public sealed class SettingsTests
 
         Assert.Null(exception);
         Assert.False(saved.IsSuccess);
-        Assert.False(string.IsNullOrWhiteSpace(saved.Error));
+        Assert.Equal(SettingsStore.PathFailedText, saved.Error);
     }
 
     [Fact]

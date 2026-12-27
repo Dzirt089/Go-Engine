@@ -189,7 +189,7 @@ public sealed class GameHistory
             || string.IsNullOrWhiteSpace(document.Id)
             || document.PlayedAt is not { } playedAt
             || document.BoardSize is not { } boardSize
-            || boardSize <= 0)
+            || !BoardSizes.All.Any(size => size.Value == boardSize))
         {
             return false;
         }
@@ -198,7 +198,7 @@ public sealed class GameHistory
         var color = Enumeration.TryFromName<StoneColor>(document.PlayerColor);
         var outcome = GameOutcome.TryFromName<GameOutcome>(document.Outcome);
 
-        if (mode is null || color is null || outcome is null)
+        if (mode is null || color is null || color == StoneColor.Empty || outcome is null)
         {
             return false;
         }

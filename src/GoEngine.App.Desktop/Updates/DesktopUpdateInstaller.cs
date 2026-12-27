@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using GoEngine.App.Services;
+using GoEngine.App.Services.Logging;
 using GoEngine.App.Services.Updates;
 using GoEngine.Core;
 
@@ -63,7 +64,9 @@ public sealed class DesktopUpdateInstaller : IUpdateInstaller
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            return Result<string>.Fail($"Не удалось открыть браузер: {exception.Message}. Скачайте обновление вручную: {url}");
+            LogFailure(exception);
+
+            return Result<string>.Fail($"Не удалось открыть браузер. Скачайте обновление вручную: {url}");
         }
     }
 
@@ -89,9 +92,18 @@ public sealed class DesktopUpdateInstaller : IUpdateInstaller
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            return Result<string>.Fail($"Не удалось запустить установщик: {exception.Message}. Файл лежит рядом: {filePath}");
+            LogFailure(exception);
+
+            return Result<string>.Fail($"Не удалось запустить установщик. Файл лежит рядом: {filePath}");
         }
     }
+
+    /// <summary>Пишет техническую причину отказа установщика в лог приложения.</summary>
+    /// <param name="exception">Исключение запуска процесса.</param>
+    private static void LogFailure(Exception exception) =>
+        AppLogMessages.UpdateFailed(
+            AppLog.For(nameof(DesktopUpdateInstaller)),
+            $"{exception.GetType().Name}: {exception.Message}");
 
     /// <summary>Открывает папку с файлом: на Linux и macOS установка требует действий игрока.</summary>
     /// <param name="filePath">Путь к скачанному архиву.</param>

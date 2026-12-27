@@ -696,7 +696,7 @@ public sealed class ReviewViewModelTests
             await WaitAsync(() => cheap.Cost is not null, "цена хода без потери не посчиталась");
 
             Assert.True(cheap.HasCost);
-            Assert.Equal("Цена хода: 0,0 — ход оптимален", cheap.CostText);
+            Assert.Equal("Цена хода: 0,0 очка — ход оптимален", cheap.CostText);
             Assert.DoesNotContain("0,0%", cheap.CostText, StringComparison.Ordinal);
             Assert.Empty(cheap.ExpensiveMoves);
             Assert.False(cheap.HasExpensiveMoves);
@@ -838,8 +838,8 @@ public sealed class ReviewViewModelTests
 
         Assert.Contains("хуже лучшего", model.CostHintText, StringComparison.Ordinal);
         Assert.Contains("меньше — лучше", model.CostHintText, StringComparison.Ordinal);
-        Assert.Contains("вероятность победы", model.AssessmentHintText, StringComparison.Ordinal);
-        Assert.Contains("ИИ", model.AssessmentHintText, StringComparison.Ordinal);
+        Assert.Contains("вероятность победы стороны, сделавшей ход", model.AssessmentHintText, StringComparison.Ordinal);
+        Assert.DoesNotContain("победы хода", model.AssessmentHintText, StringComparison.Ordinal);
     }
 
     /// <summary>Ждёт выполнения условия, уступая планировщику, без привязки к реальному времени.</summary>

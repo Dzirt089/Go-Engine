@@ -28,6 +28,12 @@ public sealed class ActiveGameStore
     /// <summary>Предельный размер файла снимка: больше — повреждение, а не партия.</summary>
     internal const long MaxFileBytes = LimitedTextFile.DefaultMaxBytes;
 
+    /// <summary>Причина отказа сохранения снимка для игрока.</summary>
+    internal const string SaveFailedText = "Не удалось сохранить незавершённую партию.";
+
+    /// <summary>Причина отказа удаления снимка для игрока.</summary>
+    internal const string ClearFailedText = "Не удалось удалить файл незавершённой партии.";
+
     /// <summary>Путь, заданный при создании хранилища; <c>null</c> — путь по умолчанию.</summary>
     private readonly string? _path;
 
@@ -113,19 +119,19 @@ public sealed class ActiveGameStore
         }
         catch (IOException exception)
         {
-            return SaveFailed($"Не удалось сохранить незавершённую партию: {exception.Message}");
+            return SaveFailed(exception);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return SaveFailed($"Нет доступа к файлу незавершённой партии: {exception.Message}");
+            return SaveFailed(exception);
         }
         catch (ArgumentException exception)
         {
-            return SaveFailed($"Недопустимый путь к файлу незавершённой партии: {exception.Message}");
+            return SaveFailed(exception);
         }
         catch (NotSupportedException exception)
         {
-            return SaveFailed($"Недопустимый путь к файлу незавершённой партии: {exception.Message}");
+            return SaveFailed(exception);
         }
     }
 
@@ -149,19 +155,19 @@ public sealed class ActiveGameStore
         }
         catch (IOException exception)
         {
-            return ClearFailed($"Не удалось удалить файл незавершённой партии: {exception.Message}");
+            return ClearFailed(exception);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return ClearFailed($"Нет доступа к файлу незавершённой партии: {exception.Message}");
+            return ClearFailed(exception);
         }
         catch (ArgumentException exception)
         {
-            return ClearFailed($"Недопустимый путь к файлу незавершённой партии: {exception.Message}");
+            return ClearFailed(exception);
         }
         catch (NotSupportedException exception)
         {
-            return ClearFailed($"Недопустимый путь к файлу незавершённой партии: {exception.Message}");
+            return ClearFailed(exception);
         }
     }
 
@@ -183,25 +189,36 @@ public sealed class ActiveGameStore
         return read.IsSuccess && string.Equals(read.Value, text, StringComparison.Ordinal);
     }
 
-    /// <summary>Пишет отказ сохранения в лог и возвращает результат с тем же текстом.</summary>
-    /// <param name="reason">Причина отказа словами.</param>
-    /// <returns>Неуспешный результат.</returns>
-    private static Result SaveFailed(string reason)
+    /// <summary>Пишет техническую причину отказа сохранения в лог и возвращает русский текст игроку.</summary>
+    /// <param name="exception">Исключение ввода-вывода или пути.</param>
+    /// <returns>Неуспешный результат с русской константой.</returns>
+    private static Result SaveFailed(Exception exception)
     {
-        AppLogMessages.ActiveGameSaveFailed(AppLog.For(nameof(ActiveGameStore)), reason);
+        AppLogMessages.ActiveGameSaveFailed(
+            AppLog.For(nameof(ActiveGameStore)),
+            DescribeFailure("сохранение", exception));
 
-        return Result.Fail(reason);
+        return Result.Fail(SaveFailedText);
     }
 
-    /// <summary>Пишет отказ удаления в лог и возвращает результат с тем же текстом.</summary>
-    /// <param name="reason">Причина отказа словами.</param>
-    /// <returns>Неуспешный результат.</returns>
-    private static Result ClearFailed(string reason)
+    /// <summary>Пишет техническую причину отказа удаления в лог и возвращает русский текст игроку.</summary>
+    /// <param name="exception">Исключение ввода-вывода или пути.</param>
+    /// <returns>Неуспешный результат с русской константой.</returns>
+    private static Result ClearFailed(Exception exception)
     {
-        AppLogMessages.ActiveGameSaveFailed(AppLog.For(nameof(ActiveGameStore)), reason);
+        AppLogMessages.ActiveGameSaveFailed(
+            AppLog.For(nameof(ActiveGameStore)),
+            DescribeFailure("удаление", exception));
 
-        return Result.Fail(reason);
+        return Result.Fail(ClearFailedText);
     }
+
+    /// <summary>Собирает техническую подробность для лога: операция, тип и текст исключения.</summary>
+    /// <param name="operation">Что выполнялось: сохранение или удаление.</param>
+    /// <param name="exception">Исключение ввода-вывода или пути.</param>
+    /// <returns>Строка для <c>AppLog</c>.</returns>
+    private static string DescribeFailure(string operation, Exception exception) =>
+        $"{operation}: {exception.GetType().Name}: {exception.Message}";
 
     /// <summary>Выбирает путь к файлу: аргумент, затем путь хранилища, затем путь по умолчанию.</summary>
     /// <param name="path">Явный путь вызова или <c>null</c>.</param>

@@ -203,6 +203,22 @@ public sealed class ProblemReportBuilderTests : IDisposable
     }
 
     [Fact]
+    public void Отказ_Сборки_Не_Показывает_Текст_Исключения()
+    {
+        var blocker = Path.Combine(_directory, "blocked-report-dir");
+        File.WriteAllText(blocker, "файл вместо каталога");
+        var builder = new ProblemReportBuilder(
+            new TestClock(Moment),
+            new ProblemReportContext { LogDirectory = blocker });
+
+        var result = builder.Build();
+
+        // Игроку — только русская константа; путь и текст исключения остаются в логе.
+        Assert.Equal(ProblemReportTexts.BuildFailed, result.Error);
+        Assert.DoesNotContain("blocked-report-dir", result.Error ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Текущий_Лог_Находится_По_Контексту_Сборщика()
     {
         var logPath = WriteLog("goengine-20261227.log", "строка");

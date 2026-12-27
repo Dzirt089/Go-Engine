@@ -37,7 +37,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     public const string CostHint = "Цена хода — хуже лучшего; меньше — лучше";
 
     /// <summary>Пояснение к оценке позиции: короткое, в одну строку панели, что показывает процент.</summary>
-    public const string AssessmentHint = "Оценка — вероятность победы хода по ИИ";
+    public const string AssessmentHint = "Оценка — вероятность победы стороны, сделавшей ход";
 
     /// <summary>
     /// Порог дорогого хода в очках: ход с потерей не меньше 5,0 очка считается дорогим (C1).
@@ -454,7 +454,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     {
         if (Math.Abs(points) < 0.05)
         {
-            return "Цена хода: 0,0 — ход оптимален";
+            return "Цена хода: 0,0 очка — ход оптимален";
         }
 
         return points < 0
@@ -1035,7 +1035,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
                 NotifyCost();
             });
 
-            return Result<ReviewCost>.Fail($"Оценка хода не удалась: {exception.Message}");
+            return Result<ReviewCost>.Fail("Оценка хода не удалась.");
         }
         finally
         {

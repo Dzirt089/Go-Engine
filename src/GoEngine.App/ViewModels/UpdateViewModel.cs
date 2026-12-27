@@ -84,6 +84,12 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
     /// <summary>Отказ второму одновременному запуску загрузки.</summary>
     private const string BusyText = "Обновление уже загружается.";
 
+    /// <summary>Непредвиденный отказ проверки обновления для игрока; подробности — в логе.</summary>
+    private const string UnexpectedCheckFailureText = "внутренняя ошибка проверки обновления.";
+
+    /// <summary>Непредвиденный отказ загрузки или установки обновления для игрока; подробности — в логе.</summary>
+    private const string UnexpectedUpdateFailureText = "внутренняя ошибка обновления.";
+
     /// <summary>Свойства, зависящие от состояния: о них сообщается виду одним списком.</summary>
     /// <remarks>
     /// Сообщаем обо всех сразу: состояние меняется целиком, а вычислять, что именно изменилось,
@@ -238,10 +244,10 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
             }
             else
             {
-                SetFailure(exception.Message);
+                SetFailure(UnexpectedCheckFailureText);
             }
 
-            return Result<UpdateCheck>.Fail($"Не удалось проверить обновление: {exception.Message}");
+            return Result<UpdateCheck>.Fail("Не удалось проверить обновление: внутренняя ошибка.");
         }
 
         if (!result.IsSuccess)
@@ -355,9 +361,9 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
                 // Как и у проверки: непредвиденный сбой фоновой работы обязан остаться в логе,
                 // а игроку — словами. Ожидаемые отказы приходят значением Result.
                 AppLogMessages.UpdateFailed(_log, exception.Message);
-                SetFailure(exception.Message);
+                SetFailure(UnexpectedUpdateFailureText);
 
-                return Result<string>.Fail($"Не удалось обновить: {exception.Message}");
+                return Result<string>.Fail("Не удалось обновить: внутренняя ошибка.");
             }
             finally
             {

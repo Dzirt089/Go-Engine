@@ -210,7 +210,11 @@ internal static class AndroidModelStartup
         }
         catch (Exception exception)
         {
-            parts.Add($"загрузка библиотеки не прошла: {exception.GetType().Name}: {exception.Message}");
+            // Техническая причина — в лог; в строке состояния моделей остаётся русский итог.
+            AppLogMessages.ModelsUnavailable(
+                Log,
+                $"загрузка onnxruntime: {exception.GetType().Name}: {exception.Message}");
+            parts.Add("загрузка библиотеки не прошла");
         }
 
         return string.Join("; ", parts);

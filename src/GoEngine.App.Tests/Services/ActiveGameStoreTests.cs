@@ -129,13 +129,15 @@ public sealed class ActiveGameStoreTests : IDisposable
         var saved = store.Save(Snapshot());
 
         Assert.False(saved.IsSuccess);
-        Assert.False(string.IsNullOrWhiteSpace(saved.Error));
+        Assert.Equal(ActiveGameStore.SaveFailedText, saved.Error);
+        Assert.DoesNotContain("занято", saved.Error ?? string.Empty, StringComparison.Ordinal);
 
         var invalid = new ActiveGameStore(Path.Combine(_directory, "плохой\0путь.json"));
         var cleared = invalid.Clear();
 
         Assert.False(cleared.IsSuccess);
-        Assert.False(string.IsNullOrWhiteSpace(cleared.Error));
+        Assert.Equal(ActiveGameStore.ClearFailedText, cleared.Error);
+        Assert.DoesNotContain("плохой", cleared.Error ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]

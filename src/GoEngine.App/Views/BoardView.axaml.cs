@@ -1101,7 +1101,7 @@ public sealed partial class BoardView : UserControl
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             AppLogMessages.SgfFailed(_log, "Сохранение партии", exception.Message);
-            ShowHint($"Не удалось сохранить партию: {exception.Message}");
+            ShowHint("Не удалось сохранить партию.");
         }
     }
 
@@ -1124,7 +1124,7 @@ public sealed partial class BoardView : UserControl
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             AppLogMessages.SgfFailed(_log, "Загрузка партии", exception.Message);
-            ShowHint($"Не удалось прочитать партию: {exception.Message}");
+            ShowHint("Не удалось прочитать партию.");
         }
     }
 

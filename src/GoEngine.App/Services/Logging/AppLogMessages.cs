@@ -119,6 +119,14 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1048, Level = LogLevel.Warning, Message = "Оформление не прочитано: {Reason}")]
     public static partial void ThemeLoadFailed(ILogger logger, string reason);
 
+    /// <summary>Настройки не записаны: техническая причина остаётся в логе.</summary>
+    [LoggerMessage(EventId = 1069, Level = LogLevel.Warning, Message = "Настройки не сохранены: {Reason}")]
+    public static partial void SettingsSaveFailed(ILogger logger, string reason);
+
+    /// <summary>Оформление не записано: техническая причина остаётся в логе.</summary>
+    [LoggerMessage(EventId = 1070, Level = LogLevel.Warning, Message = "Оформление не сохранено: {Reason}")]
+    public static partial void ThemeSaveFailed(ILogger logger, string reason);
+
     /// <summary>Файл истории партий повреждён при чтении.</summary>
     [LoggerMessage(EventId = 1049, Level = LogLevel.Warning, Message = "История партий не прочитана: {Reason}")]
     public static partial void GameHistoryLoadFailed(ILogger logger, string reason);

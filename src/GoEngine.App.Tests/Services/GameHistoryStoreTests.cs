@@ -185,7 +185,9 @@ public sealed class GameHistoryStoreTests : IDisposable
                 { "id": "bad-mode", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "Unknown", "boardSize": 9, "playerColor": "Black", "outcome": "Win" },
                 { "id": "bad-outcome", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 9, "playerColor": "Black", "outcome": "Unknown" },
                 { "id": "bad-color", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 9, "playerColor": "Green", "outcome": "Win" },
+                { "id": "empty-color", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 9, "playerColor": "Empty", "outcome": "Win" },
                 { "id": "bad-size", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 0, "playerColor": "Black", "outcome": "Win" },
+                { "id": "bad-size-7", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 7, "playerColor": "Black", "outcome": "Win" },
                 { "id": "ok", "playedAt": "2026-12-27T10:00:00+00:00", "mode": "AI", "boardSize": 9, "komi": 5.5, "playerColor": "White", "outcome": "Draw", "moveCount": -3, "durationSeconds": -5 }
               ]
             }

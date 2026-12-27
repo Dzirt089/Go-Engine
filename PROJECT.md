@@ -69,7 +69,7 @@ GoEngine.Tests       ← Core, AI, AI.Onnx, Multiplayer, xUnit
 - Microsoft.Extensions.DependencyInjection — композиция приложения: один провайдер и
   регистрации моделей в `GoEngine.App/Composition` (D-145)
 - xUnit для тестов (Moq в проект не подключён)
-- Microsoft.Extensions.TimeProvider.Testing — `FakeTimeProvider` в тестах AI, App и Multiplayer (только тесты)
+- Microsoft.Extensions.TimeProvider.Testing — `FakeTimeProvider` в тестах AI, App, Multiplayer и `GoEngine.App.Headless.Tests` (только тесты)
 - Microsoft.ML.OnnxRuntime — нейросетевая оценка v2 (проект `GoEngine.AI.Onnx`)
 - `System.CommandLine` — не используется
 - Внешние пакеты — минимальны, только необходимые

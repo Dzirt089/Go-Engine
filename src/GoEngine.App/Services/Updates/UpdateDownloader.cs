@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services.Updates;
@@ -213,20 +214,23 @@ public sealed class UpdateDownloader
         catch (HttpRequestException exception)
         {
             Delete(temporary);
+            LogFailure(exception);
 
-            return Result<string>.Fail($"Нет связи при загрузке обновления: {exception.Message}");
+            return Result<string>.Fail("Нет связи при загрузке обновления.");
         }
         catch (IOException exception)
         {
             Delete(temporary);
+            LogFailure(exception);
 
-            return Result<string>.Fail($"Не удалось сохранить обновление: {exception.Message}");
+            return Result<string>.Fail("Не удалось сохранить обновление.");
         }
         catch (UnauthorizedAccessException exception)
         {
             Delete(temporary);
+            LogFailure(exception);
 
-            return Result<string>.Fail($"Нет доступа к каталогу загрузки: {exception.Message}");
+            return Result<string>.Fail("Нет доступа к каталогу загрузки.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -243,6 +247,13 @@ public sealed class UpdateDownloader
             return Result<string>.Fail("Сервер обновлений не ответил вовремя.");
         }
     }
+
+    /// <summary>Пишет техническую причину отказа загрузки в лог приложения.</summary>
+    /// <param name="exception">Исключение сетевого запроса или записи файла.</param>
+    private static void LogFailure(Exception exception) =>
+        AppLogMessages.UpdateFailed(
+            AppLog.For(nameof(UpdateDownloader)),
+            $"{exception.GetType().Name}: {exception.Message}");
 
     /// <summary>Переписывает ответ в файл порциями, сообщая о ходе.</summary>
     /// <param name="source">Поток ответа.</param>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using GoEngine.App.Services.Logging;
 using GoEngine.Core;
 
 namespace GoEngine.App.Services.Updates;
@@ -100,7 +101,11 @@ public sealed record UpdateManifest(
         }
         catch (JsonException exception)
         {
-            return Result<UpdateManifest>.Fail($"Манифест обновления не разбирается: {exception.Message}");
+            AppLogMessages.UpdateFailed(
+                AppLog.For(nameof(UpdateManifest)),
+                $"{exception.GetType().Name}: {exception.Message}");
+
+            return Result<UpdateManifest>.Fail("Манифест обновления не разбирается.");
         }
     }
 

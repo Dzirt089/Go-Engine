@@ -86,7 +86,7 @@ public sealed class SgfStoreTests
         var saved = SgfStore.SaveTree(tree, stream);
 
         Assert.False(saved.IsSuccess);
-        Assert.Contains("записи", saved.Error, StringComparison.Ordinal);
+        Assert.Equal(SgfStore.StreamWriteFailedText, saved.Error);
     }
 
     [Fact]
@@ -100,7 +100,8 @@ public sealed class SgfStoreTests
 
         Assert.Null(exception);
         Assert.False(saved.IsSuccess);
-        Assert.Contains("путь", saved.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(SgfStore.PathFailedText, saved.Error);
+        Assert.DoesNotContain("bad", saved.Error ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +114,8 @@ public sealed class SgfStoreTests
 
         Assert.Null(exception);
         Assert.False(saved.IsSuccess);
-        Assert.Contains("путь", saved.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(SgfStore.PathFailedText, saved.Error);
+        Assert.DoesNotContain("bad", saved.Error ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]

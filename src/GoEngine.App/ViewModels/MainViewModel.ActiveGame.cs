@@ -134,7 +134,11 @@ public sealed partial class MainViewModel
         }
         catch (DomainException exception)
         {
-            return RestoreFailed(exception.Message);
+            AppLogMessages.ActiveGameRestoreFailed(
+                _log,
+                $"{exception.GetType().Name}: {exception.Message}");
+
+            return RestoreFailed("недопустимые параметры партии");
         }
 
         foreach (var encoded in snapshot.Moves)

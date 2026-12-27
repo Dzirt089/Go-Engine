@@ -46,6 +46,9 @@ public static class ProblemReportTexts
     /// <summary>Причина отказа, когда не удалось собрать отчёт.</summary>
     public const string BuildFailed = "Не удалось собрать отчёт о проблеме.";
 
+    /// <summary>Причина отказа, когда не удалось прочитать файл лога.</summary>
+    public const string ReadFailed = "Не удалось прочитать лог.";
+
     /// <summary>Причина отказа, когда не удалось открыть почтовое приложение для отчёта.</summary>
     public const string SendFailed = "Не удалось открыть почтовое приложение.";
 

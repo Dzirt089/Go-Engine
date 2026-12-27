@@ -167,7 +167,7 @@ public sealed class ThemeStoreTests : IDisposable
 
         Assert.Null(exception);
         Assert.False(saved.IsSuccess);
-        Assert.False(string.IsNullOrWhiteSpace(saved.Error));
+        Assert.Equal(ThemeStore.PathFailedText, saved.Error);
     }
 
     [Fact]
