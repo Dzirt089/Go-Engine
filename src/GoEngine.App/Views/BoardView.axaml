@@ -261,6 +261,7 @@
                   Classes="app-icon-btn"
                   Margin="8,0,0,0"
                   AutomationProperties.Name="Меню партии"
+                  ToolTip.Placement="BottomEdgeAlignedRight"
                   ToolTip.Tip="Меню партии: действия, файлы, пауза и отмена">
             <Path Width="18"
                   Height="18"

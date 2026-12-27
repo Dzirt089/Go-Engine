@@ -2250,6 +2250,7 @@ public sealed class BoardViewTests
         Assert.True(menuButton.IsVisible, "кнопка меню должна быть видна и на столе");
         Assert.Equal("Меню партии", AutomationProperties.GetName(menuButton));
         Assert.Equal("Меню партии: действия, файлы, пауза и отмена", ToolTip.GetTip(menuButton));
+        Assert.Equal(PlacementMode.BottomEdgeAlignedRight, ToolTip.GetPlacement(menuButton));
         Assert.Contains("app-icon-btn", menuButton.Classes);
         Assert.NotNull(view.FindControl<Button>("BackToHomeButton"));
         Assert.Equal("Подробности", AutomationProperties.GetName(view.FindControl<Button>("DetailsButton")!));
@@ -2500,6 +2501,10 @@ public sealed class BoardViewTests
         Assert.Contains("x:Name=\"GameMenuButton\"", markup, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"Меню партии\"", markup, StringComparison.Ordinal);
         Assert.Contains("Classes=\"app-icon-btn\"", markup, StringComparison.Ordinal);
+
+        // Регрессия UI/UX задачи 5: подсказка кнопки справа раскрывается под кнопкой с выравниванием
+        // по правому краю, иначе длинный текст обрезался правой границей окна.
+        Assert.Contains("ToolTip.Placement=\"BottomEdgeAlignedRight\"", markup, StringComparison.Ordinal);
     }
 
     [Fact]
