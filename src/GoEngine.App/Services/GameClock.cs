@@ -55,9 +55,23 @@ public sealed class GameClock
 
     /// <summary>Начинает счёт с нуля: так начинается партия.</summary>
     /// <remarks>Прежнее время забывается: партия начата заново, и её время считается заново.</remarks>
-    public void Start()
+    public void Start() => Start(TimeSpan.Zero);
+
+    /// <summary>Запускает часы с накопленного времени: так продолжается сохранённая партия.</summary>
+    /// <param name="elapsed">Сколько партия уже шла; отрицательное значение недопустимо.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="elapsed"/> отрицательное.</exception>
+    /// <remarks>
+    /// Отдельно от <see cref="Resume"/>: продолжение из снимка — не снятие паузы, а старт партии,
+    /// в которой уже есть накопленное время. Паузой часы после этого не считаются.
+    /// </remarks>
+    public void Start(TimeSpan elapsed)
     {
-        _elapsed = TimeSpan.Zero;
+        if (elapsed < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(elapsed), elapsed, "Время партии не может быть отрицательным.");
+        }
+
+        _elapsed = elapsed;
         _segmentStart = _time.GetTimestamp();
         IsPaused = false;
         Notify();

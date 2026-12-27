@@ -64,18 +64,37 @@ public sealed partial class ShellView : UserControl
     private readonly Panel? _networkHostPanel;
     private readonly Border? _exitOverlay;
     private readonly Border? _networkLeaveConfirmOverlay;
+    private readonly Border? _gameExitOverlay;
+    private readonly Border? _continueGameOverlay;
     private readonly Border? _exitDialog;
     private readonly Border? _networkLeaveDialog;
+    private readonly Border? _gameExitDialog;
+    private readonly Border? _continueGameDialog;
     private readonly Grid? _exitButtons;
     private readonly Grid? _networkLeaveButtons;
+    private readonly Grid? _gameExitButtons;
+    private readonly Grid? _continueGameButtons;
     private readonly TextBlock? _exitTitle;
     private readonly TextBlock? _networkLeaveTitle;
+    private readonly TextBlock? _gameExitTitle;
+    private readonly TextBlock? _continueGameTitle;
+    private readonly TextBlock? _gameExitText;
+    private readonly TextBlock? _continueGameText;
 
     /// <summary>Фокус подтверждения выхода из игры: захват, удержание и возврат.</summary>
     private readonly ModalFocus _exitFocus = new();
 
     /// <summary>Фокус подтверждения выхода из сети: захват, удержание и возврат.</summary>
     private readonly ModalFocus _networkLeaveFocus = new();
+
+    /// <summary>Фокус подтверждения выхода из локальной партии.</summary>
+    private readonly ModalFocus _gameExitFocus = new();
+
+    /// <summary>Фокус предложения продолжить партию.</summary>
+    private readonly ModalFocus _continueGameFocus = new();
+
+    /// <summary>Ожидание выбора в предложении «Продолжить партию?»; <c>null</c> — вопрос не открыт.</summary>
+    private TaskCompletionSource<ContinueGameChoice>? _continueGameChoice;
 
     /// <summary>Фокус экрана «О программе»: захват на крестике, удержание и возврат в меню.</summary>
     private readonly ModalFocus _aboutFocus = new();
@@ -164,12 +183,22 @@ public sealed partial class ShellView : UserControl
         _networkHostPanel = this.FindControl<Panel>("NetworkHost");
         _exitOverlay = this.FindControl<Border>("ExitOverlay");
         _networkLeaveConfirmOverlay = this.FindControl<Border>("NetworkLeaveConfirmOverlay");
+        _gameExitOverlay = this.FindControl<Border>("GameExitConfirmOverlay");
+        _continueGameOverlay = this.FindControl<Border>("ContinueGameOverlay");
         _exitDialog = this.FindControl<Border>("ExitDialog");
         _networkLeaveDialog = this.FindControl<Border>("NetworkLeaveDialog");
+        _gameExitDialog = this.FindControl<Border>("GameExitDialog");
+        _continueGameDialog = this.FindControl<Border>("ContinueGameDialog");
         _exitButtons = this.FindControl<Grid>("ExitButtons");
         _networkLeaveButtons = this.FindControl<Grid>("NetworkLeaveButtons");
+        _gameExitButtons = this.FindControl<Grid>("GameExitButtons");
+        _continueGameButtons = this.FindControl<Grid>("ContinueGameButtons");
         _exitTitle = this.FindControl<TextBlock>("ExitTitle");
         _networkLeaveTitle = this.FindControl<TextBlock>("NetworkLeaveTitle");
+        _gameExitTitle = this.FindControl<TextBlock>("GameExitTitle");
+        _continueGameTitle = this.FindControl<TextBlock>("ContinueGameTitle");
+        _gameExitText = this.FindControl<TextBlock>("GameExitText");
+        _continueGameText = this.FindControl<TextBlock>("ContinueGameText");
         _aboutArea = this.FindControl<AboutView>("AboutArea");
 
         // Экран «О программе» получает модель обновления оболочки явно: статический сервис-локатор
@@ -242,7 +271,22 @@ public sealed partial class ShellView : UserControl
         WireButton("ExitConfirmButton", OnExitConfirmClick);
         WireButton("NetworkLeaveCancelButton", OnNetworkLeaveCancelClick);
         WireButton("NetworkLeaveConfirmButton", OnNetworkLeaveConfirmClick);
+        WireButton("GameExitCancelButton", OnGameExitCancelClick);
+        WireButton("GameExitConfirmButton", OnGameExitConfirmClick);
+        WireButton("ContinueGameContinueButton", OnContinueGameContinueClick);
+        WireButton("ContinueGameNewButton", OnContinueGameNewClick);
         WireButton("RecoveryDismissButton", OnRecoveryDismissClick);
+
+        // Клик по затемнению вне карточки закрывает вопрос, не меняя партию и не начиная новую.
+        if (_gameExitOverlay is not null)
+        {
+            _gameExitOverlay.PointerPressed += OnGameExitBackdropPressed;
+        }
+
+        if (_continueGameOverlay is not null)
+        {
+            _continueGameOverlay.PointerPressed += OnContinueGameBackdropPressed;
+        }
 
         WireButton("StudyBackButton", OnStudyBackClick);
         WireButton("GlossaryButton", OnGlossaryButtonClick);
@@ -445,6 +489,12 @@ public sealed partial class ShellView : UserControl
     /// <summary>Показано ли подтверждение выхода из сетевой партии.</summary>
     public bool IsNetworkLeaveConfirmShown => _networkLeaveConfirmOverlay?.IsVisible == true;
 
+    /// <summary>Показано ли подтверждение выхода из локальной партии.</summary>
+    public bool IsGameExitConfirmShown => _gameExitOverlay?.IsVisible == true;
+
+    /// <summary>Показано ли предложение продолжить незавершённую партию.</summary>
+    public bool IsContinueGameConfirmShown => _continueGameOverlay?.IsVisible == true;
+
     /// <summary>Показан ли словарь терминов.</summary>
     public bool IsGlossaryShown => _glossaryOverlay?.IsVisible == true;
 
@@ -601,6 +651,145 @@ public sealed partial class ShellView : UserControl
         _networkLeaveFocus.Hide(_networkLeaveConfirmOverlay);
     }
 
+    /// <summary>Показывает подтверждение выхода из локальной партии (с ИИ или с другом).</summary>
+    /// <remarks>
+    /// Текст зависит от того, есть ли что сохранять и есть ли у партии сложность ИИ:
+    /// у партии без ходов снимок не пишется, у друга нет ранга соперника.
+    /// </remarks>
+    public void ShowGameExitConfirm()
+    {
+        if (_gameExitOverlay is null)
+        {
+            return;
+        }
+
+        if (_gameExitText is not null)
+        {
+            _gameExitText.Text = !Shell.Game.CanSaveActiveGame
+                ? "Партия ещё не начата — сохранять нечего."
+                : Shell.Game.IsLocalFriendGame
+                    ? "Партия сохранится — вы сможете продолжить её позже, выбрав тот же размер доски."
+                    : "Партия сохранится — вы сможете продолжить её позже, выбрав те же размер доски и сложность.";
+        }
+
+        _gameExitFocus.Show(_gameExitOverlay, this.FindControl<Button>("GameExitCancelButton"));
+        SetConfirmBackgroundEnabled(false);
+    }
+
+    /// <summary>Закрывает подтверждение выхода из локальной партии: партия продолжается.</summary>
+    public void HideGameExitConfirm()
+    {
+        if (_gameExitOverlay is null)
+        {
+            return;
+        }
+
+        SetConfirmBackgroundEnabled(true);
+        _gameExitFocus.Hide(_gameExitOverlay);
+    }
+
+    /// <summary>Спрашивает, продолжить ли сохранённую партию, и возвращает выбор игрока.</summary>
+    /// <param name="snapshot">Снимок, который предлагается продолжить.</param>
+    /// <returns>Выбор игрока; закрытие вопроса (Esc, «Назад», клик вне) даёт отказ от старта.</returns>
+    private Task<ContinueGameChoice> AskContinueGameAsync(ActiveGameSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (_continueGameOverlay is null)
+        {
+            return Task.FromResult(ContinueGameChoice.Dismissed);
+        }
+
+        if (_continueGameText is not null)
+        {
+            _continueGameText.Text = snapshot.Description;
+        }
+
+        // Продолжение после выбора идёт тем же потоком, что нажал кнопку: без синхронного
+        // продолжения тест без окна и живой UI ведут себя одинаково (UI-поток — тот же).
+        var choice = new TaskCompletionSource<ContinueGameChoice>();
+        _continueGameChoice = choice;
+        _continueGameFocus.Show(_continueGameOverlay, this.FindControl<Button>("ContinueGameContinueButton"));
+        SetConfirmBackgroundEnabled(false);
+
+        return choice.Task;
+    }
+
+    /// <summary>Закрывает вопрос о продолжении и передаёт выбор ожидающему старту.</summary>
+    /// <param name="choice">Выбор игрока.</param>
+    private void ResolveContinueGame(ContinueGameChoice choice)
+    {
+        var pending = _continueGameChoice;
+        _continueGameChoice = null;
+
+        if (_continueGameOverlay is not null)
+        {
+            _continueGameFocus.Hide(_continueGameOverlay);
+            SetConfirmBackgroundEnabled(true);
+        }
+
+        pending?.TrySetResult(choice);
+    }
+
+    /// <summary>Закрывает вопрос о продолжении без старта партии.</summary>
+    private void DismissContinueGame() => ResolveContinueGame(ContinueGameChoice.Dismissed);
+
+    /// <summary>Игрок выбрал «Продолжить» в предложении продолжить партию.</summary>
+    private void OnContinueGameContinueClick(object? sender, RoutedEventArgs e) =>
+        ResolveContinueGame(ContinueGameChoice.Continue);
+
+    /// <summary>Игрок выбрал «Новая партия» в предложении продолжить партию.</summary>
+    private void OnContinueGameNewClick(object? sender, RoutedEventArgs e) =>
+        ResolveContinueGame(ContinueGameChoice.NewGame);
+
+    /// <summary>Клик по затемнению предложения о продолжении закрывает вопрос без старта.</summary>
+    private void OnContinueGameBackdropPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, _continueGameOverlay))
+        {
+            DismissContinueGame();
+        }
+    }
+
+    /// <summary>Клик по затемнению подтверждения выхода оставляет игрока в партии.</summary>
+    private void OnGameExitBackdropPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, _gameExitOverlay))
+        {
+            HideGameExitConfirm();
+        }
+    }
+
+    /// <summary>Игрок остался в локальной партии: подтверждение закрывается.</summary>
+    private void OnGameExitCancelClick(object? sender, RoutedEventArgs e) => HideGameExitConfirm();
+
+    /// <summary>Игрок подтвердил выход из локальной партии: партия сохраняется, игрок на главной.</summary>
+    private void OnGameExitConfirmClick(object? sender, RoutedEventArgs e) =>
+        _ = ViewTasks.RunAsync(ExitGameAndReturnHomeAsync, _log, "Выход из партии");
+
+    /// <summary>Сохраняет незавершённую партию, останавливает часы и возвращает на главный экран.</summary>
+    /// <returns>Задача выхода.</returns>
+    /// <remarks>
+    /// Отдельным методом, а не телом обработчика: проверка без окна ждёт именно его. Ошибка
+    /// сохранения не оставляет игрока в партии после подтверждённого выхода — она показывается
+    /// подсказкой и уже записана в лог хранилищем.
+    /// </remarks>
+    internal Task ExitGameAndReturnHomeAsync()
+    {
+        HideGameExitConfirm();
+
+        var saved = Shell.Game.SaveAndStopActiveGame();
+
+        if (!saved.IsSuccess)
+        {
+            GameArea?.ShowHint(saved.Error ?? "Не удалось сохранить партию.");
+        }
+
+        ReturnToHome();
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>Включает и выключает фон под модальным подтверждением оболочки.</summary>
     /// <param name="enabled"><c>false</c> — фон не принимает фокус и нажатия.</param>
     /// <remarks>
@@ -726,32 +915,92 @@ public sealed partial class ShellView : UserControl
 
         try
         {
-            var applying = ApplySettings is { } apply
-                ? apply(settings)
-                : Shell.Game.ApplySettingsAsync(settings);
+            var snapshot = Shell.ActiveGame?.Load();
+            var resumed = false;
 
-            // Розыгрыш случайного цвета идёт на экране партии: показываем доску и сохраняем выбор
-            // сразу, как только модель вошла в розыгрыш, не дожидаясь анимации и первого хода ИИ.
-            if (version == _aiSetupStartVersion
-                && Shell.Game.IsColorDrawActive
-                && Shell.IsAiSetupSection)
+            if (snapshot is not null)
             {
-                SaveChosenSettings(settings);
-                Shell.ShowGame();
+                if (snapshot.Matches(GameMode.AI, settings))
+                {
+                    var choice = await AskContinueGameAsync(snapshot).ConfigureAwait(true);
+
+                    if (version != _aiSetupStartVersion)
+                    {
+                        return;
+                    }
+
+                    if (choice == ContinueGameChoice.Dismissed)
+                    {
+                        // Вопрос закрыт без старта: настройка остаётся открытой.
+                        return;
+                    }
+
+                    if (choice == ContinueGameChoice.Continue)
+                    {
+                        var restored = await Shell.Game.RestoreActiveGameAsync(snapshot, settings).ConfigureAwait(true);
+
+                        if (version != _aiSetupStartVersion)
+                        {
+                            return;
+                        }
+
+                        if (restored.IsSuccess)
+                        {
+                            if (Shell.IsAiSetupSection)
+                            {
+                                SaveChosenSettings(Shell.Game.Settings);
+                            }
+
+                            resumed = true;
+                        }
+                        else
+                        {
+                            // Снимок не восстановился (например, ходы не проходят по правилам):
+                            // он больше не актуален, начинаем новую партию обычным потоком.
+                            Shell.ActiveGame?.Clear();
+                        }
+                    }
+                    else
+                    {
+                        Shell.ActiveGame?.Clear();
+                    }
+                }
+                else
+                {
+                    // Другой размер или сложность: старый снимок больше не актуален.
+                    Shell.ActiveGame?.Clear();
+                }
             }
 
-            await applying.ConfigureAwait(true);
-
-            // Пока настройки применялись и считался первый ход, игрок мог нажать «Назад»/Esc:
-            // тогда старт отменён — не сохраняем выбор и не показываем доску.
-            if (version != _aiSetupStartVersion)
+            if (!resumed)
             {
-                return;
-            }
+                var applying = ApplySettings is { } apply
+                    ? apply(settings)
+                    : Shell.Game.ApplySettingsAsync(settings);
 
-            if (Shell.IsAiSetupSection)
-            {
-                SaveChosenSettings(settings);
+                // Розыгрыш случайного цвета идёт на экране партии: показываем доску и сохраняем выбор
+                // сразу, как только модель вошла в розыгрыш, не дожидаясь анимации и первого хода ИИ.
+                if (version == _aiSetupStartVersion
+                    && Shell.Game.IsColorDrawActive
+                    && Shell.IsAiSetupSection)
+                {
+                    SaveChosenSettings(settings);
+                    Shell.ShowGame();
+                }
+
+                await applying.ConfigureAwait(true);
+
+                // Пока настройки применялись и считался первый ход, игрок мог нажать «Назад»/Esc:
+                // тогда старт отменён — не сохраняем выбор и не показываем доску.
+                if (version != _aiSetupStartVersion)
+                {
+                    return;
+                }
+
+                if (Shell.IsAiSetupSection)
+                {
+                    SaveChosenSettings(settings);
+                }
             }
 
             completed = true;
@@ -782,11 +1031,98 @@ public sealed partial class ShellView : UserControl
         });
     }
 
+    /// <summary>Начинает локальную партию с другом по текущим настройкам с предложением продолжить.</summary>
+    /// <returns>Задача старта: завершается после начала партии или закрытия вопроса.</returns>
+    /// <remarks>
+    /// UI-входа для локального друга сейчас нет (карточка «Партия с другом» открывает сетевое
+    /// лобби), поэтому путь доступен API и проверкам. Снимок друга совпадает по размеру доски:
+    /// сложности у такой партии нет. Вопрос тот же, что у партии с ИИ, с общими текстами.
+    /// </remarks>
+    internal async Task StartFriendGameFromSetupAsync()
+    {
+        var version = ++_aiSetupStartVersion;
+        _aiSetupStarting = true;
+
+        try
+        {
+            var snapshot = Shell.ActiveGame?.Load();
+
+            if (snapshot is not null)
+            {
+                if (snapshot.Matches(GameMode.Friend, Shell.Game.Settings))
+                {
+                    var choice = await AskContinueGameAsync(snapshot).ConfigureAwait(true);
+
+                    if (version != _aiSetupStartVersion)
+                    {
+                        return;
+                    }
+
+                    if (choice == ContinueGameChoice.Dismissed)
+                    {
+                        return;
+                    }
+
+                    if (choice == ContinueGameChoice.Continue)
+                    {
+                        var restored = await Shell.Game.RestoreActiveGameAsync(snapshot, Shell.Game.Settings).ConfigureAwait(true);
+
+                        if (version != _aiSetupStartVersion)
+                        {
+                            return;
+                        }
+
+                        if (restored.IsSuccess)
+                        {
+                            Shell.ShowGame();
+
+                            return;
+                        }
+
+                        Shell.ActiveGame?.Clear();
+                    }
+                    else
+                    {
+                        Shell.ActiveGame?.Clear();
+                    }
+                }
+                else
+                {
+                    Shell.ActiveGame?.Clear();
+                }
+            }
+
+            Shell.Game.StartFriendGame();
+            Shell.ShowGame();
+        }
+        finally
+        {
+            if (version == _aiSetupStartVersion)
+            {
+                _aiSetupStarting = false;
+            }
+        }
+    }
+
+    /// <summary>Выбор игрока в предложении продолжить партию.</summary>
+    private enum ContinueGameChoice
+    {
+        /// <summary>Восстановить партию из снимка.</summary>
+        Continue,
+
+        /// <summary>Удалить снимок и начать новую партию.</summary>
+        NewGame,
+
+        /// <summary>Закрыть вопрос и не начинать партию.</summary>
+        Dismissed
+    }
+
     /// <summary>Отменяет отложенный переход на доску, если игрок ушёл с экрана настройки.</summary>
     private void CancelAiSetupStart()
     {
         _aiSetupStartVersion++;
         _aiSetupStarting = false;
+        DismissContinueGame();
     }
 
     /// <summary>Сохраняет выбранные настройки и показывает причину отказа, если запись не удалась.</summary>
@@ -849,6 +1185,7 @@ public sealed partial class ShellView : UserControl
     private void ReturnToHome()
     {
         CancelAiSetupStart();
+        DismissContinueGame();
         Shell.Game.CancelAiColorDraw();
         CloseNetworkLobby();
         HideAbout();
@@ -856,6 +1193,7 @@ public sealed partial class ShellView : UserControl
         HideStats();
         HideExitConfirm();
         HideNetworkLeaveConfirm();
+        HideGameExitConfirm();
         GameArea?.HideDetails();
         GameArea?.HideAbortConfirm();
         GameArea?.HideFinishConfirm();
@@ -882,6 +1220,14 @@ public sealed partial class ShellView : UserControl
     {
         _ = sender;
         _ = e;
+
+        if (Shell.IsGameSection && Shell.Game.NeedsExitConfirmation)
+        {
+            ShowGameExitConfirm();
+
+            return;
+        }
+
         ReturnToHome();
     }
 
@@ -1161,6 +1507,8 @@ public sealed partial class ShellView : UserControl
         // на столе — карточка 400 по центру с кнопками справа.
         ApplyConfirmShape(_exitDialog, _exitButtons, _exitTitle, compact);
         ApplyConfirmShape(_networkLeaveDialog, _networkLeaveButtons, _networkLeaveTitle, compact);
+        ApplyConfirmShape(_gameExitDialog, _gameExitButtons, _gameExitTitle, compact);
+        ApplyConfirmShape(_continueGameDialog, _continueGameButtons, _continueGameTitle, compact);
 
         // На телефоне вкладки обучения растянуты равными сегментами на всю ширину
         // (learn-tabs width:100%; flex:1), на столе — компактная группа по центру.
@@ -1411,6 +1759,22 @@ public sealed partial class ShellView : UserControl
             return true;
         }
 
+        if (IsContinueGameConfirmShown)
+        {
+            // Esc/«Назад» в вопросе о продолжении закрывают вопрос и не начинают партию:
+            // настройка остаётся открытой, игрок может выбрать другие параметры.
+            DismissContinueGame();
+
+            return true;
+        }
+
+        if (IsGameExitConfirmShown)
+        {
+            HideGameExitConfirm();
+
+            return true;
+        }
+
         if (IsNetworkLeaveConfirmShown)
         {
             HideNetworkLeaveConfirm();
@@ -1481,6 +1845,15 @@ public sealed partial class ShellView : UserControl
         {
             // Сетевую партию нельзя бросить молча с её экрана: друг ждал бы её до минуты.
             ShowNetworkLeaveConfirm();
+
+            return true;
+        }
+
+        if (Shell.IsGameSection && Shell.Game.NeedsExitConfirmation)
+        {
+            // Локальная идущая партия сохраняется при подтверждённом выходе: случайное «Назад»
+            // не должно терять её, а продолжить можно при том же размере и сложности.
+            ShowGameExitConfirm();
 
             return true;
         }

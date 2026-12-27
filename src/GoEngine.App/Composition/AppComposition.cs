@@ -187,6 +187,11 @@ public static class AppComposition
         // игры, из него читает статистика при каждом открытии экрана.
         services.AddSingleton(_ => new GameHistoryStore());
 
+        // Снимок незавершённой партии — один файл на приложение: оболочка читает его при старте
+        // партии из настройки, модель партии пишет при подтверждённом выходе и очищает при
+        // завершении или начале новой.
+        services.AddSingleton(_ => new ActiveGameStore());
+
         services.AddSingleton<ILoggerFactory, AppLogLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(AppLogLogger<>));
 

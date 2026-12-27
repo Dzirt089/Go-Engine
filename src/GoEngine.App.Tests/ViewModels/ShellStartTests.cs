@@ -1323,6 +1323,11 @@ public sealed class ShellStartTests
 
         view.HandleBack();
 
+        // Задача 10: идущая партия сначала спрашивает подтверждение выхода.
+        Assert.True(view.IsGameExitConfirmShown);
+        Assert.True(shell.IsGameSection);
+        Click(view.FindControl<Button>("GameExitConfirmButton")!);
+
         Assert.True(shell.IsHomeSection);
         Assert.Same(model, shell.Game);
         Assert.True(shell.Game.IsGameStarted);

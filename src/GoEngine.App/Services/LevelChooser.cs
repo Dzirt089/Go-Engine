@@ -1,3 +1,4 @@
+using System.Globalization;
 using GoEngine.AI;
 using GoEngine.Core;
 
@@ -182,6 +183,47 @@ public static class LevelChooser
         ArgumentNullException.ThrowIfNull(level);
 
         return level.RankKyu < 0 ? $"{-level.RankKyu} дан" : $"{level.RankKyu} кю";
+    }
+
+    /// <summary>Возвращает уровень по подписи ранга.</summary>
+    /// <param name="rank">Например, «10 кю» или «5 дан».</param>
+    /// <returns>Уровень или <c>null</c>, если подпись не распознана.</returns>
+    /// <remarks>
+    /// Нужно восстановлению снимка незавершённой партии: там ранг хранится той же подписью,
+    /// что видит игрок в истории и в описании партии.
+    /// </remarks>
+    public static DifficultyLevel? TryParseRank(string? rank)
+    {
+        if (string.IsNullOrWhiteSpace(rank))
+        {
+            return null;
+        }
+
+        var parts = rank.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            || number <= 0)
+        {
+            return null;
+        }
+
+        int id;
+
+        if (string.Equals(parts[1], "кю", StringComparison.Ordinal))
+        {
+            id = number;
+        }
+        else if (string.Equals(parts[1], "дан", StringComparison.Ordinal))
+        {
+            id = -number;
+        }
+        else
+        {
+            return null;
+        }
+
+        return Enumeration.TryFromId<DifficultyLevel>(id);
     }
 
     /// <summary>Чем играет уровень — понятными словами, без аббревиатур.</summary>

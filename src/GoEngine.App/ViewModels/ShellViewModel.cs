@@ -132,6 +132,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
     /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
     /// <param name="history">Хранилище истории партий; <c>null</c> — путь по умолчанию.</param>
+    /// <param name="activeGame">Хранилище снимка незавершённой партии; <c>null</c> — предложение продолжить не показывать.</param>
     /// <remarks>
     /// Все модели и генератор случайности приходят снаружи: оболочка не собирает их сама
     /// и не читает статические <c>App.*</c>. Зависимости собирает композиционный корень
@@ -148,7 +149,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ThemeChoice? theme = null,
         StudyProgress? progress = null,
         DataRecoveryNotice? recovery = null,
-        GameHistoryStore? history = null)
+        GameHistoryStore? history = null,
+        ActiveGameStore? activeGame = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(game);
@@ -167,6 +169,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         Updates = updates;
         Random = random;
         History = history ?? new GameHistoryStore();
+        ActiveGame = activeGame;
         _theme = theme ?? ThemeChoice.System;
         _recoveryNotice = RecoveryText(recovery);
 
@@ -244,6 +247,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// дизайнера путь по умолчанию не читается до явного открытия статистики.
     /// </remarks>
     public GameHistoryStore History { get; }
+
+    /// <summary>Хранилище снимка незавершённой партии; <c>null</c> — без предложения продолжить.</summary>
+    /// <remarks>
+    /// Оболочка читает снимок при старте партии из настройки и удаляет неактуальный;
+    /// сохраняет и восстанавливает партию модель партии. В продукте экземпляр один на приложение
+    /// (композиционный корень), в проверках без диска остаётся <c>null</c>.
+    /// </remarks>
+    public ActiveGameStore? ActiveGame { get; }
 
     /// <summary>Прогресс обучения изменился: вид записывает его в файл.</summary>
     /// <remarks>
@@ -401,6 +412,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа, общий для всех разделов.</param>
     /// <param name="modelSizes">Стороны доски, для которых загружена модель; <c>null</c> — моделей нет.</param>
     /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
+    /// <param name="history">Хранилище истории партий; <c>null</c> — путь по умолчанию.</param>
+    /// <param name="activeGame">Хранилище снимка незавершённой партии; <c>null</c> — без продолжения.</param>
     /// <returns>Оболочку с главным экраном, партией и обучением.</returns>
     /// <remarks>
     /// В продукте не используется: зависимости собирает <c>AppComposition</c>, а оболочка
@@ -418,7 +431,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         IReadOnlyList<ReviewGame>? reviews = null,
         StudyProgress? progress = null,
         IReadOnlySet<int>? modelSizes = null,
-        DataRecoveryNotice? recovery = null)
+        DataRecoveryNotice? recovery = null,
+        GameHistoryStore? history = null,
+        ActiveGameStore? activeGame = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
@@ -430,7 +445,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
         return new(
             settings,
-            new MainViewModel(settings, random, evaluator, modelSizes),
+            new MainViewModel(settings, random, evaluator, modelSizes, history: history, activeGame: activeGame),
             problems is null ? new ProblemViewModel() : new ProblemViewModel(problems),
             updates,
             lessons is null ? new LessonViewModel(LessonLibrary.All, study) : new LessonViewModel(lessons, study),
@@ -440,7 +455,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             random,
             theme,
             study,
-            recovery);
+            recovery,
+            history,
+            activeGame);
     }
 
     /// <summary>Проверяет обновление при первом показе оболочки: один раз, в фоне и молча.</summary>

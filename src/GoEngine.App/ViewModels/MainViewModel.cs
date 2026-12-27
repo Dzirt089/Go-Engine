@@ -102,6 +102,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Хранилище истории партий; <c>null</c> — не записывать (проверки без хранилища).</summary>
     private readonly GameHistoryStore? _historyStore;
 
+    // Поле _activeGameStore объявлено в MainViewModel.ActiveGame.cs: там же сохранение и продолжение.
+
     /// <summary>Партия идёт с другом за одним устройством: ИИ за соперника не ходит.</summary>
     private bool _localFriendMode;
 
@@ -184,6 +186,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
     /// <param name="logger">Логгер модели; <c>null</c> — логгер приложения.</param>
     /// <param name="history">Хранилище истории партий; <c>null</c> — не записывать партии (проверки без хранилища).</param>
+    /// <param name="activeGame">Хранилище снимка незавершённой партии; <c>null</c> — не сохранять и не читать (проверки без хранилища).</param>
     public MainViewModel(
         AppSettings settings,
         Random random,
@@ -192,13 +195,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         TimeProvider? time = null,
         MultiplayerOptions? networkOptions = null,
         ILogger<MainViewModel>? logger = null,
-        GameHistoryStore? history = null)
+        GameHistoryStore? history = null,
+        ActiveGameStore? activeGame = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
 
         _log = logger ?? AppLog.For<MainViewModel>();
         _historyStore = history;
+        _activeGameStore = activeGame;
         _settings = settings;
         _gamePlayerColor = settings.ToPlayerColor();
         _random = random;
@@ -1870,6 +1875,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void PrepareAborted()
     {
         CancelThinking();
+        ClearActiveGame();
         _gameStarted = false;
         _showTerritory = false;
         _clock.Reset();
@@ -2333,6 +2339,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private Result PrepareLoaded(GameState state, IReadOnlyList<SgfProperty>? rootProperties)
     {
         CancelThinking();
+
+        // Загруженная партия заменяет текущую: старый снимок незавершённой больше не актуален.
+        ClearActiveGame();
         _game = state;
         _finishedGameRecorded = false;
         _localFriendMode = false;
@@ -2391,6 +2400,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private void ApplySettingsCore(AppSettings settings, bool friendMode)
     {
+        // Новая партия начинается с чистого листа: старый снимок незавершённой больше не нужен.
+        ClearActiveGame();
+
         if (!friendMode && settings.IsRandomPlayerColor)
         {
             // Случайный цвет разыгрывается до начала партии: оверлей и две фазы жребия.
@@ -2428,6 +2440,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             return;
         }
+
+        // Новая партия начинается с чистого листа: старый снимок незавершённой больше не нужен.
+        ClearActiveGame();
 
         if (settings.IsRandomPlayerColor)
         {
@@ -2719,9 +2734,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private void RecordFinishedGameIfNeeded()
     {
+        if (_game.Status == GameStatus.InProgress)
+        {
+            return;
+        }
+
+        // Завершённая локальная партия к продолжению не предлагается: снимок очищается даже
+        // при непринятом счёте и без хранилища истории. Сеть снимок не трогает.
+        if (!_networkMode)
+        {
+            ClearActiveGame();
+        }
+
         if (_historyStore is null
             || _finishedGameRecorded
-            || _game.Status == GameStatus.InProgress
             || NeedsScoreConfirmation)
         {
             return;

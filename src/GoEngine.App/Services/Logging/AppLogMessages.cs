@@ -127,6 +127,22 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1056, Level = LogLevel.Warning, Message = "История партий не сохранена: {Reason}")]
     public static partial void GameHistorySaveFailed(ILogger logger, string reason);
 
+    /// <summary>Файл снимка незавершённой партии повреждён или не прочитан.</summary>
+    [LoggerMessage(EventId = 1065, Level = LogLevel.Warning, Message = "Незавершённая партия не прочитана: {Reason}")]
+    public static partial void ActiveGameLoadFailed(ILogger logger, string reason);
+
+    /// <summary>Снимок незавершённой партии не записан или не удалён.</summary>
+    [LoggerMessage(EventId = 1066, Level = LogLevel.Warning, Message = "Незавершённая партия не сохранена: {Reason}")]
+    public static partial void ActiveGameSaveFailed(ILogger logger, string reason);
+
+    /// <summary>Снимок незавершённой партии не удалось восстановить в партию.</summary>
+    [LoggerMessage(EventId = 1067, Level = LogLevel.Warning, Message = "Незавершённую партию не удалось продолжить: {Reason}")]
+    public static partial void ActiveGameRestoreFailed(ILogger logger, string reason);
+
+    /// <summary>Партия продолжена из снимка незавершённой.</summary>
+    [LoggerMessage(EventId = 1068, Level = LogLevel.Information, Message = "Партия продолжена: доска {Size}, ходов {Moves}, цвет игрока {Color}")]
+    public static partial void ActiveGameRestored(ILogger logger, string size, int moves, string color);
+
     /// <summary>Начат разбор обучающей партии.</summary>
     [LoggerMessage(EventId = 1038, Level = LogLevel.Information, Message = "Партия {GameId}: начало разбора")]
     public static partial void ReviewStarted(ILogger logger, string gameId);

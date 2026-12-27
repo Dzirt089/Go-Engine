@@ -404,6 +404,104 @@
       </Border>
     </Border>
 
+    <!-- Подтверждение выхода из локальной партии (с ИИ или с другом): та же карточка 400 /
+         шторка снизу, что у выхода из игры и сети. Случайное «Назад» не должно терять партию:
+         при подтверждении она сохраняется снимком и её можно продолжить при том же размере
+         и сложности. «Остаться» — основная кнопка и фокус по умолчанию. -->
+    <Border x:Name="GameExitConfirmOverlay"
+            IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
+            AutomationProperties.Name="Выйти из партии?"
+            Classes="app-overlay">
+      <Border x:Name="GameExitDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <StackPanel>
+          <TextBlock x:Name="GameExitTitle"
+                     Classes="modal-title"
+                     Text="Выйти из партии?" />
+          <TextBlock x:Name="GameExitText"
+                     Classes="app-label"
+                     Text="Партия сохранится — вы сможете продолжить её позже, выбрав те же размер доски и сложность."
+                     TextWrapping="Wrap"
+                     Margin="0,10,0,0" />
+          <Grid x:Name="GameExitButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
+            <Button x:Name="GameExitCancelButton"
+                    Grid.Column="0"
+                    Content="Остаться"
+                    Classes="app-primary"
+                    AutomationProperties.Name="Остаться"
+                    Margin="0,0,4,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+            <Button x:Name="GameExitConfirmButton"
+                    Grid.Column="1"
+                    Content="Выйти"
+                    Classes="app-action"
+                    AutomationProperties.Name="Выйти"
+                    Margin="4,0,0,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Предложение продолжить незавершённую партию при старте с тем же размером и сложностью
+         (или тем же размером для друга): «Продолжить» восстанавливает позицию и часы,
+         «Новая партия» начинает с чистого листа. Esc/«Назад»/клик вне закрывают вопрос
+         и не начинают партию — настройка остаётся открытой. -->
+    <Border x:Name="ContinueGameOverlay"
+            IsVisible="False"
+            KeyboardNavigation.TabNavigation="Cycle"
+            AutomationProperties.Name="Продолжить партию?"
+            Classes="app-overlay">
+      <Border x:Name="ContinueGameDialog"
+              Classes="app-modal-card"
+              MaxWidth="400"
+              Margin="12"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <StackPanel>
+          <TextBlock x:Name="ContinueGameTitle"
+                     Classes="modal-title"
+                     Text="Продолжить партию?" />
+          <TextBlock x:Name="ContinueGameText"
+                     Classes="app-label"
+                     Text="Незавершённая партия"
+                     TextWrapping="Wrap"
+                     Margin="0,10,0,0" />
+          <Grid x:Name="ContinueGameButtons"
+                ColumnDefinitions="Auto,Auto"
+                HorizontalAlignment="Right"
+                Margin="0,18,0,0">
+            <Button x:Name="ContinueGameContinueButton"
+                    Grid.Column="0"
+                    Content="Продолжить"
+                    Classes="app-primary"
+                    AutomationProperties.Name="Продолжить"
+                    Margin="0,0,4,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+            <Button x:Name="ContinueGameNewButton"
+                    Grid.Column="1"
+                    Content="Новая партия"
+                    Classes="app-action"
+                    AutomationProperties.Name="Новая партия"
+                    Margin="4,0,0,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
   </Grid>
   </Grid>
 </UserControl>

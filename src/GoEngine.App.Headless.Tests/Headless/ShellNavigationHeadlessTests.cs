@@ -144,7 +144,9 @@ public sealed class ShellNavigationHeadlessTests
                 Assert.Equal(BoardSize.Size13, game.Board.Size);
 
                 HeadlessScreen.Click(window, view.GameArea.FindControl<Button>("BackToHomeButton")!);
-                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную");
+                Assert.True(view.IsGameExitConfirmShown, "подтверждение выхода из идущей партии не показано");
+                HeadlessScreen.Click(window, view.FindControl<Button>("GameExitConfirmButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную после подтверждения");
 
                 HeadlessScreen.Click(window, Card(view, "AiCard"));
                 HeadlessScreen.Pump();
@@ -203,7 +205,9 @@ public sealed class ShellNavigationHeadlessTests
                 var moves = game.MoveNumber;
 
                 HeadlessScreen.Click(window, view.GameArea!.FindControl<Button>("BackToHomeButton")!);
-                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную");
+                Assert.True(view.IsGameExitConfirmShown, "подтверждение выхода из идущей партии не показано");
+                HeadlessScreen.Click(window, view.FindControl<Button>("GameExitConfirmButton")!);
+                Assert.True(shell.IsHomeSection, "стрелка партии не вернула на главную после подтверждения");
                 Assert.True(view.HomeArea!.IsVisible);
                 Assert.False(view.GameArea!.IsVisible);
 
