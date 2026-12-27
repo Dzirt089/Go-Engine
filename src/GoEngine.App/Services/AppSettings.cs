@@ -19,6 +19,13 @@ public sealed record AppSettings
     /// <remarks>Экземпляр создаётся один раз: CA1869 и лишние аллокации при каждом сохранении.</remarks>
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
+    /// <summary>Значение цвета игрока «случайный»: цвет разыгрывается при старте партии.</summary>
+    /// <remarks>
+    /// Хранится в том же ключе <c>playerColor</c>, что и явный цвет: старые файлы с <c>Black</c>
+    /// и <c>White</c> читаются как раньше, а неизвестное значение по-прежнему даёт чёрных.
+    /// </remarks>
+    public const string RandomPlayerColor = "Random";
+
     /// <summary>Сторона доски: 9, 13 или 19.</summary>
     [JsonPropertyName("boardSize")]
     public byte BoardSize { get; set; } = 9;
@@ -27,9 +34,17 @@ public sealed record AppSettings
     [JsonPropertyName("aiRankKyu")]
     public int AiRankKyu { get; set; } = 20;
 
-    /// <summary>Цвет игрока: <c>Black</c> или <c>White</c>.</summary>
+    /// <summary>Цвет игрока: <c>Black</c>, <c>White</c> или <c>Random</c>.</summary>
+    /// <remarks>
+    /// «Случайный» не подменяется конкретным цветом при сохранении: игрок выбрал розыгрыш, и
+    /// следующая партия снова разыграет цвет. Фактический цвет идущей партии хранит модель партии.
+    /// </remarks>
     [JsonPropertyName("playerColor")]
     public string PlayerColor { get; set; } = nameof(StoneColor.Black);
+
+    /// <summary>В настройках выбран случайный цвет игрока.</summary>
+    [JsonIgnore]
+    public bool IsRandomPlayerColor => string.Equals(PlayerColor, RandomPlayerColor, StringComparison.Ordinal);
 
     /// <summary>Коми партии.</summary>
     /// <remarks>
@@ -114,6 +129,10 @@ public sealed record AppSettings
 
     /// <summary>Возвращает цвет игрока из настроек.</summary>
     /// <returns>Цвет игрока; по умолчанию чёрные.</returns>
+    /// <remarks>
+    /// Для выбора «Случайный» возвращает чёрных как запасной цвет до розыгрыша: сама партия
+    /// берёт итог розыгрыша из своего поля, а не из этой подстановки.
+    /// </remarks>
     public StoneColor ToPlayerColor() => PlayerColor == nameof(StoneColor.White) ? StoneColor.White : StoneColor.Black;
 
     /// <summary>Возвращает материал доски из настроек.</summary>
@@ -138,6 +157,10 @@ public sealed record AppSettings
     /// <param name="rule">Система подсчёта; <c>null</c> — японская.</param>
     /// <param name="soundEnabled">Играть ли звук ходов.</param>
     /// <param name="material">Материал доски; <c>null</c> — авто по теме.</param>
+    /// <param name="randomColor">
+    /// Сохранить выбор «Случайный» вместо конкретного цвета <paramref name="playerColor"/>:
+    /// цвет будет разыгран при старте партии.
+    /// </param>
     /// <returns>Настройки для сохранения.</returns>
     /// <remarks>
     /// Система подсчёта, звук и материал переживают смену доски, уровня и загрузку партии: это
@@ -150,11 +173,12 @@ public sealed record AppSettings
         Komi komi,
         ScoringRule? rule = null,
         bool soundEnabled = true,
-        GoEngine.App.Rendering.BoardMaterial? material = null) => new()
+        GoEngine.App.Rendering.BoardMaterial? material = null,
+        bool randomColor = false) => new()
     {
         BoardSize = size.Value,
         AiRankKyu = level.RankKyu,
-        PlayerColor = playerColor.Name,
+        PlayerColor = randomColor ? RandomPlayerColor : playerColor.Name,
         Komi = komi.Value,
         ScoringRule = (rule ?? Core.ScoringRule.Japanese).Name,
         SoundEnabled = soundEnabled,

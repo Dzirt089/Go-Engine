@@ -214,6 +214,8 @@ public sealed class BoardViewTests
 
         Assert.True(started.IsSuccess, started.Error);
         Assert.Equal("ПАРТИЯ С ДРУГОМ", view.FindControl<TextBlock>("TurnEyebrowText")!.Text);
+        Assert.False(view.FindControl<TextBlock>("TurnColorsText")!.IsVisible);
+        Assert.False(view.FindControl<TextBlock>("MobileColorsText")!.IsVisible);
         Assert.Null(view.FindControl<Button>("NewGameButton"));
         Assert.False(view.FindControl<Button>("UndoButton")!.IsVisible);
         Assert.False(view.FindControl<Button>("RedoButton")!.IsVisible);
@@ -1805,6 +1807,23 @@ public sealed class BoardViewTests
     }
 
     [Fact]
+    public void В_Партии_С_ИИ_Видны_Цвета_Сторон()
+    {
+        var (view, model) = Create();
+
+        var turnColors = view.FindControl<TextBlock>("TurnColorsText")!;
+        var mobileColors = view.FindControl<TextBlock>("MobileColorsText")!;
+
+        Assert.True(turnColors.IsVisible);
+        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", turnColors.Text);
+        Assert.Equal(model.SidesColorFullText, turnColors.Text);
+        Assert.True(mobileColors.IsVisible);
+        Assert.Equal(model.SidesColorFullText, mobileColors.Text);
+        Assert.Equal("Вы ● · ИИ ○", model.SidesColorShortText);
+        Assert.Contains(model.SidesColorShortText, model.TopMetaText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Подробности_Показывают_Строку_Статуса_И_Поля_Партии()
     {
         var (view, model) = Create();
@@ -1819,9 +1838,9 @@ public sealed class BoardViewTests
         Assert.Equal(model.DetailsStatusLine, status);
         Assert.Contains("Партия идёт · Ход", status, StringComparison.Ordinal);
         Assert.Contains("Чёрные ходят", status, StringComparison.Ordinal);
-        Assert.Equal(6, model.DetailsFieldRows.Count);
+        Assert.Equal(7, model.DetailsFieldRows.Count);
         Assert.Equal(
-            ["Ход", "Коми", "Размер доски", "Уровень соперника", "Мой цвет", "Система подсчёта"],
+            ["Ход", "Коми", "Размер доски", "Уровень соперника", "Мой цвет", "Цвет ИИ", "Система подсчёта"],
             model.DetailsFieldRows.Select(row => row.Key).ToArray());
         Assert.All(model.DetailsFieldRows, row =>
         {
@@ -1888,6 +1907,7 @@ public sealed class BoardViewTests
                 new KeyValuePair<string, string>("Размер доски", "9×9"),
                 new KeyValuePair<string, string>("Уровень соперника", "20 кю"),
                 new KeyValuePair<string, string>("Мой цвет", "Чёрные"),
+                new KeyValuePair<string, string>("Цвет ИИ", "Белые"),
                 new KeyValuePair<string, string>("Система подсчёта", "Японская")
             ],
             model.DetailsFieldRows.ToArray());

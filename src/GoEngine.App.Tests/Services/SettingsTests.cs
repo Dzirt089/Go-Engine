@@ -44,6 +44,40 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Settings_Случайный_Цвет_Переживает_Запись_И_Чтение()
+    {
+        // Выбор «Случайный» хранится как выбор: следующие партии снова разыграют цвет.
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu20,
+            StoneColor.Black,
+            Komi.For9x9,
+            randomColor: true);
+
+        var json = settings.ToJson();
+        var restored = AppSettings.Parse(json);
+
+        Assert.Contains("\"playerColor\": \"Random\"", json, StringComparison.Ordinal);
+        Assert.NotNull(restored);
+        Assert.True(restored!.IsRandomPlayerColor);
+        Assert.Equal(AppSettings.RandomPlayerColor, restored.PlayerColor);
+        Assert.Equal(settings, restored);
+    }
+
+    [Theory]
+    [InlineData("{\"boardSize\":13,\"aiRankKyu\":20}", nameof(StoneColor.Black))]
+    [InlineData("{\"playerColor\":\"White\"}", nameof(StoneColor.White))]
+    [InlineData("{\"playerColor\":\"Неизвестно\"}", nameof(StoneColor.Black))]
+    public void Settings_Старый_Или_Неизвестный_Цвет_Не_Случайный(string json, string expected)
+    {
+        var restored = AppSettings.Parse(json);
+
+        Assert.NotNull(restored);
+        Assert.False(restored!.IsRandomPlayerColor);
+        Assert.Equal(expected, restored.ToPlayerColor().Name);
+    }
+
+    [Fact]
     public void Settings_Выключенный_Звук_Переживает_Запись_И_Чтение()
     {
         var settings = AppSettings.From(

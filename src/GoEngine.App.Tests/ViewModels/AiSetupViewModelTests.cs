@@ -343,32 +343,64 @@ public sealed class AiSetupViewModelTests
     }
 
     [Fact]
-    public void Случайный_Цвет_При_Старте_Детерминирован_По_Seed()
+    public void Случайный_Выбор_Не_Подменяется_Конкретным_Цветом()
     {
-        var seed = TestViewModel.Seed;
-        var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
-        var model = new AiSetupViewModel(Settings(), new Random(seed));
+        // Владелец: «Случайный» — это выбор, а не цвет до старта; жребий бросает старт партии.
+        var model = new AiSetupViewModel(Settings(), new Random(TestViewModel.Seed));
         model.PlayerColorChoice = PlayerColorOption.Random;
 
         model.Start();
+        var built = model.BuildSettings();
 
-        Assert.Equal(expected, model.PlayerColor);
+        Assert.True(built.IsRandomPlayerColor);
+        Assert.Equal(AppSettings.RandomPlayerColor, built.PlayerColor);
     }
 
     [Fact]
-    public void Случайный_Выбор_Фиксируется_В_Собранных_Настройках()
+    public void Случайный_Выбор_Из_Настроек_Показывается_Случайным()
     {
-        var seed = TestViewModel.Seed;
-        var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
-        var model = new AiSetupViewModel(Settings(), new Random(seed));
-        model.PlayerColorChoice = PlayerColorOption.Random;
-        model.Start();
+        var settings = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu10,
+            StoneColor.Black,
+            new Komi(5.5),
+            randomColor: true);
 
-        var first = model.BuildSettings();
-        var second = model.BuildSettings();
+        var model = new AiSetupViewModel(settings, new Random(TestViewModel.Seed));
 
-        Assert.Equal(expected.Name, first.PlayerColor);
-        Assert.Equal(first.PlayerColor, second.PlayerColor);
+        Assert.Equal(PlayerColorOption.Random, model.PlayerColorChoice);
+        Assert.True(model.IsRandom);
+        Assert.Equal("Случайно", model.ColorLabel);
+    }
+
+    [Fact]
+    public void Явный_Цвет_Собирается_Конкретным_Цветом()
+    {
+        var model = new AiSetupViewModel(Settings(), new Random(TestViewModel.Seed));
+        model.PlayerColorChoice = PlayerColorOption.White;
+
+        var built = model.BuildSettings();
+
+        Assert.False(built.IsRandomPlayerColor);
+        Assert.Equal(nameof(StoneColor.White), built.PlayerColor);
+    }
+
+    [Fact]
+    public void Сброс_Настройки_Со_Случайным_Выбором_Показывает_Случайный()
+    {
+        var model = CreateModel();
+        var next = AppSettings.From(
+            BoardSize.Size9,
+            DifficultyLevel.Kyu10,
+            StoneColor.Black,
+            new Komi(5.5),
+            randomColor: true);
+
+        model.Reset(next);
+
+        Assert.True(model.IsRandom);
+        Assert.Equal(PlayerColorOption.Random, model.PlayerColorChoice);
+        Assert.Equal("Случайно", model.ColorLabel);
     }
 
     [Fact]

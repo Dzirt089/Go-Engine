@@ -72,6 +72,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private GameState _game;
     private AppSettings _settings;
 
+    /// <summary>Фактический цвет игрока в текущей партии с ИИ или с другом.</summary>
+    /// <remarks>
+    /// В настройках может храниться выбор «Случайный»: этот цвет выпадает при розыгрыше и остаётся
+    /// на всю партию, а настройки продолжают хранить «Случайный» для следующих партий.
+    /// </remarks>
+    private StoneColor _gamePlayerColor;
+
     /// <summary>Свойства корня загруженного дерева SGF или <c>null</c>, если партия начата заново.</summary>
     /// <remarks>
     /// Нужны сохранению: <see cref="SgfGame"/> не хранит фору, очередь и служебные свойства,
@@ -193,6 +200,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _log = logger ?? AppLog.For<MainViewModel>();
         _historyStore = history;
         _settings = settings;
+        _gamePlayerColor = settings.ToPlayerColor();
         _random = random;
         _timeProvider = time ?? AppLog.Time;
         _networkOptions = networkOptions ?? new MultiplayerOptions { TimeProvider = _timeProvider };
@@ -343,8 +351,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string GameMetaText =>
         $"{BoardSizes.Label(_settings.ToBoardSize())} · коми {KomiText} · {ScoringSystemText}";
 
-    /// <summary>Короткая подпись параметров в верхней полосе: «Коми 5,5 · 9×9».</summary>
-    public string TopMetaText => $"Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}";
+    /// <summary>Короткая подпись параметров в верхней полосе: «Вы ● · ИИ ○ · Коми 5,5 · 9×9».</summary>
+    /// <remarks>Цвета сторон добавляются только в партии с ИИ: в сети у своих подписей свой язык.</remarks>
+    public string TopMetaText => ShowsSideColors
+        ? $"{SidesColorShortText} · Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}"
+        : $"Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}";
 
     /// <summary>Первая строка телефонной карточки статуса: «Ход 42 · Чёрные · 12:48».</summary>
     public string MobileStatusLine
@@ -642,8 +653,57 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public DifficultyLevel CurrentLevel => _settings.ToDifficultyLevel();
 
-    /// <summary>Цвет игрока словами.</summary>
-    public string PlayerColor => StoneColorLabels.Label(_settings.ToPlayerColor());
+    /// <summary>Цвет игрока словами: фактический цвет текущей партии.</summary>
+    /// <remarks>
+    /// После розыгрыша случайного цвета это выпавшая сторона, а не подстановка из настроек.
+    /// </remarks>
+    public string PlayerColor => StoneColorLabels.Label(PlayerSideColor);
+
+    /// <summary>Игрок играет чёрными в текущей партии.</summary>
+    public bool IsPlayerBlack => PlayerSideColor == StoneColor.Black;
+
+    /// <summary>Игрок играет белыми в текущей партии.</summary>
+    public bool IsPlayerWhite => PlayerSideColor == StoneColor.White;
+
+    /// <summary>Цвет соперника в партии с ИИ словами: противоположный цвету игрока.</summary>
+    public string OpponentColor => StoneColorLabels.Label(OpponentSideColor);
+
+    /// <summary>Показывать подписи цветов сторон «Вы · ИИ»: в сети свои подписи «Ты · Соперник».</summary>
+    public bool ShowsSideColors => !IsNetworkGame && !IsLocalFriendGame;
+
+    /// <summary>Короткий чип цветов сторон для шапки: «Вы ● · ИИ ○».</summary>
+    public string SidesColorShortText => ShowsSideColors
+        ? $"Вы {StoneGlyph(PlayerSideColor)} · ИИ {StoneGlyph(OpponentSideColor)}"
+        : string.Empty;
+
+    /// <summary>Полная подпись цветов сторон: «Вы — ● Чёрные · ИИ — ○ Белые».</summary>
+    public string SidesColorFullText => ShowsSideColors
+        ? SidesColorLine(PlayerSideColor)
+        : string.Empty;
+
+    /// <summary>Фактический цвет игрока в текущей партии.</summary>
+    private StoneColor PlayerSideColor => _networkMode ? _networkPlayerColor : _gamePlayerColor;
+
+    /// <summary>Цвет соперника в партии с ИИ: всегда противоположный цвету игрока.</summary>
+    private StoneColor OpponentSideColor => OppositeColor(PlayerSideColor);
+
+    /// <summary>Собирает полную подпись цветов сторон: «Вы — ● Чёрные · ИИ — ○ Белые».</summary>
+    /// <param name="playerColor">Цвет игрока.</param>
+    /// <returns>Подпись с камнем и названием цвета каждой стороны.</returns>
+    internal static string SidesColorLine(StoneColor playerColor) =>
+        $"Вы — {StoneGlyph(playerColor)} {StoneColorLabels.Label(playerColor)} · "
+        + $"ИИ — {StoneGlyph(OppositeColor(playerColor))} {StoneColorLabels.Label(OppositeColor(playerColor))}";
+
+    /// <summary>Символ камня цвета: ● для чёрных, ○ для белых.</summary>
+    /// <param name="color">Цвет камня.</param>
+    /// <returns>Закрашенный или полый кружок.</returns>
+    private static string StoneGlyph(StoneColor color) => color == StoneColor.White ? "○" : "●";
+
+    /// <summary>Противоположный цвет камня.</summary>
+    /// <param name="color">Цвет камней.</param>
+    /// <returns>Белый для чёрных и чёрный для белых.</returns>
+    private static StoneColor OppositeColor(StoneColor color) =>
+        color == StoneColor.Black ? StoneColor.White : StoneColor.Black;
 
     /// <summary>Сколько чёрных камней снято за партию.</summary>
     /// <remarks>
@@ -859,9 +919,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 IsNetworkGame
                     ? new("Соперник", NetworkAvatars.NameOf(NetworkOpponentAvatarId))
                     : new("Уровень соперника", Level),
-                new("Мой цвет", IsNetworkGame ? CapitalizeFirst(NetworkPlayerColorText) : PlayerColor),
-                new("Система подсчёта", ScoringRuleLabel)
+                IsNetworkGame
+                    ? new("Мой цвет", CapitalizeFirst(NetworkPlayerColorText))
+                    : new("Мой цвет", CapitalizeFirst(PlayerColor))
             ];
+
+            if (!IsNetworkGame)
+            {
+                rows.Add(new("Цвет ИИ", CapitalizeFirst(OpponentColor)));
+            }
+
+            rows.Add(new("Система подсчёта", ScoringRuleLabel));
 
             return rows.AsReadOnly();
         }
@@ -983,7 +1051,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return GameTone.Draw;
             }
 
-            return winner == _settings.ToPlayerColor() ? GameTone.Win : GameTone.Loss;
+            return winner == PlayerSideColor ? GameTone.Win : GameTone.Loss;
         }
     }
 
@@ -1282,7 +1350,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Core.Komi.For(size),
             _settings.ToScoringRule(),
             _settings.SoundEnabled,
-            _settings.ToBoardMaterial()));
+            _settings.ToBoardMaterial(),
+            randomColor: _settings.IsRandomPlayerColor));
 
     /// <summary>Играет ход игрока, затем ход AI, если очередь за ним.</summary>
     /// <param name="point">Точка хода.</param>
@@ -1394,10 +1463,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Можно ли отменить ход игрока: отмена обязана вернуть очередь игроку.</summary>
     /// <remarks>Кнопка «Отменить» недоступна, когда отменять ход игрока нечего.</remarks>
-    public bool CanUndo => !_networkMode && _game.CanUndoTo(_settings.ToPlayerColor());
+    public bool CanUndo => !_networkMode && _game.CanUndoTo(_gamePlayerColor);
 
     /// <summary>Можно ли вернуть отменённый ход игрока.</summary>
-    public bool CanRedo => !_networkMode && _game.CanRedoTo(_settings.ToPlayerColor());
+    public bool CanRedo => !_networkMode && _game.CanRedoTo(_gamePlayerColor);
 
     /// <summary>Партия начата: время идёт или стоит на паузе.</summary>
     /// <remarks>
@@ -1458,7 +1527,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Ход разрешён: партия не на паузе.</summary>
     /// <remarks>Пауза — не украшение: на ней ходы отклоняются по-настоящему, а не только на вид.</remarks>
-    public bool CanPlayMove => !_clock.IsPaused && (!_networkMode || IsNetworkMyTurn);
+    public bool CanPlayMove => !_clock.IsPaused && !IsColorDrawActive && (!_networkMode || IsNetworkMyTurn);
 
     /// <summary>Пас доступен: партия идёт и ещё не окончена.</summary>
     /// <remarks>
@@ -1924,7 +1993,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <returns><c>true</c>, если очередь у игрока; <c>false</c> — состояние возвращено как было.</returns>
     private bool TryUndo()
     {
-        var playerColor = _settings.ToPlayerColor();
+        var playerColor = _gamePlayerColor;
         var steps = 0;
 
         do
@@ -1956,7 +2025,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <returns><c>true</c>, если очередь у игрока; <c>false</c> — состояние возвращено как было.</returns>
     private bool TryRedo()
     {
-        var playerColor = _settings.ToPlayerColor();
+        var playerColor = _gamePlayerColor;
         var steps = 0;
 
         do
@@ -2268,14 +2337,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _finishedGameRecorded = false;
         _localFriendMode = false;
         _loadedRootProperties = rootProperties;
+        _gamePlayerColor = _settings.ToPlayerColor();
         _settings = AppSettings.From(
             state.Board.Size,
             _settings.ToDifficultyLevel(),
-            _settings.ToPlayerColor(),
+            _gamePlayerColor,
             state.Komi,
             _settings.ToScoringRule(),
             _settings.SoundEnabled,
-            _settings.ToBoardMaterial());
+            _settings.ToBoardMaterial(),
+            randomColor: _settings.IsRandomPlayerColor);
 
         _scoring.Sync(_game.Board, _game.Status);
         InvalidateScoreCache();
@@ -2320,6 +2391,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private void ApplySettingsCore(AppSettings settings, bool friendMode)
     {
+        if (!friendMode && settings.IsRandomPlayerColor)
+        {
+            // Случайный цвет разыгрывается до начала партии: оверлей и две фазы жребия.
+            _ = RunAiColorDrawInBackgroundAsync(settings);
+            return;
+        }
+
+        if (CancelAiColorDrawCore())
+        {
+            NotifyColorDraw();
+        }
+
+        _gamePlayerColor = settings.ToPlayerColor();
         LogSettings(settings);
         BeginGame(settings);
         _localFriendMode = friendMode;
@@ -2345,6 +2429,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        if (settings.IsRandomPlayerColor)
+        {
+            await RunAiColorDrawAsync(settings).ConfigureAwait(true);
+            return;
+        }
+
+        if (CancelAiColorDrawCore())
+        {
+            NotifyColorDraw();
+        }
+
+        _gamePlayerColor = settings.ToPlayerColor();
         LogSettings(settings);
         BeginGame(settings);
         MarkStarted();
@@ -2547,7 +2643,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _log,
         settings.ToBoardSize().ToString(),
         LevelChooser.Describe(settings.ToDifficultyLevel(), settings.ToBoardSize(), HasModelFor(settings.ToBoardSize())),
-        StoneColorLabels.Label(settings.ToPlayerColor()),
+        settings.IsRandomPlayerColor ? "случайный" : StoneColorLabels.Label(settings.ToPlayerColor()),
         settings.ToKomi().ToString());
 
     /// <summary>Пишет в лог начало партии: доска, уровень, цвет игрока и коми.</summary>
@@ -2555,7 +2651,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _log,
         _settings.ToBoardSize().ToString(),
         LevelChooser.Describe(EffectiveLevel(), _settings.ToBoardSize(), HasModelFor(_settings.ToBoardSize())),
-        StoneColorLabels.Label(_settings.ToPlayerColor()),
+        StoneColorLabels.Label(PlayerSideColor),
         _settings.ToKomi().ToString());
 
     /// <summary>Пишет в лог ход: точку подписывает так же, как доска.</summary>
@@ -2649,7 +2745,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var mode = _networkMode ? GameMode.Network : _localFriendMode ? GameMode.Friend : GameMode.AI;
         var playerColor = mode == GameMode.Network
             ? _networkPlayerColor
-            : mode == GameMode.Friend ? StoneColor.Black : _settings.ToPlayerColor();
+            : mode == GameMode.Friend ? StoneColor.Black : _gamePlayerColor;
 
         // Сюда попадают только по-настоящему завершённые партии: счёт не принят — записи нет,
         // а после «Доиграть» исход считается уже по доигранной позиции.
@@ -2693,7 +2789,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        var playerColor = _settings.ToPlayerColor();
+        var playerColor = _gamePlayerColor;
 
         while (_game.Status == GameStatus.InProgress && _game.ToMove != playerColor)
         {
@@ -2737,7 +2833,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return Task.CompletedTask;
         }
 
-        var playerColor = _settings.ToPlayerColor();
+        var playerColor = _gamePlayerColor;
 
         // На паузе соперник не думает: его ход не должен прийти в остановленную партию.
         if (_clock.IsPaused || _game.Status != GameStatus.InProgress || _game.ToMove == playerColor)
@@ -2911,7 +3007,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <returns>Задача, завершающаяся, когда соперник ответил, заявка отменена или партия изменилась.</returns>
     private async Task ProcessAiRequestAsync(AiRequest request)
     {
-        var playerColor = _settings.ToPlayerColor();
+        var playerColor = _gamePlayerColor;
 
         try
         {
@@ -3628,6 +3724,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(Level),
             nameof(LevelDescription),
             nameof(PlayerColor),
+            nameof(IsPlayerBlack),
+            nameof(IsPlayerWhite),
+            nameof(OpponentColor),
+            nameof(ShowsSideColors),
+            nameof(SidesColorShortText),
+            nameof(SidesColorFullText),
             nameof(CapturedBlack),
             nameof(CapturedWhite),
             nameof(Captures),

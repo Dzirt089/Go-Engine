@@ -333,6 +333,13 @@
                                    Foreground="{DynamicResource AppChipTextBrush}" />
                       </Border>
                     </Grid>
+                    <!-- Цвета сторон в партии с ИИ: «Вы — ● Чёрные · ИИ — ○ Белые». -->
+                    <TextBlock x:Name="TurnColorsText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               IsVisible="False" />
                   </StackPanel>
                 </Border>
 
@@ -539,6 +546,13 @@
               <TextBlock x:Name="MobileStatusSecondLine"
                          Classes="app-label"
                          TextWrapping="Wrap" />
+              <!-- Цвета сторон в партии с ИИ на телефоне: «Вы — ● Чёрные · ИИ — ○ Белые». -->
+              <TextBlock x:Name="MobileColorsText"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppTextBrush}"
+                         IsVisible="False" />
               <TextBlock x:Name="MobileOpponentSummary"
                          FontSize="13"
                          FontWeight="SemiBold"

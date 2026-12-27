@@ -10,8 +10,8 @@ namespace GoEngine.App.ViewModels;
 
 /// <summary>Выбор цвета игрока на экране настройки партии с ИИ.</summary>
 /// <remarks>
-/// «Случайно» хранится только в пределах экрана: при начале партии генератор случайности
-/// выбирает конкретный цвет, и он уже записывается в настройки.
+/// «Случайно» сохраняется в настройках как выбор, а не подменяется конкретным цветом до старта:
+/// цвет разыгрывается при начале партии с ИИ, чтобы каждая новая партия получала новый жребий.
 /// </remarks>
 public enum PlayerColorOption
 {
@@ -21,7 +21,7 @@ public enum PlayerColorOption
     /// <summary>Игрок ходит белыми.</summary>
     White,
 
-    /// <summary>Цвет выбирается случайно при начале партии.</summary>
+    /// <summary>Цвет разыгрывается случайно при начале партии.</summary>
     Random
 }
 
@@ -30,9 +30,9 @@ public enum PlayerColorOption
 /// Экран открывается по выбору «Партия с ИИ» на главном и получает текущие настройки партии:
 /// размер доски, уровень соперника, цвет игрока, коми и систему подсчёта. Значения проверяются
 /// и нормализуются здесь, а не в виде: коми ограничена диапазоном 0–20 и шагом 0,5, а начало
-/// партии и возврат назад поднимаются событиями, которые обрабатывает оболочка. Цвет «Случайно»
-/// выбирается инжектированным генератором случайности в момент старта, чтобы тесты были
-/// детерминированными, а повторное чтение настроек не меняло выбранную сторону.
+/// партии и возврат назад поднимаются событиями, которые обрабатывает оболочка. Случайный цвет
+/// остаётся выбором «Случайно» и в собранных настройках: жребий бросает модель партии при старте,
+/// поэтому следующие партии снова разыгрывают цвет.
 /// </remarks>
 public sealed class AiSetupViewModel : INotifyPropertyChanged
 {
@@ -115,7 +115,6 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     private bool _modelAvailable;
     private StoneColor _playerColor;
     private PlayerColorOption _playerColorChoice;
-    private StoneColor? _resolvedRandomColor;
     private double _komi;
     private ScoringRule _scoringRule;
     private Board _previewBoard;
@@ -124,7 +123,7 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
 
     /// <summary>Создаёт модель с настройками из текущей партии.</summary>
     /// <param name="settings">Текущие настройки партии: с них экран открывается.</param>
-    /// <param name="random">Генератор случайности для выбора цвета «Случайно».</param>
+    /// <param name="random">Генератор случайности оболочки; экран его не расходует, жребий бросает партия.</param>
     /// <param name="modelAvailableFor">
     /// Проверка наличия нейросети для размера доски; <c>null</c> — нейросети нет, доступны
     /// только уровни без сети. Оболочка передаёт сюда <c>MainViewModel.HasModelFor</c>.
@@ -147,7 +146,7 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         _levelItems = BuildLevelItems(_availableLevels);
         _level = LevelChooser.Resolve(settings.ToDifficultyLevel(), _boardSize, _modelAvailable);
         _playerColor = settings.ToPlayerColor();
-        _playerColorChoice = _playerColor == StoneColor.White ? PlayerColorOption.White : PlayerColorOption.Black;
+        _playerColorChoice = ColorChoiceOf(settings);
         _komi = NormalizeKomi(settings.ToKomi().Value);
         _scoringRule = settings.ToScoringRule();
         _previewBoard = BuildPreviewBoard(_boardSize);
@@ -162,8 +161,8 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <summary>Игрок нажал «Назад».</summary>
     public event EventHandler? BackRequested;
 
-    /// <summary>Генератор случайности выбора цвета «Случайно».</summary>
-    /// <remarks>Приходит снаружи: тесты передают генератор с фиксированным seed.</remarks>
+    /// <summary>Генератор случайности оболочки.</summary>
+    /// <remarks>Приходит снаружи; экран настройки его не расходует — цвет разыгрывает старт партии.</remarks>
     public Random Random => _random;
 
     /// <summary>Размер доски: 9, 13 или 19.</summary>
@@ -251,7 +250,6 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
 
             _playerColor = value;
             _playerColorChoice = choice;
-            _resolvedRandomColor = null;
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(PlayerColorChoice));
@@ -282,7 +280,6 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
             var previousColor = _playerColor;
 
             _playerColorChoice = value;
-            _resolvedRandomColor = null;
 
             if (value != PlayerColorOption.Random)
             {
@@ -467,16 +464,13 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
         var previousMaterial = _source.ToBoardMaterial();
 
         _source = settings;
-        _resolvedRandomColor = null;
 
         BoardSize = settings.ToBoardSize();
         var (listChanged, levelChanged) = RefreshLevelAvailability();
         NotifyAvailabilityChanged(listChanged, levelChanged);
         Level = settings.ToDifficultyLevel();
         PlayerColor = settings.ToPlayerColor();
-        PlayerColorChoice = settings.ToPlayerColor() == StoneColor.White
-            ? PlayerColorOption.White
-            : PlayerColorOption.Black;
+        PlayerColorChoice = ColorChoiceOf(settings);
         Komi = settings.ToKomi().Value;
         ScoringRule = settings.ToScoringRule();
 
@@ -496,60 +490,40 @@ public sealed class AiSetupViewModel : INotifyPropertyChanged
     /// <returns>Настройки для новой партии.</returns>
     /// <remarks>
     /// Звук и материал доски не меняются на этом экране и переходят из исходных настроек:
-    /// экран настройки партии с ИИ отвечает только за параметры новой партии. Случайный цвет
-    /// фиксируется здесь: повторный вызов возвращает ту же сторону.
+    /// экран настройки партии с ИИ отвечает только за параметры новой партии. Случайный выбор
+    /// сохраняется как «Случайный», а не превращается в конкретный цвет: жребий бросает старт партии,
+    /// и каждая следующая партия получает новый розыгрыш.
     /// </remarks>
     public AppSettings BuildSettings()
     {
-        var playerColor = ResolvePlayerColor();
+        var random = _playerColorChoice == PlayerColorOption.Random;
 
         return AppSettings.From(
             BoardSize,
             Level,
-            playerColor,
+            _playerColor,
             new Komi(Komi),
             ScoringRule,
             _source.SoundEnabled,
-            _source.ToBoardMaterial());
+            _source.ToBoardMaterial(),
+            randomColor: random);
     }
 
     /// <summary>Сообщает о запросе начать партию с выбранными настройками.</summary>
-    public void Start()
-    {
-        _ = ResolvePlayerColor();
-
-        StartRequested?.Invoke(this, EventArgs.Empty);
-    }
+    public void Start() => StartRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Сообщает о возврате на главный экран.</summary>
     public void Back() => BackRequested?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>Определяет цвет игрока с учётом случайного выбора.</summary>
-    /// <returns>Чёрные или белые.</returns>
-    /// <remarks>
-    /// Случайный цвет бросается один раз и запоминается до смены выбора или сброса экрана:
-    /// иначе «Начать партию» и сборка настроек могли бы разойтись по цвету.
-    /// </remarks>
-    private StoneColor ResolvePlayerColor()
-    {
-        if (_playerColorChoice != PlayerColorOption.Random)
-        {
-            return _playerColor;
-        }
-
-        if (_resolvedRandomColor is null)
-        {
-            _resolvedRandomColor = _random.Next(2) == 0 ? StoneColor.Black : StoneColor.White;
-
-            if (_playerColor != _resolvedRandomColor)
-            {
-                _playerColor = _resolvedRandomColor;
-                OnPropertyChanged(nameof(PlayerColor));
-            }
-        }
-
-        return _resolvedRandomColor;
-    }
+    /// <summary>Определяет вариант выбора цвета из настроек.</summary>
+    /// <param name="settings">Настройки партии.</param>
+    /// <returns>«Случайный», белые или чёрные.</returns>
+    private static PlayerColorOption ColorChoiceOf(AppSettings settings) =>
+        settings.IsRandomPlayerColor
+            ? PlayerColorOption.Random
+            : settings.ToPlayerColor() == StoneColor.White
+                ? PlayerColorOption.White
+                : PlayerColorOption.Black;
 
     /// <summary>Строит демонстрационную позицию предпросмотра для выбранного размера.</summary>
     /// <param name="size">Размер доски.</param>

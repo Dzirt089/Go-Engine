@@ -666,11 +666,11 @@ public sealed class AiSetupViewTests
     }
 
     [Fact]
-    public async Task Случайный_Цвет_С_Экрана_Применяется_К_Партии()
+    public async Task Случайный_Цвет_С_Экрана_Сохраняется_Выбором_И_Разыгрывается_При_Старте()
     {
         var seed = TestViewModel.Seed;
         var expected = new Random(seed).Next(2) == 0 ? StoneColor.Black : StoneColor.White;
-        var (view, _) = Start();
+        var (view, shell) = Start();
         AppSettings? saved = null;
         view.SaveSettings = settings =>
         {
@@ -683,9 +683,14 @@ public sealed class AiSetupViewTests
 
         Click(setup.FindControl<Button>("StartButton")!);
         await view.AiSetupStartTask;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.NotNull(saved);
-        Assert.Equal(expected.Name, saved!.PlayerColor);
+        Assert.True(saved!.IsRandomPlayerColor);
+        Assert.Equal(AppSettings.RandomPlayerColor, saved.PlayerColor);
+        Assert.True(shell.Game.IsGameStarted);
+        Assert.Equal(StoneColorLabels.Label(expected), shell.Game.PlayerColor);
+        Assert.True(shell.Game.Settings.IsRandomPlayerColor);
     }
 
     [Fact]

@@ -1524,6 +1524,7 @@ public sealed partial class MainViewModel : IDisposable
     private void CommitColorDraw(StoneColor playerColor)
     {
         _networkPlayerColor = playerColor;
+        _gamePlayerColor = playerColor;
         _settings = _settings with { PlayerColor = playerColor.Name };
         _networkTimerPaused = false;
 
@@ -1980,6 +1981,10 @@ public sealed partial class MainViewModel : IDisposable
         _networkReconnectTimeout = null;
         _networkTurnTimer?.Dispose();
         _networkTurnTimer = null;
+        _aiColorDrawCancellation?.Cancel();
+        _aiColorDrawCancellation?.Dispose();
+        _aiColorDrawCancellation = null;
+        _aiColorDrawActive = false;
     }
 
     private static BoardSize ToBoardSize(int value) => value switch

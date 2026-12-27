@@ -730,6 +730,16 @@ public sealed partial class ShellView : UserControl
                 ? apply(settings)
                 : Shell.Game.ApplySettingsAsync(settings);
 
+            // Розыгрыш случайного цвета идёт на экране партии: показываем доску и сохраняем выбор
+            // сразу, как только модель вошла в розыгрыш, не дожидаясь анимации и первого хода ИИ.
+            if (version == _aiSetupStartVersion
+                && Shell.Game.IsColorDrawActive
+                && Shell.IsAiSetupSection)
+            {
+                SaveChosenSettings(settings);
+                Shell.ShowGame();
+            }
+
             await applying.ConfigureAwait(true);
 
             // Пока настройки применялись и считался первый ход, игрок мог нажать «Назад»/Esc:
@@ -739,7 +749,11 @@ public sealed partial class ShellView : UserControl
                 return;
             }
 
-            SaveChosenSettings(settings);
+            if (Shell.IsAiSetupSection)
+            {
+                SaveChosenSettings(settings);
+            }
+
             completed = true;
         }
         finally
@@ -835,6 +849,7 @@ public sealed partial class ShellView : UserControl
     private void ReturnToHome()
     {
         CancelAiSetupStart();
+        Shell.Game.CancelAiColorDraw();
         CloseNetworkLobby();
         HideAbout();
         HideGlossary();
@@ -1290,6 +1305,11 @@ public sealed partial class ShellView : UserControl
         {
             top.BackRequested -= OnBackRequested;
             top.BackRequested += OnBackRequested;
+
+            // Esc на верхнем уровне: после скрытия экрана настройки фокус может остаться
+            // на скрытой кнопке или потеряться на окне, и ключ до ShellView.OnKeyDown не доходит.
+            top.RemoveHandler(InputElement.KeyDownEvent, OnTopLevelKeyDown);
+            top.AddHandler(InputElement.KeyDownEvent, OnTopLevelKeyDown);
         }
 
         if (!wasSubscribed)
@@ -1308,6 +1328,7 @@ public sealed partial class ShellView : UserControl
         if (TopLevel.GetTopLevel(this) is { } top)
         {
             top.BackRequested -= OnBackRequested;
+            top.RemoveHandler(InputElement.KeyDownEvent, OnTopLevelKeyDown);
         }
 
         UnsubscribeLifecycle();
@@ -1319,6 +1340,23 @@ public sealed partial class ShellView : UserControl
     /// <param name="sender">Верхний уровень.</param>
     /// <param name="e">Событие запроса.</param>
     private void OnBackRequested(object? sender, RoutedEventArgs e) => e.Handled = HandleBack();
+
+    /// <summary>Esc, пришедший на верхний уровень, когда фокус не внутри оболочки.</summary>
+    /// <param name="sender">Верхний уровень.</param>
+    /// <param name="e">Событие клавиши.</param>
+    /// <remarks>
+    /// Так Esc работает сразу после перехода с экрана настройки на доску: фокус оставался
+    /// на скрытой кнопке «Начать партию» и не доходил до <see cref="OnKeyDown"/>.
+    /// </remarks>
+    private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
+    {
+        _ = sender;
+
+        if (!e.Handled && e.Key == Key.Escape && HandleBack())
+        {
+            e.Handled = true;
+        }
+    }
 
     /// <inheritdoc />
     protected override void OnKeyDown(KeyEventArgs e)

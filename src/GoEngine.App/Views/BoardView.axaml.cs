@@ -155,6 +155,7 @@ public sealed partial class BoardView : UserControl
     private readonly TextBlock? _turnEyebrowText;
     private readonly TextBlock? _turnNumberText;
     private readonly TextBlock? _turnLineText;
+    private readonly TextBlock? _turnColorsText;
     private readonly Border? _clockChip;
     private readonly TextBlock? _clockChipText;
     private readonly TextBlock? _blackScoreText;
@@ -163,6 +164,7 @@ public sealed partial class BoardView : UserControl
     private readonly Border? _whiteScoreRow;
     private readonly TextBlock? _mobileStatusLine;
     private readonly TextBlock? _mobileStatusSecondLine;
+    private readonly TextBlock? _mobileColorsText;
     private readonly Border? _topBar;
     private readonly Border? _topMetaChip;
     private readonly TextBlock? _topMetaText;
@@ -332,6 +334,7 @@ public sealed partial class BoardView : UserControl
         _turnEyebrowText = this.FindControl<TextBlock>("TurnEyebrowText");
         _turnNumberText = this.FindControl<TextBlock>("TurnNumberText");
         _turnLineText = this.FindControl<TextBlock>("TurnLineText");
+        _turnColorsText = this.FindControl<TextBlock>("TurnColorsText");
         _clockChip = this.FindControl<Border>("ClockChip");
         _clockChipText = this.FindControl<TextBlock>("ClockChipText");
         _blackScoreText = this.FindControl<TextBlock>("BlackScoreText");
@@ -340,6 +343,7 @@ public sealed partial class BoardView : UserControl
         _whiteScoreRow = this.FindControl<Border>("WhiteScoreRow");
         _mobileStatusLine = this.FindControl<TextBlock>("MobileStatusLine");
         _mobileStatusSecondLine = this.FindControl<TextBlock>("MobileStatusSecondLine");
+        _mobileColorsText = this.FindControl<TextBlock>("MobileColorsText");
         _topBar = this.FindControl<Border>("GameTopBar");
         _topMetaChip = this.FindControl<Border>("TopMetaChip");
         _topMetaText = this.FindControl<TextBlock>("TopMetaText");
@@ -1784,11 +1788,15 @@ public sealed partial class BoardView : UserControl
         SetText(_turnEyebrowText, ViewModel.TurnEyebrowText);
         SetText(_turnNumberText, ViewModel.TurnNumberText);
         SetText(_turnLineText, ViewModel.TurnLineText);
+        SetVisible(_turnColorsText, ViewModel.ShowsSideColors);
+        SetText(_turnColorsText, ViewModel.SidesColorFullText);
         SetText(_topMetaText, ViewModel.TopMetaText);
         SetText(_blackScoreText, ViewModel.BlackScoreText);
         SetText(_whiteScoreText, ViewModel.WhiteScoreText);
         SetText(_mobileStatusLine, ViewModel.MobileStatusLine);
         SetText(_mobileStatusSecondLine, ViewModel.MobileStatusSecondLine);
+        SetVisible(_mobileColorsText, ViewModel.ShowsSideColors);
+        SetText(_mobileColorsText, ViewModel.SidesColorFullText);
 
         SetVisible(_clockChip, !network && !finished);
 
@@ -2212,6 +2220,9 @@ public sealed partial class BoardView : UserControl
             nameof(MainViewModel.CanChangeGameSettings), nameof(MainViewModel.LevelDescription),
             nameof(MainViewModel.HasLevelHint), nameof(MainViewModel.TurnPillText), nameof(MainViewModel.TurnNumberText),
             nameof(MainViewModel.TurnHeadline), nameof(MainViewModel.TurnEyebrowText), nameof(MainViewModel.TurnLineText),
+            nameof(MainViewModel.PlayerColor), nameof(MainViewModel.IsPlayerBlack), nameof(MainViewModel.IsPlayerWhite),
+            nameof(MainViewModel.OpponentColor), nameof(MainViewModel.ShowsSideColors),
+            nameof(MainViewModel.SidesColorShortText), nameof(MainViewModel.SidesColorFullText),
             nameof(MainViewModel.BlackScoreText), nameof(MainViewModel.WhiteScoreText),
             nameof(MainViewModel.IsBlackTurnActive), nameof(MainViewModel.IsWhiteTurnActive),
             nameof(MainViewModel.GameMetaText), nameof(MainViewModel.TopMetaText),
