@@ -399,9 +399,11 @@ public sealed class ButtonShapeHeadlessTests
                 Assert.True(hostRight <= detailsLeft + 0.5, $"пилюля ({hostRight:F1}) налезает на кнопки ({detailsLeft:F1})");
 
                 // Четвёртая круглая кнопка встала правее «Настроек», не перекрывая их.
+                // В компактной шапке зазор 4 при целях 48×48: так на 360 dp пилюле хода
+                // достаётся 108 DIP под текст — хватает широким шрифтам Linux (98 DIP).
                 var settingsRight = settingsButton.TranslatePoint(new Point(settingsButton.Bounds.Width, 0), view)!.Value.X;
                 var menuLeft = menuButton.TranslatePoint(new Point(0, 0), view)!.Value.X;
-                Assert.True(menuLeft >= settingsRight + 8 - 0.5, $"зазор «Настройки» — «Меню партии» {menuLeft - settingsRight:F1} меньше 8");
+                Assert.True(menuLeft >= settingsRight + 4 - 0.5, $"зазор «Настройки» — «Меню партии» {menuLeft - settingsRight:F1} меньше 4");
             }
             finally
             {

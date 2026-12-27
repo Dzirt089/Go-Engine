@@ -38,9 +38,31 @@
       <Setter Property="MinHeight" Value="72" />
     </Style>
 
+    <!-- Компактная шапка: поля 8 вместо 12 — на 360 dp это освобождает 8 DIP пилюле хода. -->
     <Style Selector="Border.game-topbar.compact">
-      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Padding" Value="8,0" />
       <Setter Property="MinHeight" Value="58" />
+    </Style>
+
+    <!-- Отступы круглых кнопок и пилюли хода заданы стилями, а не локальными Margin:
+       в Avalonia локальное значение сильнее стиля, и компакт не мог бы их уменьшить.
+       На столе (920×720) остаётся 8, как было; в компакте — 4: ценой зазора между
+       целями 48×48 (сами цели не уменьшаются) пилюля хода получает ширину, которой
+       хватает под широкие шрифты Linux (подробнее — у стиля пилюли ниже). -->
+    <Style Selector="Border.game-topbar Button.app-icon-btn.game-topbar-action">
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+
+    <Style Selector="Border.game-topbar Grid.game-topbar-pill-host">
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+
+    <Style Selector="Border.game-topbar.compact Button.app-icon-btn.game-topbar-action">
+      <Setter Property="Margin" Value="4,0,0,0" />
+    </Style>
+
+    <Style Selector="Border.game-topbar.compact Grid.game-topbar-pill-host">
+      <Setter Property="Margin" Value="4,0,0,0" />
     </Style>
 
     <Style Selector="Border.turn-pill">
@@ -53,11 +75,13 @@
       <Setter Property="Margin" Value="9,0,0,0" />
     </Style>
 
-    <!-- На компакте пилюля хода сжимается: рядом с тремя круглыми кнопками 48 DIP и полями 8
-       на 360 dp остаётся около 112 DIP, и при полях 11/6 и кегле 12 строка «Ход 0 · Чёрные»
-       обрезалась многоточием (находка финального QA 2026-12-27). Поля 6/4, зазор 4 и кегль 11
-       помещают текст целиком и оставляют запас на 380 dp. Кегль и зазор заданы стилем,
-       а не локально у TextBlock: локальное значение в Avalonia сильнее стиля. -->
+    <!-- На компакте пилюля хода сжимается: на 360 dp с полями шапки 8, отступами 4 и кнопками
+       48×3 + 4×3 = 156 пилюле остаётся 360 − 2×8 − 48 − 4 − 156 = 136 DIP, а тексту внутри
+       неё — 136 − 2×6 − 12 − 4 = 108 DIP. На Windows-шрифте «Ход 0 · Чёрные» при кегле 11
+       просит 84 DIP, на широких шрифтах Linux (CI ubuntu, headless) — 98 DIP, то есть запас
+       выбранного расчёта 10 DIP (находка QA 2026-12-27 и фикс после CI Linux). Поля 6/4,
+       зазор 4 и кегль 11 заданы стилем, а не локально у TextBlock: локальное значение
+       в Avalonia сильнее стиля. -->
     <Style Selector="Border.game-topbar.compact Border.turn-pill">
       <Setter Property="Padding" Value="6,4" />
     </Style>
@@ -198,7 +222,7 @@
 
           <Grid x:Name="TurnPillHost"
                 Grid.Column="1"
-                Margin="8,0,0,0"
+                Classes="game-topbar-pill-host"
                 MinWidth="0"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Center">
@@ -239,8 +263,7 @@
 
           <Button x:Name="DetailsButton"
                   Grid.Column="3"
-                  Classes="app-icon-btn"
-                  Margin="8,0,0,0"
+                  Classes="app-icon-btn game-topbar-action"
                   AutomationProperties.Name="Подробности"
                   ToolTip.Tip="Статус, параметры и счёт партии">
             <Path Width="18" Height="18"
@@ -250,8 +273,7 @@
 
           <Button x:Name="SettingsButton"
                   Grid.Column="4"
-                  Classes="app-icon-btn"
-                  Margin="8,0,0,0"
+                  Classes="app-icon-btn game-topbar-action"
                   AutomationProperties.Name="Настройки"
                   ToolTip.Tip="Настройки партии">
             <Path Width="18" Height="18"
@@ -264,8 +286,7 @@
                и пилюля «Ход N · цвет» выглядела кликабельной, хотя это только информация. -->
           <Button x:Name="GameMenuButton"
                   Grid.Column="5"
-                  Classes="app-icon-btn"
-                  Margin="8,0,0,0"
+                  Classes="app-icon-btn game-topbar-action"
                   AutomationProperties.Name="Меню партии"
                   ToolTip.Placement="BottomEdgeAlignedRight"
                   ToolTip.Tip="Меню партии: действия, файлы, пауза и отмена">

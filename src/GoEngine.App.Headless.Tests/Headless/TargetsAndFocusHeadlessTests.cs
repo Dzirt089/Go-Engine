@@ -520,7 +520,9 @@ public sealed class TargetsAndFocusHeadlessTests
     public void Пилюля_Хода_На_360_Помещается_Целиком()
     {
         // Регрессия финального QA 2026-12-27: на 360 dp текст «Ход 0 · Чёрные» обрезался
-        // многоточием («Ход 0 · Ч…»). Компактные поля и кегль 11 помещают строку целиком.
+        // многоточием («Ход 0 · Ч…»). Компактная шапка отдаёт пилюле 136 DIP, тексту — 108 DIP:
+        // на Windows-шрифте строка просит 84 DIP, на широких headless-шрифтах Linux (CI ubuntu)
+        // — 98 DIP (запас 10 DIP). Утверждение ниже строгое и не зависит от платформы.
         var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
         var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
 

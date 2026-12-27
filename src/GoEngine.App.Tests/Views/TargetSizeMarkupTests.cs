@@ -154,18 +154,30 @@ public sealed class TargetSizeMarkupTests
 
         Assert.Null(ElementOrNull(markup, "DesktopPauseButton"));
 
-        // Круглые кнопки шапки: «Подробности», «Настройки» и «Меню партии» — цели с зазором 8
-        // слева каждая, мобильных дублей нет.
+        // Круглые кнопки шапки: «Подробности», «Настройки» и «Меню партии» — цели 48×48,
+        // мобильных дублей нет. Левый отступ задан стилем (на столе 8, в компакте 4): локальный
+        // Margin в Avalonia сильнее стиля и не дал бы компакту сжать шапку под пилюлю хода.
         foreach (var name in new[] { "DetailsButton", "SettingsButton", "GameMenuButton" })
         {
             var element = ElementOrNull(markup, name);
             Assert.NotNull(element);
-            var margins = ExtractNumbers(Attribute(element!, "Margin"));
-            Assert.True(margins.Length >= 4 && margins[0] >= 8, $"{name}: левый отступ меньше 8");
+            Assert.DoesNotContain("Margin=\"", element!, StringComparison.Ordinal);
+            var classes = Attribute(element!, "Classes").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Contains("app-icon-btn", classes);
+            Assert.Contains("game-topbar-action", classes);
         }
 
+        var actionMargin = ExtractNumbers(Value(
+            StyleBlock(markup, "Border.game-topbar Button.app-icon-btn.game-topbar-action"),
+            "Margin"));
+        var actionMarginCompact = ExtractNumbers(Value(
+            StyleBlock(markup, "Border.game-topbar.compact Button.app-icon-btn.game-topbar-action"),
+            "Margin"));
+        Assert.True(actionMargin.Length >= 4 && actionMargin[0] >= 8, "кнопки шапки на столе: левый отступ меньше 8");
+        Assert.True(actionMarginCompact.Length >= 4 && actionMarginCompact[0] == 4, "кнопки компактной шапки: левый отступ не 4");
+
         Assert.NotNull(ElementOrNull(markup, "GameMenuButton"));
-        Assert.Contains("Classes=\"app-icon-btn\"", ElementOrNull(markup, "GameMenuButton"), StringComparison.Ordinal);
+        Assert.Contains("app-icon-btn", ElementOrNull(markup, "GameMenuButton"), StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"Меню партии\"", ElementOrNull(markup, "GameMenuButton"), StringComparison.Ordinal);
 
         // Задача 5: прозрачной кнопки поверх пилюли хода и мобильного дубля меню больше нет.
@@ -173,6 +185,52 @@ public sealed class TargetSizeMarkupTests
         Assert.DoesNotContain("turn-pill-hit", markup, StringComparison.Ordinal);
         Assert.Null(ElementOrNull(markup, "MobileDetailsButton"));
         Assert.Null(ElementOrNull(markup, "MobileSettingsButton"));
+    }
+
+    [Fact]
+    public void Компактная_Шапка_Оставляет_Пилюле_Запас_На_Широких_Шрифтах()
+    {
+        // Регрессия CI Linux 2026-12-27: headless-шрифт Ubuntu шире, и «Ход 0 · Чёрные» при
+        // кегле 11 SemiBold просит 98 DIP против 84 DIP на Windows. Компактная шапка на 360 dp
+        // обязана оставить тексту пилюли не меньше 98 + 10 = 108 DIP; расчёт идёт по значениям
+        // стилей, поэтому одинаков на всех платформах и не зависит от шрифта машины.
+        var markup = ReadMarkup("BoardView.axaml");
+        var topbarPadding = Edges(Value(StyleBlock(markup, "Border.game-topbar.compact"), "Padding"));
+        var hostMargin = Edges(Value(StyleBlock(markup, "Border.game-topbar Grid.game-topbar-pill-host"), "Margin"));
+        var hostMarginCompact = Edges(Value(StyleBlock(markup, "Border.game-topbar.compact Grid.game-topbar-pill-host"), "Margin"));
+        var actionMargin = Edges(Value(StyleBlock(markup, "Border.game-topbar Button.app-icon-btn.game-topbar-action"), "Margin"));
+        var actionMarginCompact = Edges(Value(StyleBlock(markup, "Border.game-topbar.compact Button.app-icon-btn.game-topbar-action"), "Margin"));
+        var pillPadding = Edges(Value(StyleBlock(markup, "Border.game-topbar.compact Border.turn-pill"), "Padding"));
+        var pillTextStyle = StyleBlock(markup, "Border.game-topbar.compact Border.turn-pill TextBlock");
+        var pillTextGap = Edges(Value(pillTextStyle, "Margin")).Left;
+
+        const double screenWidth = 360;
+        const double backButton = 48;
+        const double iconButton = 48;
+        const double turnDot = 12;
+        const double linuxTextNeed = 98;
+        const double reserve = 10;
+
+        var pillWidth = screenWidth
+            - (topbarPadding.Left + topbarPadding.Right)
+            - backButton
+            - hostMarginCompact.Left
+            - (3 * (iconButton + actionMarginCompact.Left));
+        var textWidth = pillWidth
+            - (pillPadding.Left + pillPadding.Right)
+            - turnDot
+            - pillTextGap;
+
+        Assert.Equal(8, topbarPadding.Left);
+        Assert.Equal(8, hostMargin.Left);
+        Assert.Equal(4, hostMarginCompact.Left);
+        Assert.Equal(8, actionMargin.Left);
+        Assert.Equal(4, actionMarginCompact.Left);
+        Assert.Equal("11", Value(pillTextStyle, "FontSize"));
+        Assert.True(
+            textWidth >= linuxTextNeed + reserve,
+            $"тексту пилюли на 360 dp достаётся {textWidth} DIP, нужно не меньше {linuxTextNeed + reserve} (Linux-шрифт {linuxTextNeed} + запас {reserve})");
+        Assert.Equal(108, textWidth);
     }
 
     /// <summary>Блок элемента разметки по имени или <c>null</c>, если его нет.</summary>
