@@ -1,6 +1,5 @@
 namespace GoEngine.Problems;
 
-using System.Text;
 using GoEngine.AI;
 using GoEngine.Core;
 
@@ -19,7 +18,7 @@ using GoEngine.Core;
 public sealed class ReviewSession
 {
     /// <summary>Что сказать игроку, когда оценка хода отменена.</summary>
-    private const string CancellationText = "Оценка хода отменена.";
+    private const string CancellationText = PositionAdvisor.CancelledError;
 
     private Board _board;
     private Board _before;
@@ -28,8 +27,7 @@ public sealed class ReviewSession
     private bool _answered;
 
     private readonly List<Board> _positions;
-    private readonly IPositionEvaluator? _evaluator;
-    private readonly Dictionary<string, PositionEvaluation> _evaluations = new(StringComparer.Ordinal);
+    private readonly PositionAdvisor _advisor;
     private readonly Dictionary<int, ReviewCost> _costs = [];
     private readonly object _sync = new();
 
@@ -42,7 +40,7 @@ public sealed class ReviewSession
         ArgumentNullException.ThrowIfNull(game);
 
         Game = game;
-        _evaluator = evaluator;
+        _advisor = new PositionAdvisor(evaluator);
         _board = game.StartPosition();
         _before = _board;
         _positions = [_board];
@@ -401,7 +399,7 @@ public sealed class ReviewSession
 
         progress?.Report(0);
 
-        if (_evaluator is null)
+        if (!_advisor.IsAvailable)
         {
             progress?.Report(100);
 
@@ -417,109 +415,28 @@ public sealed class ReviewSession
         var toMove = moveNumber % 2 == 0 ? Game.FirstColor : Game.FirstColor.Opponent();
         var history = History(moveNumber);
 
-        var root = EvaluatePosition(board, toMove, history, cancellationToken);
+        // Правила цены хода (очки на 13×13/19×19, вероятность победы иначе) живут в AI:
+        // разбор партии и партия с ИИ считают одинаково. Для разбора на 9×9 по-прежнему
+        // только оценка позиции после хода (C2) — без выдуманной цены в вероятности.
+        var evaluated = _advisor.EvaluateMoveCost(
+            board,
+            toMove,
+            Game.Komi,
+            history,
+            played,
+            progress,
+            includeSmallBoardLoss: false,
+            cancellationToken);
 
-        if (!root.IsSuccess)
+        if (!evaluated.IsSuccess)
         {
-            return Result<ReviewCost>.Fail(root.Error!);
+            return Result<ReviewCost>.Fail(evaluated.Error!);
         }
 
-        // Отмена во время оценки корня не должна попасть в кэш: на 9×9 ниже возвращается
-        // Unavailable без второго обращение к сети, и без проверки отменённая цена легла бы
-        // в _costs как посчитанная (находка ревью фазы C).
-        if (cancellationToken.IsCancellationRequested)
+        var value = evaluated.Value;
+        var cost = new ReviewCost(moveNumber, played, value.BestMove, value.LossPoints, value.LossWinProbability)
         {
-            return Result<ReviewCost>.Fail(CancellationText);
-        }
-
-        progress?.Report(25);
-
-        var best = Policy.Best(board, toMove, root.Value);
-        var opponent = toMove.Opponent();
-        var playedBoard = board.ApplyMove(played);
-
-        if (Game.Size == BoardSize.Size9)
-        {
-            // Сеть 9×9 не считает перевес в очках (контракт OnnxModelTests): показывать число
-            // значило бы выдумать его. Но вероятность позиции после сыгранного хода есть,
-            // и полоса оценки должна относиться к позиции после хода, а не до него.
-            var played9 = EvaluatePosition(playedBoard, opponent, WithMove(history, played), cancellationToken);
-
-            if (!played9.IsSuccess)
-            {
-                return Result<ReviewCost>.Fail(played9.Error!);
-            }
-
-            progress?.Report(100);
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return Result<ReviewCost>.Fail(CancellationText);
-            }
-
-            return Result<ReviewCost>.Ok(
-                Unavailable(moveNumber, played, best, 1.0 - played9.Value.WinProbability));
-        }
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return Result<ReviewCost>.Fail(CancellationText);
-        }
-
-        var bestBoard = board.ApplyMove(best);
-        var bestEvaluationResult = EvaluatePosition(bestBoard, opponent, WithMove(history, best), cancellationToken);
-
-        if (!bestEvaluationResult.IsSuccess)
-        {
-            return Result<ReviewCost>.Fail(bestEvaluationResult.Error!);
-        }
-
-        progress?.Report(50);
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return Result<ReviewCost>.Fail(CancellationText);
-        }
-
-        var playedEvaluationResult = EvaluatePosition(playedBoard, opponent, WithMove(history, played), cancellationToken);
-
-        if (!playedEvaluationResult.IsSuccess)
-        {
-            return Result<ReviewCost>.Fail(playedEvaluationResult.Error!);
-        }
-
-        progress?.Report(75);
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return Result<ReviewCost>.Fail(CancellationText);
-        }
-
-        var bestEvaluation = bestEvaluationResult.Value;
-        var playedEvaluation = playedEvaluationResult.Value;
-        var fullScore = Game.Size == BoardSize.Size13 || Game.Size == BoardSize.Size19;
-        double? lossPoints = null;
-        double? lossWinProbability = null;
-
-        if (fullScore
-            && bestEvaluation.ScoreLead is { } bestLead
-            && playedEvaluation.ScoreLead is { } playedLead)
-        {
-            // Перевес ребёнка считается от лица соперника: потеря — разница «сыграно минус
-            // лучшее» после смены знака на сторону того, чей ход был.
-            lossPoints = playedLead - bestLead;
-        }
-        else
-        {
-            // Запасная оценка: та же разница, только по вероятности победы (1 − W соперника).
-            lossWinProbability = playedEvaluation.WinProbability - bestEvaluation.WinProbability;
-        }
-
-        var cost = new ReviewCost(moveNumber, played, best, lossPoints, lossWinProbability)
-        {
-            // Оценка позиции после хода с точки зрения игрока, сделавшего ход: у соперника,
-            // который теперь ходит, вероятность победы обратная.
-            PositionWinProbability = 1.0 - playedEvaluation.WinProbability
+            PositionWinProbability = value.PositionWinProbability
         };
 
         // Финальная проверка перед записью: отмена между пробами не должна оставить
@@ -530,7 +447,6 @@ public sealed class ReviewSession
         }
 
         RememberCost(cost);
-        progress?.Report(100);
 
         return Result<ReviewCost>.Ok(cost);
     }
@@ -561,52 +477,6 @@ public sealed class ReviewSession
         {
             _costs[cost.MoveNumber] = cost;
         }
-    }
-
-    /// <summary>Оценивает позицию с кэшем по снимку позиции.</summary>
-    /// <param name="board">Позиция.</param>
-    /// <param name="toMove">Цвет, который ходит.</param>
-    /// <param name="moves">Ходы до позиции.</param>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Оценка или причина отказа.</returns>
-    /// <remarks>
-    /// Кэш по позиции, а не по номеру хода: одна и та же позиция в сессии не пересчитывается,
-    /// даже если к ней пришли разными путями (ход партии и лучший ход политики).
-    /// </remarks>
-    private Result<PositionEvaluation> EvaluatePosition(
-        Board board,
-        StoneColor toMove,
-        IReadOnlyList<Move> moves,
-        CancellationToken cancellationToken)
-    {
-        var key = PositionKey(board, toMove, moves);
-
-        lock (_sync)
-        {
-            if (_evaluations.TryGetValue(key, out var cached))
-            {
-                return Result<PositionEvaluation>.Ok(cached);
-            }
-        }
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return Result<PositionEvaluation>.Fail(CancellationText);
-        }
-
-        var evaluated = new EvaluationAdapter(_evaluator).Evaluate(board, toMove, Game.Komi, moves);
-
-        // Отменённая оценка в кэш не попадает: токен мог быть отменён внутри вызова оценщика,
-        // а кэш переживает отмену и вернул бы её следующему расчёту.
-        if (evaluated.IsSuccess && !cancellationToken.IsCancellationRequested)
-        {
-            lock (_sync)
-            {
-                _evaluations[key] = evaluated.Value;
-            }
-        }
-
-        return evaluated;
     }
 
     /// <summary>Собирает позицию перед ходом с указанным номером.</summary>
@@ -652,54 +522,6 @@ public sealed class ReviewSession
         }
 
         return moves;
-    }
-
-    /// <summary>Дописывает ход к истории.</summary>
-    /// <param name="history">История ходов.</param>
-    /// <param name="move">Новый ход.</param>
-    /// <returns>История с ходом в конце.</returns>
-    private static IReadOnlyList<Move> WithMove(IReadOnlyList<Move> history, Move move)
-    {
-        List<Move> moves = [.. history];
-
-        moves.Add(move);
-
-        return moves;
-    }
-
-    /// <summary>Собирает подпись позиции для кэша оценок.</summary>
-    /// <param name="board">Позиция.</param>
-    /// <param name="toMove">Цвет, который ходит.</param>
-    /// <param name="moves">Ходы до позиции.</param>
-    /// <returns>Строка, однозначно описывающая позицию и её историю.</returns>
-    private static string PositionKey(Board board, StoneColor toMove, IReadOnlyList<Move> moves)
-    {
-        var builder = new StringBuilder();
-        var size = board.Size.Value;
-
-        _ = builder.Append(toMove.Id).Append('|');
-
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var stone = board.At(new Point((byte)x, (byte)y));
-
-                _ = builder.Append(stone == StoneColor.Black ? 'b' : stone == StoneColor.White ? 'w' : '.');
-            }
-        }
-
-        _ = builder.Append('|');
-
-        foreach (var move in moves)
-        {
-            _ = builder
-                .Append(move.Type?.Id ?? 0).Append(',')
-                .Append(move.Point.X).Append(',')
-                .Append(move.Point.Y).Append(';');
-        }
-
-        return builder.ToString();
     }
 
     /// <summary>Играет очередной ход партии и сдвигает разбор.</summary>
