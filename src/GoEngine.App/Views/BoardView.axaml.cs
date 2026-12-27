@@ -390,6 +390,7 @@ public sealed partial class BoardView : UserControl
         WireButton("PassButton", OnPassClick);
         WireButton("UndoButton", OnUndoClick);
         WireButton("RedoButton", OnRedoClick);
+        WireButton("HintButton", OnHintClick);
 
         // Подтверждение отмены партии — тот же вопрос, что у «Выхода» в оболочке:
         // без него одно нажатие обнуляло партию (дефект 1 QA 2026-10-17).
@@ -406,6 +407,7 @@ public sealed partial class BoardView : UserControl
         WireButton("MobilePassButton", OnPassClick);
         WireButton("MobileUndoButton", OnUndoClick);
         WireButton("MobileRedoButton", OnRedoClick);
+        WireButton("MobileHintButton", OnHintClick);
         WireButton("NetworkStateWaitButton", OnNetworkStateWaitClick);
         WireButton("NetworkStateLeaveButton", OnNetworkStateLeaveClick);
         WireButton("ColorDrawOddButton", OnColorDrawOddClick);
@@ -424,6 +426,7 @@ public sealed partial class BoardView : UserControl
 
         // Меню партии: действия партии и сетевые строки; закрытие — подложка, «Назад» и свайп.
         WireButton("MenuPauseButton", OnMenuPauseResumeClick);
+        WireButton("MenuHintButton", OnMenuHintClick);
         WireButton("MenuAbortButton", OnMenuAbortClick);
         WireButton("MenuLeaveNetworkButton", OnMenuLeaveNetworkClick);
         WireButton("MenuResignNetworkButton", OnMenuResignNetworkClick);
@@ -2371,6 +2374,29 @@ public sealed partial class BoardView : UserControl
         _ = e;
 
         _ = ViewTasks.RunAsync(PassAsync, _log, "Пас");
+    }
+
+    /// <summary>Показывает или скрывает подсказку хода текущей позиции.</summary>
+    /// <param name="sender">Кнопка «Подсказка» на панели или в мобильном ряду.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnHintClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        ViewModel.ToggleHint();
+    }
+
+    /// <summary>Пункт «Подсказка» в меню партии: закрывает меню и переключает подсказку.</summary>
+    /// <param name="sender">Кнопка «Подсказка» в меню.</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnMenuHintClick(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        CloseMenu();
+        ViewModel.ToggleHint();
     }
 
     /// <summary>Играет пас игрока и показывает сообщение о нём.</summary>

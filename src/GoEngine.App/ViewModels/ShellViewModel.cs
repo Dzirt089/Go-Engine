@@ -525,6 +525,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _menuSection = false;
         _aiSetupSection = true;
 
+        // Экран настройки партии — не экран партии: фоновая оценка и подсказка сбрасываются.
+        Game.SetGameScreenActive(false);
         NotifyAll();
     }
 
@@ -671,6 +673,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             // не должен примениться, пока игрок решает задачи.
             Game.CancelThinking();
         }
+
+        // Оценка позиции и подсказка живут только на экране партии с ИИ: в меню, обучении
+        // и статистике фоновая оценка отменяется и сбрасывается, а при возврате в партию
+        // запускается заново для текущей позиции.
+        Game.SetGameScreenActive(mode == Mode.Game && !menu);
 
         NotifyAll();
     }

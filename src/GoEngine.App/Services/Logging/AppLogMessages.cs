@@ -238,4 +238,12 @@ public static partial class AppLogMessages
     /// <summary>Копия лога, снятая при сбое: этот файл игрок и присылает.</summary>
     [LoggerMessage(EventId = 1091, Level = LogLevel.Critical, Message = "Копия лога для отправки: {CrashFile}")]
     public static partial void CrashCopyMade(ILogger logger, string crashFile);
+
+    /// <summary>Фоновая оценка позиции, цены хода или подсказка не удались: причина остаётся в логе.</summary>
+    [LoggerMessage(EventId = 1098, Level = LogLevel.Warning, Message = "Оценка позиции: {Reason}")]
+    public static partial void GameEvaluationFailed(ILogger logger, string reason);
+
+    /// <summary>Фоновой оценке позиции не хватило памяти: тип исключения без стека.</summary>
+    [LoggerMessage(EventId = 1099, Level = LogLevel.Warning, Message = "Оценка позиции: не хватило памяти ({ExceptionType})")]
+    public static partial void GameEvaluationOutOfMemory(ILogger logger, string exceptionType);
 }

@@ -322,7 +322,8 @@
                                    Board="{Binding Board}"
                                    LastMove="{Binding LastMove}"
                                    PreviewColor="{Binding ToMoveColor}"
-                                   Territory="{Binding Territory}" />
+                                   Territory="{Binding Territory}"
+                                   HintPoint="{Binding HintPoint}" />
           </Border>
 
           <Border x:Name="Panel"
@@ -367,6 +368,28 @@
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource AppTextBrush}"
                                IsVisible="False" />
+                    <!-- Оценка позиции и цена хода игрока: только в партии с ИИ, строки скрыты,
+                         пока данных нет («Оценка…» во время фонового расчёта). -->
+                    <TextBlock x:Name="TurnEvaluationText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Text="{Binding GameEvaluationText}"
+                               IsVisible="{Binding HasGameEvaluationText}" />
+                    <TextBlock x:Name="TurnMoveCostText"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Text="{Binding MoveCostText}"
+                               IsVisible="{Binding HasMoveCostText}" />
+                    <TextBlock x:Name="TurnHintText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               Text="{Binding HintText}"
+                               IsVisible="{Binding HasHintText}" />
                   </StackPanel>
                 </Border>
 
@@ -461,6 +484,19 @@
                               IsVisible="{Binding CanRedo}"
                               IsEnabled="{Binding CanRedo}" />
                     </Grid>
+
+                    <!-- Подсказка хода: лучший ход текущей позиции по сети, только в партии с ИИ. -->
+                    <Button x:Name="HintButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="Подсказка"
+                            Classes="app-action game-action"
+                            MinHeight="48"
+                            Padding="4,0"
+                            FontSize="13"
+                            ToolTip.Tip="Показать лучший ход текущей позиции"
+                            AutomationProperties.Name="Подсказка"
+                            IsVisible="{Binding HintAvailable}" />
 
                     <!-- Сообщение о сохранении, загрузке и отказах: строка исчезает сама. -->
                     <TextBlock x:Name="Hint"
@@ -585,6 +621,27 @@
                          FontWeight="SemiBold"
                          TextWrapping="Wrap"
                          IsVisible="False" />
+              <!-- Оценка позиции, цена хода и подсказка на телефоне: те же строки, что на столе. -->
+              <TextBlock x:Name="MobileEvaluationText"
+                         FontSize="12"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppTextBrush}"
+                         Text="{Binding GameEvaluationText}"
+                         IsVisible="{Binding HasGameEvaluationText}" />
+              <TextBlock x:Name="MobileMoveCostText"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppTextBrush}"
+                         Text="{Binding MoveCostText}"
+                         IsVisible="{Binding HasMoveCostText}" />
+              <TextBlock x:Name="MobileHintText"
+                         FontSize="12"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppAccentBrush}"
+                         Text="{Binding HintText}"
+                         IsVisible="{Binding HasHintText}" />
             </StackPanel>
           </Border>
 
@@ -597,8 +654,20 @@
                   Padding="0"
                   Margin="14,0,14,14"
                   HorizontalAlignment="Stretch">
-            <Grid RowDefinitions="Auto,Auto">
-              <Grid x:Name="MobileActionRow" ColumnDefinitions="*,*,*">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+              <!-- Подсказка хода на телефоне: видна только в партии с ИИ, пока партия идёт. -->
+              <Button x:Name="MobileHintButton"
+                      Grid.Row="0"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center"
+                      Content="Подсказка"
+                      Classes="app-action"
+                      MinHeight="48"
+                      Margin="0,0,0,8"
+                      ToolTip.Tip="Показать лучший ход текущей позиции"
+                      AutomationProperties.Name="Подсказка"
+                      IsVisible="{Binding HintAvailable}" />
+              <Grid x:Name="MobileActionRow" Grid.Row="1" ColumnDefinitions="*,*,*">
                 <Button x:Name="MobilePassButton"
                               HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Center"
@@ -630,7 +699,7 @@
 
               <!-- Вторая строка зарезервирована всегда (56 = 48 + 8): появление и исчезновение
                    «Вернуть» не меняет высоту нижней панели и не двигает доску. -->
-              <Grid x:Name="MobileRedoRow" Grid.Row="1" MinHeight="56">
+              <Grid x:Name="MobileRedoRow" Grid.Row="2" MinHeight="56">
                 <Button x:Name="MobileRedoButton"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Center"
@@ -750,6 +819,21 @@
                 <TextBlock Grid.Column="1"
                            Margin="14,0,0,0"
                            Text="Сдаться"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="MenuHintButton"
+                    Classes="app-menu-row"
+                    AutomationProperties.Name="Подсказка"
+                    IsVisible="{Binding HintAvailable}">
+              <Grid ColumnDefinitions="Auto,*">
+                <!-- Лампочка: подсказка показывает лучший ход текущей позиции. -->
+                <Path Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
+                      Data="M10,2 A6,6 0 0 1 16,8 C16,10.4 14.4,11.8 13.6,13.4 H6.4 C5.6,11.8 4,10.4 4,8 A6,6 0 0 1 10,2 Z M6.5,15 h7 v1.6 h-7 z M8,18 h4 v1.6 h-4 z" />
+                <TextBlock Grid.Column="1"
+                           Margin="14,0,0,0"
+                           Text="Подсказка"
                            VerticalAlignment="Center" />
               </Grid>
             </Button>

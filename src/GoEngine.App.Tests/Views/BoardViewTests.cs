@@ -1838,9 +1838,12 @@ public sealed class BoardViewTests
         Assert.Equal(model.DetailsStatusLine, status);
         Assert.Contains("Партия идёт · Ход", status, StringComparison.Ordinal);
         Assert.Contains("Чёрные ходят", status, StringComparison.Ordinal);
-        Assert.Equal(7, model.DetailsFieldRows.Count);
+        Assert.Equal(10, model.DetailsFieldRows.Count);
         Assert.Equal(
-            ["Ход", "Коми", "Размер доски", "Уровень соперника", "Мой цвет", "Цвет ИИ", "Система подсчёта"],
+            [
+                "Ход", "Коми", "Размер доски", "Уровень соперника", "Мой цвет", "Цвет ИИ", "Система подсчёта",
+                "Оценка позиции", "Лучший ход", "Цена вашего хода"
+            ],
             model.DetailsFieldRows.Select(row => row.Key).ToArray());
         Assert.All(model.DetailsFieldRows, row =>
         {
@@ -1908,7 +1911,10 @@ public sealed class BoardViewTests
                 new KeyValuePair<string, string>("Уровень соперника", "20 кю"),
                 new KeyValuePair<string, string>("Мой цвет", "Чёрные"),
                 new KeyValuePair<string, string>("Цвет ИИ", "Белые"),
-                new KeyValuePair<string, string>("Система подсчёта", "Японская")
+                new KeyValuePair<string, string>("Система подсчёта", "Японская"),
+                new KeyValuePair<string, string>("Оценка позиции", "Оценка недоступна"),
+                new KeyValuePair<string, string>("Лучший ход", "Недоступно"),
+                new KeyValuePair<string, string>("Цена вашего хода", "Недоступно")
             ],
             model.DetailsFieldRows.ToArray());
 

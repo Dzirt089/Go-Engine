@@ -38,6 +38,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private readonly HashSet<(int Size, string Directory)> _unavailableModels = [];
 
+    /// <summary>Пары «размер доски + каталог», для которых модель уже загружена.</summary>
+    /// <remarks>
+    /// Успешная загрузка запоминается только после фактического вызова
+    /// <see cref="IPositionEvaluator.LoadModelForBoardSize"/> (ход ИИ или оценка позиции):
+    /// геттеры интерфейса обязаны оставаться дешёвыми и не запускать ONNX-сессию (W3/W6).
+    /// Повторный вызов загрузки для той же пары не нужен и считался бы лишним обращением к сети.
+    /// </remarks>
+    private readonly HashSet<(int Size, string Directory)> _loadedModels = [];
+
     /// <summary>Замок кэша недоступности модели: его читают вид и расчёт хода.</summary>
     private readonly object _modelGate = new();
 
@@ -211,6 +220,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _networkOptions = networkOptions ?? new MultiplayerOptions { TimeProvider = _timeProvider };
         _evaluator = evaluator;
         _modelSizes = modelSizes ?? new HashSet<int>();
+        _gameEvalUiContext = SynchronizationContext.Current;
+        _gameAdvisor = new PositionAdvisor(evaluator);
         _game = CreateGame(settings);
 
         // Согласование подсчёта заводится вместе с партией: позиция нужна ему сразу, иначе счёт,
@@ -935,6 +946,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             rows.Add(new("Система подсчёта", ScoringRuleLabel));
+
+            // Оценка позиции, лучший ход и цена последнего хода игрока есть только в партии с ИИ:
+            // в сети и с другом строки не добавляются, как и раньше.
+            if (!IsNetworkGame && !IsLocalFriendGame)
+            {
+                rows.Add(new("Оценка позиции", DetailsEvaluationText));
+                rows.Add(new("Лучший ход", DetailsBestMoveText));
+                rows.Add(new("Цена вашего хода", DetailsMoveCostText));
+            }
 
             return rows.AsReadOnly();
         }
@@ -1972,6 +1992,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
+        // Отмена возвращает прежнюю позицию: старая оценка, цена хода и подсказка к ней не относятся.
+        ClearMoveCost(clearHint: true);
         _scoring.Sync(_game.Board, _game.Status);
         InvalidateScoreCache();
 
@@ -1989,6 +2011,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
+        ClearMoveCost(clearHint: true);
         _scoring.Sync(_game.Board, _game.Status);
         InvalidateScoreCache();
 
@@ -2364,6 +2387,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // в файле уже завершена, часы тут же остановятся на нуле (см. StopClockIfFinished).
         MarkStarted();
 
+        // Загруженная позиция — новая для оценки: старые строки и кольцо подсказки сбрасываются,
+        // а оценка новой позиции запускается, когда очередь за игроком.
+        ResetGameEvaluation();
+        SyncGameEvaluation();
+
         return Result.Ok();
     }
 
@@ -2575,6 +2603,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _game = CreateGame(settings);
         _finishedGameRecorded = false;
         _localFriendMode = false;
+
+        // Новая партия начинается с чистого листа: оценка, цена хода и подсказка прошлой партии
+        // не относятся к новой позиции, расчёт прошлой партии отменяется.
+        ResetGameEvaluation();
 
         // Новая партия не связана с загруженным файлом: сохранять её прежним деревом нельзя.
         _loadedRootProperties = null;
@@ -3011,6 +3043,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     {
                         LogAiNotificationFailed(_log, exception.GetType().Name);
                     }
+
+                    // Ход ИИ закончился: очередь снова у игрока. Запускаем фоновую оценку
+                    // позиции и цены последнего хода игрока (сеть MCTS больше не занята).
+                    try
+                    {
+                        SyncGameEvaluation();
+                        NotifyGameEvaluationChanged();
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        LogAiNotificationFailed(_log, exception.GetType().Name);
+                    }
                 }
             }
             finally
@@ -3314,6 +3358,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 {
                     RememberModelUnavailable(position.BoardSize.Value, modelsDirectory, "загрузка вернула false");
                 }
+                else if (evaluator is not null
+                    && modelsDirectory is not null
+                    && selector is MctsMoveSelector { UsesNetwork: true })
+                {
+                    // Модель для этой доски уже загружена ходом ИИ: фоновой оценке не нужно
+                    // повторно дёргать LoadModelForBoardSize.
+                    RememberModelLoaded(position.BoardSize.Value, modelsDirectory);
+                }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -3355,6 +3407,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         lock (_modelGate)
         {
             added = _unavailableModels.Add((size, directory));
+            _loadedModels.Remove((size, directory));
         }
 
         if (added)
@@ -3362,6 +3415,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             AppLogMessages.ModelsUnavailable(
                 _log,
                 $"модель для доски {size} не загружена ({reason})");
+        }
+    }
+
+    /// <summary>Запоминает, что модель для пары «размер + каталог» успешно загружена.</summary>
+    /// <param name="size">Сторона доски.</param>
+    /// <param name="directory">Каталог, из которого загружена модель.</param>
+    private void RememberModelLoaded(int size, string directory)
+    {
+        lock (_modelGate)
+        {
+            _loadedModels.Add((size, directory));
+        }
+    }
+
+    /// <summary>Известно ли, что модель для пары «размер + каталог» уже загружена.</summary>
+    /// <param name="size">Сторона доски.</param>
+    /// <param name="directory">Каталог моделей.</param>
+    /// <returns><c>true</c>, если загрузка для этой пары уже подтверждена.</returns>
+    private bool IsModelLoadedKnown(int size, string? directory)
+    {
+        if (directory is null)
+        {
+            return false;
+        }
+
+        lock (_modelGate)
+        {
+            return _loadedModels.Contains((size, directory));
         }
     }
 
@@ -3421,6 +3502,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>Снятые камни всегда принадлежат сопернику ходившего: пас ничего не снимает.</remarks>
     private bool TryPlay(Move move, double aiMilliseconds = 0, bool autoPass = false, bool deferFinishedScoring = false)
     {
+        // Ход игрока в партии с ИИ: запоминаем позицию до хода, чтобы после ответа ИИ
+        // посчитать цену хода (по очкам или вероятности победы) в фоне.
+        var captureCost = !_networkMode
+            && !_localFriendMode
+            && _game.Status == GameStatus.InProgress
+            && move.Color == _gamePlayerColor
+            && (move.Type == MoveType.Play || move.Type == MoveType.Pass);
+        Board? boardBefore = null;
+        IReadOnlyList<Move>? movesBefore = null;
+
+        if (captureCost)
+        {
+            // История суперко у доски общая с партией и растёт вместе с ней: снимку нужна
+            // собственная копия, иначе сыгранный ход после ответа ИИ выглядел бы повтором.
+            boardBefore = SnapshotBoardForEvaluation(_game.Board);
+            movesBefore = Array.AsReadOnly(_game.Moves.ToArray());
+        }
+
         var played = autoPass ? _game.PlayAutoPass(move) : _game.Play(move);
 
         if (!played.IsSuccess)
@@ -3438,6 +3537,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // от отмены, возврата, новой партии и загрузки SGF (регрессия аудита W3 со звуком без хода).
         _moveRevision++;
         OnPropertyChanged(nameof(MoveRevision));
+
+        if (captureCost)
+        {
+            CapturePendingMoveCost(boardBefore!, move.Color, movesBefore!, move);
+            ClearHintState();
+        }
+        else
+        {
+            // Ход ИИ: показанная подсказка снимается, ожидание подсказки сохраняется до его хода.
+            HideShownHint();
+        }
 
         // Пленных ведёт партия (GameState), а пометки мёртвых относятся к прежней позиции: после
         // любого принятого хода согласование начинается заново. Заодно партия сама сообщает,
@@ -3712,8 +3822,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>Свойства выводятся из одной партии, поэтому после хода меняются все сразу.</remarks>
     private void NotifyAll()
     {
+        // Оценка позиции и подсказка синхронизируются до рассылки свойств: вид в одном пакете
+        // видит и новую позицию, и актуальное состояние оценки («Оценка…» или результат).
+        SyncGameEvaluation();
         InvalidateScoreCache();
         RefreshLabels();
+
+        foreach (var name in GameEvaluationPropertyNames)
+        {
+            OnPropertyChanged(name);
+        }
 
         foreach (var name in new[]
         {

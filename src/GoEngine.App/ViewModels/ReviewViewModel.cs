@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using GoEngine.AI;
 using GoEngine.App.Rendering;
 using GoEngine.App.Services;
@@ -28,16 +27,16 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     public const string CompletedText = "Партия просмотрена";
 
     /// <summary>Честный текст, когда ни цены хода, ни оценки позиции нет: оценщика нет или сбой сети.</summary>
-    public const string CostUnavailableText = "Оценка хода недоступна";
+    public const string CostUnavailableText = EvaluationTexts.ReviewCostUnavailableText;
 
     /// <summary>Строка на время фонового расчёта цены и оценки хода.</summary>
-    public const string EvaluatingText = "Оценка хода…";
+    public const string EvaluatingText = EvaluationTexts.ReviewEvaluatingText;
 
     /// <summary>Пояснение к цене хода: короткое, в одну строку панели, что означает число.</summary>
-    public const string CostHint = "Цена хода — хуже лучшего; меньше — лучше";
+    public const string CostHint = EvaluationTexts.ReviewCostHint;
 
     /// <summary>Пояснение к оценке позиции: короткое, в одну строку панели, что показывает процент.</summary>
-    public const string AssessmentHint = "Оценка — вероятность победы стороны, сделавшей ход";
+    public const string AssessmentHint = EvaluationTexts.ReviewAssessmentHint;
 
     /// <summary>
     /// Порог дорогого хода в очках: ход с потерей не меньше 5,0 очка считается дорогим (C1).
@@ -341,15 +340,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// чтобы не выдумывать числа (C2). Честное «оценка хода недоступна» остаётся только там,
     /// где нет ни цены, ни оценки позиции.
     /// </remarks>
-    public string CostText => _cost switch
-    {
-        { LossPoints: { } points } => FormatPointsCost(points),
-        { LossWinProbability: { } probability } => FormatWinProbabilityCost(probability),
-        { PositionWinProbability: not null } => string.Empty,
-        not null => CostUnavailableText,
-        null when _isEvaluating => EvaluatingText,
-        _ => string.Empty
-    };
+    public string CostText => EvaluationTexts.ReviewCostText(_cost, _isEvaluating);
 
     /// <summary>Пояснение к «Цене хода»: показывается, только когда есть число цены.</summary>
     public string CostHintText => CostHint;
@@ -359,7 +350,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Оценка позиции после хода в процентах от 0 до 100; <c>null</c> — оценки нет.</summary>
     public int? PositionScorePercent => _cost?.PositionWinProbability is { } win
-        ? (int)Math.Round(Math.Clamp(win, 0.0, 1.0) * 100.0, MidpointRounding.AwayFromZero)
+        ? EvaluationTexts.WinPercent(win)
         : null;
 
     /// <summary>Значение полосы оценки от 0 до 100 для привязки <c>ProgressBar</c>; без оценки — 0.</summary>
@@ -377,7 +368,11 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// стороны, сделавшей ход; поэтому сторона названа словами.
     /// </remarks>
     public string PositionAssessmentText => _cost is { PositionWinProbability: not null } cost
-        ? $"Оценка хода {cost.MoveNumber + 1} из {MoveCount} · {PositionScorePercent ?? 0}% {SideInWords(cost.PlayedMove.Color)}"
+        ? EvaluationTexts.ReviewAssessmentText(
+            cost.MoveNumber + 1,
+            MoveCount,
+            PositionScorePercent ?? 0,
+            cost.PlayedMove.Color)
         : string.Empty;
 
     /// <summary>Есть подпись оценки для показа в панели.</summary>
@@ -404,11 +399,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
     /// Показывается по <see cref="ReviewCost.BestMove"/>, когда оценка уже есть: на 9×9 число
     /// в очках не считается, но лучший ход политики остаётся полезным (C2).
     /// </remarks>
-    public string BestMoveText => _cost is { BestMove: { } move }
-        && move.Type is not null
-        && move.Type == MoveType.Play
-        ? $"Лучший ход {DescribeMove(move)}"
-        : string.Empty;
+    public string BestMoveText => EvaluationTexts.ReviewBestMoveText(_cost?.BestMove);
 
     /// <summary>Есть лучший ход для показа в панели цены.</summary>
     public bool HasBestMove => BestMoveText.Length > 0;
@@ -423,7 +414,7 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
         _session.ExpensiveCosts(ExpensiveThresholdPoints)
             // ExpensiveCosts отбирает только ходы с числом в очках: строки по вероятности
             // победы здесь нет и не появится без смены порога (ревью фазы C).
-            .Select(static cost => $"{DescribeMove(cost.PlayedMove)} (−{FormatNumber(Math.Abs(cost.LossPoints!.Value))} очка)")
+            .Select(static cost => $"{EvaluationTexts.DescribeMove(cost.PlayedMove)} (−{EvaluationTexts.FormatNumber(Math.Abs(cost.LossPoints!.Value))} очка)")
             .ToList()
             .AsReadOnly();
 
@@ -434,74 +425,6 @@ public sealed class ReviewViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Есть дорогие ходы для показа строкой.</summary>
     public bool HasExpensiveMoves => ExpensiveMoveLines.Count > 0;
-
-    /// <summary>Форматирует число с одним знаком после запятой по-русски.</summary>
-    /// <param name="value">Число.</param>
-    /// <returns>Строка вида «12,4».</returns>
-    private static string FormatNumber(double value) =>
-        value.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
-
-    /// <summary>Форматирует число с двумя знаками после запятой: для малых долей процента.</summary>
-    /// <param name="value">Число.</param>
-    /// <returns>Строка вида «0,04».</returns>
-    private static string FormatNumber2(double value) =>
-        value.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
-
-    /// <summary>Собирает строку «Цена хода» по потере в очках.</summary>
-    /// <param name="points">Потеря в очках: положительная — сыгранный ход хуже лучшего.</param>
-    /// <returns>Текст для панели разбора.</returns>
-    private static string FormatPointsCost(double points)
-    {
-        if (Math.Abs(points) < 0.05)
-        {
-            return "Цена хода: 0,0 очка — ход оптимален";
-        }
-
-        return points < 0
-            ? $"Цена хода: +{FormatNumber(Math.Abs(points))} очка"
-            : $"Цена хода: {FormatNumber(points)} очка";
-    }
-
-    /// <summary>Собирает строку «Цена хода» по потере вероятности победы.</summary>
-    /// <param name="probability">Потеря доли вероятности победы от 0 до 1.</param>
-    /// <returns>Текст для панели разбора.</returns>
-    private static string FormatWinProbabilityCost(double probability)
-    {
-        var percent = probability * 100;
-
-        if (Math.Abs(percent) < 0.005)
-        {
-            return "Цена хода: без потерь";
-        }
-
-        var number = Math.Abs(percent) < 0.1 ? FormatNumber2(Math.Abs(percent)) : FormatNumber(Math.Abs(percent));
-
-        return percent < 0
-            ? $"Цена хода: +{number}% — шансы на победу выросли"
-            : $"Цена хода: {number}% — потеря шансов на победу";
-    }
-
-    /// <summary>Называет сторону, чьи шансы на победу показывает оценка.</summary>
-    /// <param name="color">Цвет стороны, сделавшей оценённый ход.</param>
-    /// <returns>«за чёрных», «за белых» или нейтральная формулировка.</returns>
-    private static string SideInWords(StoneColor? color) => color == StoneColor.Black
-        ? "за чёрных"
-        : color == StoneColor.White
-            ? "за белых"
-            : "за сторону, сделавшую ход";
-
-    /// <summary>Описывает ход словами: координата точки, «пас» или имя другого типа хода.</summary>
-    /// <param name="move">Ход партии.</param>
-    /// <returns>Координата точки, «пас» или имя типа хода.</returns>
-    private static string DescribeMove(Move move)
-    {
-        if (move.Type == MoveType.Play)
-        {
-            return move.Point.ToString();
-        }
-
-        return move.Type == MoveType.Pass ? "пас" : move.Type?.Name ?? "—";
-    }
 
     /// <summary>Считает цену последнего сыгранного хода в фоне.</summary>
     /// <param name="cancellationToken">Токен отмены: отмена не меняет позицию разбора.</param>
