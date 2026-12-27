@@ -513,12 +513,7 @@ public sealed class LanGameClient : INetworkGameClient
                         break;
 
                     case LanMessageTypes.ColorDrawDone:
-                        if (Enumeration.TryFromName<StoneColor>(message.HostColor) is { } hostColor
-                            && Enumeration.TryFromName<StoneColor>(message.GuestColor) is { } guestColor)
-                        {
-                            ColorDrawDoneReceived?.Invoke(this, new ColorDrawDoneEventArgs(hostColor, guestColor));
-                        }
-
+                        HandleColorDrawDone(message);
                         break;
 
                     case LanMessageTypes.Ping:
@@ -560,6 +555,33 @@ public sealed class LanGameClient : INetworkGameClient
         {
             await OnConnectionLostAsync(connection).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Разбирает итог нигири и запоминает цвет гостя до поднятия события.</summary>
+    /// <param name="message">Сообщение color_draw_done.</param>
+    /// <remarks>
+    /// Internal — чтобы проверять разбор без TLS. Гость обязан помнить тот же цвет, что
+    /// и хозяин: после нигири он становится его цветом для проверок и переподключения.
+    /// </remarks>
+    internal void HandleColorDrawDone(LanMessage message)
+    {
+        if (Enumeration.TryFromName<StoneColor>(message.HostColor) is not { } hostColor
+            || Enumeration.TryFromName<StoneColor>(message.GuestColor) is not { } guestColor)
+        {
+            return;
+        }
+
+        if ((hostColor == StoneColor.Black || hostColor == StoneColor.White)
+            && (guestColor == StoneColor.Black || guestColor == StoneColor.White)
+            && hostColor != guestColor)
+        {
+            lock (_sync)
+            {
+                _guestColor = guestColor;
+            }
+        }
+
+        ColorDrawDoneReceived?.Invoke(this, new ColorDrawDoneEventArgs(hostColor, guestColor));
     }
 
     private void HandleMoveApplied(LanMessage message)
@@ -778,8 +800,16 @@ public sealed class LanGameClient : INetworkGameClient
                         var response = await connection.ReceiveAsync(handshake.Token).ConfigureAwait(false);
                         if (response.Type == LanMessageTypes.JoinResult && response.Accepted == true)
                         {
+                            // Хозяин присылает текущий цвет гостя (он мог измениться после нигири):
+                            // после возвращения гость обязан помнить тот же цвет, что и хозяин.
+                            var resumedColor = Enumeration.TryFromName<StoneColor>(response.GuestColor);
                             lock (_sync)
                             {
+                                if (resumedColor == StoneColor.Black || resumedColor == StoneColor.White)
+                                {
+                                    _guestColor = resumedColor;
+                                }
+
                                 _connection = connection;
                                 _lastServerActivity = _options.TimeProvider.GetUtcNow();
                                 _receiveLoop = Task.Run(() => ReceiveLoopAsync(connection, cancellationToken), CancellationToken.None);

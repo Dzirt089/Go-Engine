@@ -729,6 +729,163 @@ public sealed class LanSessionLoopbackTests
         await host.DisposeAsync();
     }
 
+    [TlsFact]
+    public async Task Гость_После_Нигири_Первым_Ходом_Чёрным_Принят()
+    {
+        // Регрессия жалобы владельца: после розыгрыша цвета гость становился чёрным,
+        // но хозяин на проводе помнил цвет из JoinResult (белый) и отвечал
+        // «Ход сделан чужим цветом.», партия прерывалась на первом же ходу.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 71, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+
+        var hostConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var moveRequest = new TaskCompletionSource<GuestMoveRequestEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+        host.GuestConnected += (_, _) => hostConnected.TrySetResult();
+        host.GuestMoveRequested += (_, args) => moveRequest.TrySetResult(args);
+
+        await using var guest = new LanGameClient(options);
+        var failed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.Failed += (_, args) => failed.TrySetResult($"{args.Code}: {args.Message}");
+        var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+        await hostConnected.Task.WaitAsync(timeout.Token);
+
+        var done = await host.SendColorDrawDoneAsync(StoneColor.White, StoneColor.Black, timeout.Token);
+        Assert.True(done.IsSuccess, done.Error);
+
+        var requested = await guest.RequestMoveAsync(Move.Play(new Point(4, 4), StoneColor.Black), moveNumber: 1, timeout.Token);
+        Assert.True(requested.IsSuccess, requested.Error);
+
+        var completed = await Task.WhenAny(moveRequest.Task, failed.Task).WaitAsync(timeout.Token);
+        if (completed == failed.Task)
+        {
+            Assert.Fail("Гость получил отказ на свой первый ход: " + await failed.Task);
+        }
+
+        var request = await moveRequest.Task;
+        Assert.Equal(StoneColor.Black, request.Move.Color);
+        Assert.Equal(1, request.MoveNumber);
+    }
+
+    [TlsFact]
+    public async Task Гость_После_Нигири_Первым_Ходом_Белым_Принят()
+    {
+        // Обратная раскладка нигири: гость пришёл чёрным, а после розыгрыша играет белыми.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 72, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+
+        var hostConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var moveRequest = new TaskCompletionSource<GuestMoveRequestEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.Black, 5.5, timeout.Token);
+        host.GuestConnected += (_, _) => hostConnected.TrySetResult();
+        host.GuestMoveRequested += (_, args) => moveRequest.TrySetResult(args);
+
+        await using var guest = new LanGameClient(options);
+        var failed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.Failed += (_, args) => failed.TrySetResult($"{args.Code}: {args.Message}");
+        var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+        await hostConnected.Task.WaitAsync(timeout.Token);
+
+        var done = await host.SendColorDrawDoneAsync(StoneColor.Black, StoneColor.White, timeout.Token);
+        Assert.True(done.IsSuccess, done.Error);
+
+        var requested = await guest.RequestMoveAsync(Move.Play(new Point(4, 4), StoneColor.White), moveNumber: 1, timeout.Token);
+        Assert.True(requested.IsSuccess, requested.Error);
+
+        var completed = await Task.WhenAny(moveRequest.Task, failed.Task).WaitAsync(timeout.Token);
+        if (completed == failed.Task)
+        {
+            Assert.Fail("Гость получил отказ на свой первый ход: " + await failed.Task);
+        }
+
+        var request = await moveRequest.Task;
+        Assert.Equal(StoneColor.White, request.Move.Color);
+    }
+
+    [TlsFact]
+    public async Task Гость_Первым_Ходом_Играет_Своим_Цветом_При_Обоих_Вариантах()
+    {
+        foreach (var guestColor in new[] { StoneColor.Black, StoneColor.White })
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+            await using var host = new LanGameHost(options);
+            var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 73, boardSize: 9, timeout.Token);
+            Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+
+            var hostConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var moveRequest = new TaskCompletionSource<GuestMoveRequestEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+            host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(guestColor, 5.5, timeout.Token);
+            host.GuestConnected += (_, _) => hostConnected.TrySetResult();
+            host.GuestMoveRequested += (_, args) => moveRequest.TrySetResult(args);
+
+            await using var guest = new LanGameClient(options);
+            var failed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            guest.Failed += (_, args) => failed.TrySetResult($"{args.Code}: {args.Message}");
+            var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+            Assert.True(started.IsSuccess, started.Error);
+            await hostConnected.Task.WaitAsync(timeout.Token);
+
+            var requested = await guest.RequestMoveAsync(Move.Play(new Point(4, 4), guestColor), moveNumber: 1, timeout.Token);
+            Assert.True(requested.IsSuccess, requested.Error);
+            var completed = await Task.WhenAny(moveRequest.Task, failed.Task).WaitAsync(timeout.Token);
+            if (completed == failed.Task)
+            {
+                Assert.Fail($"Гость {guestColor.Name} получил отказ на первый ход: " + await failed.Task);
+            }
+
+            var request = await moveRequest.Task;
+            Assert.Equal(guestColor, request.Move.Color);
+            Assert.Equal(1, request.MoveNumber);
+        }
+    }
+
+    [TlsFact]
+    public async Task После_Нигири_Чужой_Цвет_Первого_Хода_Отклоняется()
+    {
+        // Строгость проверки сохраняется: после нигири (гость — чёрные) ход белыми
+        // отклоняется с понятным кодом и текстом, а до модели партии не доходит.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var options = new MultiplayerOptions { PreferredTcpPort = 0 };
+        await using var host = new LanGameHost(options);
+        var hostRoom = await host.StartHostingAsync(hostAvatarId: 0, roomNumber: 74, boardSize: 9, timeout.Token);
+        Assert.True(hostRoom.IsSuccess, hostRoom.Error);
+
+        var hostConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var moveRequest = new TaskCompletionSource<GuestMoveRequestEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.GuestJoinRequested += (_, _) => _ = host.AcceptGuestAsync(StoneColor.White, 5.5, timeout.Token);
+        host.GuestConnected += (_, _) => hostConnected.TrySetResult();
+        host.GuestMoveRequested += (_, args) => moveRequest.TrySetResult(args);
+
+        await using var guest = new LanGameClient(options);
+        var failed = new TaskCompletionSource<LanErrorEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.Failed += (_, args) => failed.TrySetResult(args);
+        var started = await guest.JoinAsync(hostRoom.Value!, avatarId: 1, timeout.Token);
+        Assert.True(started.IsSuccess, started.Error);
+        await hostConnected.Task.WaitAsync(timeout.Token);
+
+        var done = await host.SendColorDrawDoneAsync(StoneColor.White, StoneColor.Black, timeout.Token);
+        Assert.True(done.IsSuccess, done.Error);
+
+        var requested = await guest.RequestMoveAsync(Move.Play(new Point(4, 4), StoneColor.White), moveNumber: 1, timeout.Token);
+        Assert.True(requested.IsSuccess, requested.Error);
+
+        var completed = await Task.WhenAny(moveRequest.Task, failed.Task).WaitAsync(timeout.Token);
+        Assert.Same(failed.Task, completed);
+        var error = await failed.Task;
+        Assert.Equal(LanErrorCodes.ProtocolError, error.Code);
+        Assert.Contains("чужим цветом", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(moveRequest.Task.IsCompleted, "чужой ход не должен доходить до модели партии");
+    }
+
     private static async Task<LanTlsConnection> CreateLoopbackServerConnectionAsync(
         TimeProvider timeProvider,
         CancellationToken cancellationToken)

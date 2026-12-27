@@ -2382,6 +2382,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="settings">Настройки партии.</param>
     private void BeginGame(AppSettings settings)
     {
+        ResetGameState(settings);
+        LogNewGame();
+    }
+
+    /// <summary>Сбрасывает партию к чистой доске по настройкам, не отмечая её начатой.</summary>
+    /// <param name="settings">Настройки партии.</param>
+    /// <remarks>
+    /// Нужен отложенному старту сетевой партии: доска и параметры готовы, но партия
+    /// ещё не начата, пока не зафиксированы цвета сторон после нигири.
+    /// </remarks>
+    private void ResetGameState(AppSettings settings)
+    {
         CancelThinking();
         _settings = settings;
 
@@ -2398,7 +2410,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         _scoring.Sync(_game.Board, _game.Status);
         InvalidateScoreCache();
-        LogNewGame();
     }
 
     /// <summary>Отмечает партию начатой и запускает часы с нуля.</summary>

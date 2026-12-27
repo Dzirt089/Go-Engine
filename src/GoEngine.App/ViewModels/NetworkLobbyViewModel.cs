@@ -506,7 +506,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             // Клиент переходит игре: подписка лобби снимается до передачи, иначе закрытая
             // модель лобби оставалась бы на живом клиенте и повторяла ошибки партии (W6).
             client.Failed -= OnClientFailed;
-            var gameResult = _game.StartNetworkGuest(client, started);
+            var gameResult = _game.StartNetworkGuestWithColorDraw(client, started);
             if (!gameResult.IsSuccess)
             {
                 SetError(gameResult.Error);
@@ -800,13 +800,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _busy = true;
         SetStatus("Гость подключён. Начинаем…");
         var komi = Komi.For(ToBoardSize(SelectedBoardSize)).Value;
-        var result = await _game.StartNetworkHostAsync(
+        var result = _game.StartNetworkHostWithColorDraw(
             host,
             SelectedBoardSize,
             komi,
             _hostColor,
-            _guestAvatarId,
-            _lifetime?.Token ?? CancellationToken.None).ConfigureAwait(true);
+            _guestAvatarId);
         _busy = false;
         OnPropertyChanged(nameof(IsBusy));
         if (!result.IsSuccess)

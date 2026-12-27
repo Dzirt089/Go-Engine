@@ -79,6 +79,8 @@ public sealed partial class MainViewModel : IDisposable
     private TaskCompletionSource<string>? _colorDrawGuessSource;
     private TaskCompletionSource<StoneColor>? _colorDrawChoiceSource;
     private string? _colorDrawGuess;
+    private bool _networkStartPending;
+    private int _networkPendingRemainingMs;
 
     /// <summary>Идёт сетевая партия.</summary>
     public bool IsNetworkGame => _networkMode;
@@ -224,14 +226,14 @@ public sealed partial class MainViewModel : IDisposable
                 return _networkError;
             }
 
+            if (_colorDrawActive || _networkStartPending)
+            {
+                return "Розыгрыш цвета";
+            }
+
             if (_networkFinished || _game.Status != GameStatus.InProgress)
             {
                 return "Партия окончена";
-            }
-
-            if (_colorDrawActive)
-            {
-                return "Розыгрыш цвета";
             }
 
             if (_networkTimerPaused)
@@ -283,6 +285,129 @@ public sealed partial class MainViewModel : IDisposable
         int opponentAvatarId,
         CancellationToken cancellationToken)
     {
+        var prepared = PrepareNetworkHost(host, boardSize, komi, hostColor, opponentAvatarId);
+        if (!prepared.IsSuccess)
+        {
+            return prepared;
+        }
+
+        BeginGame(_settings);
+        MarkNetworkStarted();
+        _networkTurnTimer?.Dispose();
+        _networkTurnTimer = null;
+        StartNetworkTimer();
+        NotifyAll();
+        NotifyNetworkTurnCue();
+
+        var sent = await host.SendTurnStateAsync(_networkRemainingMs, paused: false, cancellationToken).ConfigureAwait(true);
+        if (!sent.IsSuccess)
+        {
+            _networkError = sent.Error;
+            NotifyAll();
+        }
+
+        return Result.Ok();
+    }
+
+    /// <summary>Готовит партию хозяина к розыгрышу цвета: старт и цвета — после нигири.</summary>
+    /// <param name="host">Уже принявшая гостя комната.</param>
+    /// <param name="boardSize">Сторона доски.</param>
+    /// <param name="komi">Коми партии.</param>
+    /// <param name="hostColor">Предварительный цвет хозяина до нигири.</param>
+    /// <param name="opponentAvatarId">Аватар гостя для подписи.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    /// <remarks>
+    /// До завершения нигири партия не начинается: доска чистая, часы стоят, ходы не
+    /// принимаются, а гостю не шлётся состояние хода. Цвета сторон и начало партии
+    /// фиксируются вместе в <see cref="CommitColorDraw"/> после обмена итогом нигири.
+    /// </remarks>
+    public Result StartNetworkHostWithColorDraw(
+        INetworkGameHost host,
+        int boardSize,
+        double komi,
+        StoneColor hostColor,
+        int opponentAvatarId)
+    {
+        var prepared = PrepareNetworkHost(host, boardSize, komi, hostColor, opponentAvatarId);
+        if (!prepared.IsSuccess)
+        {
+            return prepared;
+        }
+
+        _networkStartPending = true;
+        _networkPendingRemainingMs = 0;
+        _networkTimerPaused = true;
+        _gameStarted = false;
+        _clock.Reset();
+        ResetGameState(_settings);
+        NotifyAll();
+
+        return Result.Ok();
+    }
+
+    /// <summary>Запускает сетевую партию на стороне гостя.</summary>
+    /// <param name="client">Клиент, уже вошедший в комнату.</param>
+    /// <param name="started">Данные партии от хозяина.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    public Result StartNetworkGuest(INetworkGameClient client, GuestSessionStarted started)
+    {
+        var prepared = PrepareNetworkGuest(client, started);
+        if (!prepared.IsSuccess)
+        {
+            return prepared;
+        }
+
+        BeginGame(_settings);
+        MarkNetworkStarted();
+        _networkRemainingMs = started.RemainingMs;
+        _networkRemainingAt = _timeProvider.GetUtcNow();
+        NotifyAll();
+        NotifyNetworkTurnCue();
+
+        return Result.Ok();
+    }
+
+    /// <summary>Готовит партию гостя к розыгрышу цвета: старт и цвета — после нигири.</summary>
+    /// <param name="client">Клиент, уже вошедший в комнату.</param>
+    /// <param name="started">Предварительные данные партии от хозяина.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    /// <remarks>
+    /// Цвет из JoinResult до нигири предварительный. Партия начинается, а цвета сторон
+    /// фиксируются в <see cref="CommitColorDraw"/>, когда приходит итог color_draw_done.
+    /// </remarks>
+    public Result StartNetworkGuestWithColorDraw(INetworkGameClient client, GuestSessionStarted started)
+    {
+        var prepared = PrepareNetworkGuest(client, started);
+        if (!prepared.IsSuccess)
+        {
+            return prepared;
+        }
+
+        _networkStartPending = true;
+        _networkPendingRemainingMs = Math.Max(0, started.RemainingMs);
+        _networkTimerPaused = true;
+        _gameStarted = false;
+        _clock.Reset();
+        ResetGameState(_settings);
+        NotifyAll();
+
+        return Result.Ok();
+    }
+
+    /// <summary>Проверяет вход и подготавливает поля сетевой партии хозяина.</summary>
+    /// <param name="host">Комната хозяина.</param>
+    /// <param name="boardSize">Сторона доски.</param>
+    /// <param name="komi">Коми партии.</param>
+    /// <param name="hostColor">Предварительный цвет хозяина.</param>
+    /// <param name="opponentAvatarId">Аватар гостя.</param>
+    /// <returns>Успех или причина отказа.</returns>
+    private Result PrepareNetworkHost(
+        INetworkGameHost host,
+        int boardSize,
+        double komi,
+        StoneColor hostColor,
+        int opponentAvatarId)
+    {
         ArgumentNullException.ThrowIfNull(host);
         if (_networkMode)
         {
@@ -324,32 +449,15 @@ public sealed partial class MainViewModel : IDisposable
             _settings.ToScoringRule(),
             _settings.SoundEnabled,
             _settings.ToBoardMaterial());
-        BeginGame(_settings);
-        MarkNetworkStarted();
-        _networkRemainingMs = (int)_networkOptions.MoveTimeout.TotalMilliseconds;
-        _networkRemainingAt = _timeProvider.GetUtcNow();
-        _networkTurnTimer?.Dispose();
-        _networkTurnTimer = new TurnTimer(_timeProvider);
-        _networkTurnTimer.Expired += OnNetworkTurnExpired;
-        StartNetworkTimer();
-        NotifyAll();
-        NotifyNetworkTurnCue();
-
-        var sent = await host.SendTurnStateAsync(_networkRemainingMs, paused: false, cancellationToken).ConfigureAwait(true);
-        if (!sent.IsSuccess)
-        {
-            _networkError = sent.Error;
-            NotifyAll();
-        }
 
         return Result.Ok();
     }
 
-    /// <summary>Запускает сетевую партию на стороне гостя.</summary>
+    /// <summary>Проверяет вход и подготавливает поля сетевой партии гостя.</summary>
     /// <param name="client">Клиент, уже вошедший в комнату.</param>
-    /// <param name="started">Данные партии от хозяина.</param>
+    /// <param name="started">Предварительные данные партии от хозяина.</param>
     /// <returns>Успех или причина отказа.</returns>
-    public Result StartNetworkGuest(INetworkGameClient client, GuestSessionStarted started)
+    private Result PrepareNetworkGuest(INetworkGameClient client, GuestSessionStarted started)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(started);
@@ -383,12 +491,6 @@ public sealed partial class MainViewModel : IDisposable
             _settings.ToScoringRule(),
             _settings.SoundEnabled,
             _settings.ToBoardMaterial());
-        BeginGame(_settings);
-        MarkNetworkStarted();
-        _networkRemainingMs = started.RemainingMs;
-        _networkRemainingAt = _timeProvider.GetUtcNow();
-        NotifyAll();
-        NotifyNetworkTurnCue();
 
         return Result.Ok();
     }
@@ -526,12 +628,24 @@ public sealed partial class MainViewModel : IDisposable
 
     private void StartNetworkTimer()
     {
-        _networkTurnTimer ??= new TurnTimer(_timeProvider);
-        _networkTurnTimer.Start(_networkOptions.MoveTimeout);
+        var timer = EnsureNetworkTurnTimer();
+        timer.Start(_networkOptions.MoveTimeout);
         _networkRemainingMs = (int)_networkOptions.MoveTimeout.TotalMilliseconds;
         _networkRemainingAt = _timeProvider.GetUtcNow();
         _networkTimerPaused = false;
         _networkWarningLevel = 0;
+    }
+
+    /// <summary>Возвращает таймер хода, создавая его с подпиской на истечение при первом обращении.</summary>
+    private TurnTimer EnsureNetworkTurnTimer()
+    {
+        if (_networkTurnTimer is null)
+        {
+            _networkTurnTimer = new TurnTimer(_timeProvider);
+            _networkTurnTimer.Expired += OnNetworkTurnExpired;
+        }
+
+        return _networkTurnTimer;
     }
 
     private void OnNetworkTurnExpired(object? sender, EventArgs e) =>
@@ -578,7 +692,8 @@ public sealed partial class MainViewModel : IDisposable
 
         // Регрессия W2: гость не может ходить цветом хозяина — сейчас должен быть его ход
         // и цвет присланного хода обязан совпадать с цветом гостя.
-        var wrongTurn = request.MoveNumber != _game.MoveNumber + 1
+        var wrongTurn = _networkStartPending
+                        || request.MoveNumber != _game.MoveNumber + 1
                         || _game.ToMove == _networkPlayerColor
                         || request.Move.Color != _game.ToMove
                         || request.Move.Color == _networkPlayerColor;
@@ -1169,6 +1284,12 @@ public sealed partial class MainViewModel : IDisposable
             // цвет, противоположный его выбору (баг приёмки v0.2.130).
             var guestColor = _colorDrawGuestWins ? chosen : ColorDraw.Opposite(chosen);
             var hostColor = ColorDraw.Opposite(guestColor);
+
+            // Сначала фиксируем цвета и (если старт был отложен) создаём партию с итоговыми
+            // цветами, затем отправляем гостю итог: проводной хозяин запоминает _guestColor
+            // до отправки кадра, поэтому первый ход гостя сразу после color_draw_done уже
+            // проходит проверку цвета.
+            CommitColorDraw(hostColor);
             var done = await host.SendColorDrawDoneAsync(hostColor, guestColor, cancellationToken).ConfigureAwait(true);
             if (!done.IsSuccess)
             {
@@ -1176,7 +1297,7 @@ public sealed partial class MainViewModel : IDisposable
                 return;
             }
 
-            CompleteColorDraw(hostColor);
+            FinishColorDraw();
         }
         catch (OperationCanceledException)
         {
@@ -1371,7 +1492,8 @@ public sealed partial class MainViewModel : IDisposable
                 return;
             }
 
-            CompleteColorDraw(e.GuestColor);
+            CommitColorDraw(e.GuestColor);
+            FinishColorDraw();
         });
 
     /// <summary>Хозяин получил ответ гостя на нигири.</summary>
@@ -1397,8 +1519,34 @@ public sealed partial class MainViewModel : IDisposable
             }
         });
 
-    /// <summary>Завершает розыгрыш: применяет цвет, запускает таймер хода и первый ход.</summary>
-    private void CompleteColorDraw(StoneColor playerColor)
+    /// <summary>Фиксирует цвета сторон и при отложенном старте начинает партию.</summary>
+    /// <param name="playerColor">Цвет этого игрока.</param>
+    private void CommitColorDraw(StoneColor playerColor)
+    {
+        _networkPlayerColor = playerColor;
+        _settings = _settings with { PlayerColor = playerColor.Name };
+        _networkTimerPaused = false;
+
+        if (!_networkStartPending)
+        {
+            return;
+        }
+
+        _networkStartPending = false;
+        _networkRemainingMs = Math.Max(0, _networkPendingRemainingMs);
+        _networkPendingRemainingMs = 0;
+        _networkRemainingAt = _timeProvider.GetUtcNow();
+        BeginGame(_settings);
+        MarkNetworkStarted();
+        if (_networkHost is not null)
+        {
+            _networkTurnTimer?.Dispose();
+            _networkTurnTimer = null;
+        }
+    }
+
+    /// <summary>Закрывает оверлей розыгрыша, запускает таймер и сообщает о начале хода.</summary>
+    private void FinishColorDraw()
     {
         _colorDrawActive = false;
         _colorDrawShowGuess = false;
@@ -1408,8 +1556,6 @@ public sealed partial class MainViewModel : IDisposable
         _colorDrawStateText = string.Empty;
         _colorDrawCommitment = null;
         _colorDrawNonce = null;
-        _networkPlayerColor = playerColor;
-        _settings = _settings with { PlayerColor = playerColor.Name };
         _networkTimerPaused = false;
 
         if (_networkHost is not null)
@@ -1544,6 +1690,8 @@ public sealed partial class MainViewModel : IDisposable
         _networkBannerDismissed = false;
         _networkWarningLevel = 0;
         _networkTurnCueMoveNumber = -1;
+        _networkStartPending = false;
+        _networkPendingRemainingMs = 0;
         _colorDrawActive = false;
         _colorDrawShowGuess = false;
         _colorDrawShowChoice = false;

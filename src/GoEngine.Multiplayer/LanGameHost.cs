@@ -530,8 +530,25 @@ public sealed class LanGameHost : INetworkGameHost
     /// <param name="guestColor">Цвет гостя.</param>
     /// <param name="cancellationToken">Отмена отправки.</param>
     /// <returns>Успех или причина отказа.</returns>
-    public Task<Result> SendColorDrawDoneAsync(StoneColor hostColor, StoneColor guestColor, CancellationToken cancellationToken) =>
-        SendAsync(new LanMessage
+    /// <remarks>
+    /// Итог нигири — единственный момент, когда стороны узнают настоящие цвета. Хозяин
+    /// запоминает цвет гостя до отправки кадра: иначе первый ход гостя, отправленный сразу
+    /// после color_draw_done, успевал прийти раньше обновления и отклонялся проверкой
+    /// «Ход сделан чужим цветом.» по цвету из JoinResult (регрессия жалобы владельца).
+    /// </remarks>
+    public Task<Result> SendColorDrawDoneAsync(StoneColor hostColor, StoneColor guestColor, CancellationToken cancellationToken)
+    {
+        if (!IsSideColor(hostColor) || !IsSideColor(guestColor) || hostColor == guestColor)
+        {
+            return Task.FromResult(Result.Fail("Цвета сторон должны быть разными: чёрные и белые."));
+        }
+
+        lock (_sync)
+        {
+            _guestColor = guestColor;
+        }
+
+        return SendAsync(new LanMessage
         {
             Type = LanMessageTypes.ColorDrawDone,
             ProtocolVersion = _options.ProtocolVersion,
@@ -539,6 +556,7 @@ public sealed class LanGameHost : INetworkGameHost
             HostColor = hostColor.Name,
             GuestColor = guestColor.Name
         }, cancellationToken);
+    }
 
     /// <summary>Останавливает комнату, соединение и объявления.</summary>
     /// <returns>Задача остановки.</returns>
@@ -1494,6 +1512,9 @@ public sealed class LanGameHost : INetworkGameHost
 
         return builder.ToString().Trim();
     }
+
+    private static bool IsSideColor(StoneColor? color) =>
+        color == StoneColor.Black || color == StoneColor.White;
 
     private sealed record PendingJoin(LanTlsConnection Connection, int AvatarId);
 

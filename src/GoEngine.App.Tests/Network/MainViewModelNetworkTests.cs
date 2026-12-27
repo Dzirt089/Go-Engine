@@ -577,6 +577,182 @@ public sealed class MainViewModelNetworkTests
         Assert.False(model.IsNetworkBannerVisible);
     }
 
+    [Fact]
+    public async Task Гость_Чёрным_Первым_Ходом_Отправляет_Ход_Чёрными()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var client = new FakeNetworkClient();
+        _ = model.StartNetworkGuest(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.Black, 1, 90_000));
+
+        var accepted = await model.PlayMoveAsync(new Point(4, 4));
+
+        Assert.True(accepted);
+        var request = Assert.Single(client.Requests);
+        Assert.Equal(1, request.MoveNumber);
+        Assert.Equal(StoneColor.Black, request.Move.Color);
+        Assert.Equal(new Point(4, 4), request.Move.Point);
+    }
+
+    [Fact]
+    public async Task Хозяин_Чёрным_Первым_Ходом_Ставит_Камень()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        _ = await model.StartNetworkHostAsync(host, 9, 5.5, StoneColor.Black, 1, Cancel);
+
+        var accepted = await model.PlayMoveAsync(new Point(4, 4));
+
+        Assert.True(accepted);
+        var sent = Assert.Single(host.SentMoves);
+        Assert.Equal(1, sent.MoveNumber);
+        Assert.Equal(StoneColor.Black, sent.Move.Color);
+        Assert.Equal(new Point(4, 4), sent.Move.Point);
+    }
+
+    [Fact]
+    public async Task Хозяин_Начинает_Партию_После_Нигири_И_Принимает_Первый_Ход_Гостя_Чёрным()
+    {
+        // Регрессия жалобы владельца: цвета и старт фиксируются после нигири; хозяин
+        // с белым цветом принимает первый ход гостя чёрным, а не отклоняет его.
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        var prepared = model.StartNetworkHostWithColorDraw(host, 9, 5.5, StoneColor.Black, 1);
+        Assert.True(prepared.IsSuccess, prepared.Error);
+
+        Assert.False(model.IsGameStarted);
+        Assert.False(model.IsNetworkMyTurn);
+        Assert.Empty(host.TurnStates);
+        Assert.Equal("Розыгрыш цвета", model.NetworkStatusText);
+        time.Advance(TimeSpan.FromSeconds(90));
+        Assert.Empty(host.SentMoves);
+
+        var draw = model.BeginColorDrawAsync(Cancel);
+        await WaitUntilAsync(() => host.ColorDrawOffers.Count == 1, "нет предложения нигири");
+        host.RaiseColorDrawGuess(ColorDraw.GuessOdd);
+        await WaitUntilAsync(() => host.ColorDrawReveals.Count == 1, "нет раскрытия нигири");
+        var (_, _, guestWon) = host.ColorDrawReveals[0];
+        if (guestWon)
+        {
+            await WaitUntilAsync(() => model.ColorDrawStateText.Contains("выбирает", StringComparison.Ordinal), "гость не выбирает");
+            host.RaiseColorDrawChoice(StoneColor.Black);
+        }
+        else
+        {
+            await WaitUntilAsync(() => model.ColorDrawShowChoice, "хозяин не выбирает");
+            await model.ChooseColorDrawColorAsync(StoneColor.White);
+        }
+
+        await draw.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(model.IsColorDrawActive);
+        var done = Assert.Single(host.ColorDrawDones);
+        Assert.Equal(StoneColor.White, done.Host);
+        Assert.Equal(StoneColor.Black, done.Guest);
+        Assert.Equal("белые", model.NetworkPlayerColorText);
+        Assert.True(model.IsGameStarted);
+        var turnState = Assert.Single(host.TurnStates);
+        Assert.False(turnState.Paused);
+
+        var applied = host.NextMoveAsync();
+        host.RaiseGuestMove(new GuestMoveRequestEventArgs(1, Move.Play(new Point(4, 4), StoneColor.Black)));
+        var answer = await applied.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, answer.MoveNumber);
+        Assert.Equal(StoneColor.Black, answer.Move.Color);
+        Assert.Equal(StoneColor.Black, model.Board.At(new Point(4, 4)));
+    }
+
+    [Fact]
+    public async Task Хозяин_После_Нигири_Отклоняет_Ход_Гостя_Цветом_Хозяина()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        Assert.True(model.StartNetworkHostWithColorDraw(host, 9, 5.5, StoneColor.Black, 1).IsSuccess);
+        var draw = model.BeginColorDrawAsync(Cancel);
+        await WaitUntilAsync(() => host.ColorDrawOffers.Count == 1, "нет предложения нигири");
+        host.RaiseColorDrawGuess(ColorDraw.GuessOdd);
+        await WaitUntilAsync(() => host.ColorDrawReveals.Count == 1, "нет раскрытия нигири");
+        if (host.ColorDrawReveals[0].WinnerIsGuest)
+        {
+            await WaitUntilAsync(() => model.ColorDrawStateText.Contains("выбирает", StringComparison.Ordinal), "гость не выбирает");
+            host.RaiseColorDrawChoice(StoneColor.Black);
+        }
+        else
+        {
+            await WaitUntilAsync(() => model.ColorDrawShowChoice, "хозяин не выбирает");
+            await model.ChooseColorDrawColorAsync(StoneColor.White);
+        }
+
+        await draw.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal("белые", model.NetworkPlayerColorText);
+
+        host.RaiseGuestMove(new GuestMoveRequestEventArgs(1, Move.Play(new Point(4, 4), StoneColor.White)));
+
+        Assert.Empty(host.SentMoves);
+        Assert.Equal("0", model.MoveNumber);
+        Assert.Equal(LanErrorCodes.ProtocolError, host.LastMoveRejection?.Code);
+    }
+
+    [Fact]
+    public async Task Гость_Начинает_Партию_После_Нигири_И_Отправляет_Первый_Ход_Чёрным()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var client = new FakeNetworkClient();
+        var prepared = model.StartNetworkGuestWithColorDraw(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.White, 1, 90_000));
+        Assert.True(prepared.IsSuccess, prepared.Error);
+        Assert.False(model.IsGameStarted);
+        Assert.False(model.IsNetworkMyTurn);
+        Assert.Equal("Розыгрыш цвета", model.NetworkStatusText);
+
+        const int count = 7;
+        var nonce = ColorDraw.CreateNonce(new Random(21));
+        client.RaiseColorDrawOffer(ColorDraw.Commitment(count, nonce), 15_000);
+        await model.GuessColorDrawAsync(odd: true);
+        client.RaiseColorDrawReveal(count, nonce, winnerIsGuest: true);
+        Assert.True(model.ColorDrawShowChoice);
+        await model.ChooseColorDrawColorAsync(StoneColor.Black);
+        client.RaiseColorDrawDone(StoneColor.White, StoneColor.Black);
+
+        Assert.False(model.IsColorDrawActive);
+        Assert.Equal("чёрные", model.NetworkPlayerColorText);
+        Assert.Equal(StoneColorLabels.Label(StoneColor.Black), model.PlayerColor);
+        Assert.True(model.IsGameStarted);
+        Assert.True(model.IsNetworkMyTurn);
+
+        var accepted = await model.PlayMoveAsync(new Point(4, 4));
+
+        Assert.True(accepted);
+        var request = Assert.Single(client.Requests);
+        Assert.Equal(1, request.MoveNumber);
+        Assert.Equal(StoneColor.Black, request.Move.Color);
+        Assert.Equal(new Point(4, 4), request.Move.Point);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string what)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (!condition())
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Assert.Fail("Не дождались: " + what);
+        }
+    }
+
     private static MainViewModel CreateModel(FakeTimeProvider time, MultiplayerOptions options)
     {
         SynchronizationContext.SetSynchronizationContext(null);
