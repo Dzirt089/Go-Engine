@@ -86,11 +86,11 @@
 
 ## Финальная приёмка (после задач 0–10)
 
-- [ ] Финальный прогон 1 (Desktop): независимый UI/UX-тестировщик — все экраны/сценарии по QA-плейбуку, 920×720 и 380×780, Cedar + Obsidian, отчёт `final-uiqa-desktop.md`.
-- [ ] Финальный прогон 2 (Android): независимый UI/UX-тестировщик — сборка/установка APK через adb на устройство WKUYD22914002755, label, все экраны, шаги по плейбуку, отчёт `final-uiqa-android.md` (+скриншоты).
-- [ ] Отдельный финальный ревьюер (general): ревью всей ветки `git merge-base` → HEAD против спеки, качество/архитектура/тесты/регрессии; отчёт `final-review.md`.
-- [ ] Fix-волна: один implementer на все находки (Critical/Important), scoped re-review, перезапуск затронутых тестов и QA; повторить, пока не чисто.
-- [ ] `./check.ps1` — полный зелёный вывод.
+- [x] Финальный прогон 1 (Desktop): независимый UI/UX-тестировщик — все экраны/сценарии по QA-плейбуку, 920×720 и 380×780, Cedar + Obsidian, отчёт `final-uiqa-desktop.md`. (PASS; 4 конфигурации + r2; `HOME-VERSION compact` — осознанное скрытие чипа версии на компакте, версия есть в меню и «О программе»)
+- [x] Финальный прогон 2 (Android): независимый UI/UX-тестировщик — сборка/установка APK через adb на устройство WKUYD22914002755, label, все экраны, шаги по плейбуку, отчёт `final-uiqa-android.md` (+скриншоты). (PASS после фикса chooser `42ed8f3`; сеть: Android-хост ↔ WSL-гость 4 хода, нигири)
+- [x] Отдельный финальный ревьюер (general): ревью всей ветки `git merge-base` → HEAD против спеки, качество/архитектура/тесты/регрессии; отчёт `final-review.md`. (FAIL: 1 Important — сырой `exception.Message` в UI → фикс `f6f65e8` → ре-ревью PASS; регрессия фикса `MainViewModelTests` найдена `check.ps1` и исправлена `ca73e98`)
+- [x] Fix-волна: один implementer на все находки (Critical/Important), scoped re-review, перезапуск затронутых тестов и QA; повторить, пока не чисто. (волна 1: Android chooser `42ed8f3` + re-review PASS + Android QA PASS; волна 2: `f6f65e8` + `ca73e98` + re-review PASS)
+- [ ] `./check.ps1` — полный зелёный вывод. **27.12:** сборка 0 предупреждений / 0 ошибок; безоконные режимы зелёные; `GoEngine.Tests` 1596/1596 (+29 skip); `App.Tests` 2191/2196 — падают 5 известных средовых TLS/лобби-тестов (`NetworkLobbyViewModelTests`×3, `NetworkLobbyViewTests`, `NetworkLobbyJoinCleanupTests`), не связанных с изменениями (TLS-хранилище Windows-песочницы; см. CI Linux/Windows-раннер).
 - [ ] Коммит всего (включая спеку/план/отчёты, если решено), push в main (`github` и `origin`), версия/тег, Release workflow, проверка CI/CD (gh + `gh run list`/`gh run view`), при падении — фикс и повтор.
 
 ## Леджер
