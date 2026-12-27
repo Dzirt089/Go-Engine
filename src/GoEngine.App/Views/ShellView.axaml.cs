@@ -665,11 +665,13 @@ public sealed partial class ShellView : UserControl
 
         if (_gameExitText is not null)
         {
-            _gameExitText.Text = !Shell.Game.CanSaveActiveGame
-                ? "Партия ещё не начата — сохранять нечего."
-                : Shell.Game.IsLocalFriendGame
-                    ? "Партия сохранится — вы сможете продолжить её позже, выбрав тот же размер доски."
-                    : "Партия сохранится — вы сможете продолжить её позже, выбрав те же размер доски и сложность.";
+            _gameExitText.Text = Shell.Game.HasLoadedSgfTree
+                ? "Эта партия не сохранится: она загружена из файла."
+                : !Shell.Game.CanSaveActiveGame
+                    ? "Партия ещё не начата — сохранять нечего."
+                    : Shell.Game.IsLocalFriendGame
+                        ? "Партия сохранится — вы сможете продолжить её позже, выбрав тот же размер доски."
+                        : "Партия сохранится — вы сможете продолжить её позже, выбрав те же размер доски и сложность.";
         }
 
         _gameExitFocus.Show(_gameExitOverlay, this.FindControl<Button>("GameExitCancelButton"));
@@ -777,6 +779,14 @@ public sealed partial class ShellView : UserControl
     internal Task ExitGameAndReturnHomeAsync()
     {
         HideGameExitConfirm();
+
+        if (IsNetworkContextActive)
+        {
+            // Сеть выходит только своим подтверждением и не трогает снимок локальной партии.
+            ShowNetworkLeaveConfirm();
+
+            return Task.CompletedTask;
+        }
 
         var saved = Shell.Game.SaveAndStopActiveGame();
 
@@ -915,6 +925,13 @@ public sealed partial class ShellView : UserControl
 
         try
         {
+            if (IsNetworkContextActive)
+            {
+                // В сетевой партии или лобби настройка ИИ не стартует: снимок и настройки
+                // не читаются и не перезаписываются, пока сеть не закрыта своим выходом.
+                return;
+            }
+
             var snapshot = Shell.ActiveGame?.Load();
             var resumed = false;
 
@@ -924,7 +941,7 @@ public sealed partial class ShellView : UserControl
                 {
                     var choice = await AskContinueGameAsync(snapshot).ConfigureAwait(true);
 
-                    if (version != _aiSetupStartVersion)
+                    if (version != _aiSetupStartVersion || IsNetworkContextActive)
                     {
                         return;
                     }
@@ -946,7 +963,7 @@ public sealed partial class ShellView : UserControl
 
                         if (restored.IsSuccess)
                         {
-                            if (Shell.IsAiSetupSection)
+                            if (Shell.IsAiSetupSection && !IsNetworkContextActive)
                             {
                                 SaveChosenSettings(Shell.Game.Settings);
                             }
@@ -957,19 +974,24 @@ public sealed partial class ShellView : UserControl
                         {
                             // Снимок не восстановился (например, ходы не проходят по правилам):
                             // он больше не актуален, начинаем новую партию обычным потоком.
-                            Shell.ActiveGame?.Clear();
+                            ClearActiveGameOutsideNetwork();
                         }
                     }
                     else
                     {
-                        Shell.ActiveGame?.Clear();
+                        ClearActiveGameOutsideNetwork();
                     }
                 }
                 else
                 {
                     // Другой размер или сложность: старый снимок больше не актуален.
-                    Shell.ActiveGame?.Clear();
+                    ClearActiveGameOutsideNetwork();
                 }
+            }
+
+            if (IsNetworkContextActive)
+            {
+                return;
             }
 
             if (!resumed)
@@ -992,7 +1014,7 @@ public sealed partial class ShellView : UserControl
 
                 // Пока настройки применялись и считался первый ход, игрок мог нажать «Назад»/Esc:
                 // тогда старт отменён — не сохраняем выбор и не показываем доску.
-                if (version != _aiSetupStartVersion)
+                if (version != _aiSetupStartVersion || IsNetworkContextActive)
                 {
                     return;
                 }
@@ -1040,6 +1062,11 @@ public sealed partial class ShellView : UserControl
     /// </remarks>
     internal async Task StartFriendGameFromSetupAsync()
     {
+        if (IsNetworkContextActive)
+        {
+            return;
+        }
+
         var version = ++_aiSetupStartVersion;
         _aiSetupStarting = true;
 
@@ -1053,7 +1080,7 @@ public sealed partial class ShellView : UserControl
                 {
                     var choice = await AskContinueGameAsync(snapshot).ConfigureAwait(true);
 
-                    if (version != _aiSetupStartVersion)
+                    if (version != _aiSetupStartVersion || IsNetworkContextActive)
                     {
                         return;
                     }
@@ -1067,7 +1094,7 @@ public sealed partial class ShellView : UserControl
                     {
                         var restored = await Shell.Game.RestoreActiveGameAsync(snapshot, Shell.Game.Settings).ConfigureAwait(true);
 
-                        if (version != _aiSetupStartVersion)
+                        if (version != _aiSetupStartVersion || IsNetworkContextActive)
                         {
                             return;
                         }
@@ -1079,17 +1106,22 @@ public sealed partial class ShellView : UserControl
                             return;
                         }
 
-                        Shell.ActiveGame?.Clear();
+                        ClearActiveGameOutsideNetwork();
                     }
                     else
                     {
-                        Shell.ActiveGame?.Clear();
+                        ClearActiveGameOutsideNetwork();
                     }
                 }
                 else
                 {
-                    Shell.ActiveGame?.Clear();
+                    ClearActiveGameOutsideNetwork();
                 }
+            }
+
+            if (IsNetworkContextActive)
+            {
+                return;
             }
 
             Shell.Game.StartFriendGame();
@@ -1125,12 +1157,35 @@ public sealed partial class ShellView : UserControl
         DismissContinueGame();
     }
 
+    /// <summary>Сетевая партия или открытое сетевое лобби владеют игрой прямо сейчас.</summary>
+    /// <remarks>
+    /// В этом состоянии снимок незавершённой локальной партии и файл настроек партии не читаются
+    /// и не меняются: сетевой старт и выход идут своим путём, а локальный старт из настройки
+    /// не должен затирать чужие данные в фоне.
+    /// </remarks>
+    private bool IsNetworkContextActive => Shell.Game.IsNetworkGame || _networkOverlay?.IsVisible == true;
+
+    /// <summary>Удаляет снимок, только когда игра не во власти сети.</summary>
+    private void ClearActiveGameOutsideNetwork()
+    {
+        if (!IsNetworkContextActive)
+        {
+            Shell.ActiveGame?.Clear();
+        }
+    }
+
     /// <summary>Сохраняет выбранные настройки и показывает причину отказа, если запись не удалась.</summary>
     /// <param name="chosen">Выбранные настройки партии.</param>
     /// <returns><c>true</c>, если файл настроек записан.</returns>
     private bool SaveChosenSettings(AppSettings chosen)
     {
         ArgumentNullException.ThrowIfNull(chosen);
+
+        if (IsNetworkContextActive)
+        {
+            // Сетевой сценарий не перезаписывает файл настроек локальной партии.
+            return false;
+        }
 
         var saved = SaveSettings(chosen);
 
@@ -1220,6 +1275,15 @@ public sealed partial class ShellView : UserControl
     {
         _ = sender;
         _ = e;
+
+        if (Shell.IsGameSection && Shell.Game.IsNetworkGame)
+        {
+            // «←» в сетевой партии — тот же путь, что Esc и системная «Назад»: спрашиваем
+            // подтверждение выхода из сети, а не уводим на главную и не трогаем снимок.
+            ShowNetworkLeaveConfirm();
+
+            return;
+        }
 
         if (Shell.IsGameSection && Shell.Game.NeedsExitConfirmation)
         {

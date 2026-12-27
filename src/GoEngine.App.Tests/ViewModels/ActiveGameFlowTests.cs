@@ -160,6 +160,137 @@ public sealed class ActiveGameFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Стрелка_Назад_В_Сетевой_Партии_Показывает_Подтверждение_Выхода_Из_Сети_И_Не_Трогает_Снимок()
+    {
+        var (view, shell, game, store) = Create(new FakeTime());
+        Assert.True(store.Save(Snapshot(GameMode.AI, 9, "20 кю", ["ee"])).IsSuccess);
+        var before = File.ReadAllText(ActivePath);
+        var client = new FakeNetworkClient();
+        var started = game.StartNetworkGuest(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.White, 1, 90_000));
+        Assert.True(started.IsSuccess, started.Error);
+        shell.ShowGame();
+
+        Click(view.GameArea!.FindControl<Button>("BackToHomeButton")!);
+
+        Assert.True(view.IsNetworkLeaveConfirmShown, "«←» в сети не спросил подтверждение выхода из сети");
+        Assert.False(view.IsGameExitConfirmShown);
+        Assert.True(shell.IsGameSection, "«←» в сети увёл на главную без выхода из сети");
+        Assert.True(shell.Game.IsNetworkGame);
+        Assert.Equal(before, File.ReadAllText(ActivePath));
+
+        Click(view.FindControl<Button>("NetworkLeaveCancelButton")!);
+
+        Assert.False(view.IsNetworkLeaveConfirmShown);
+        Assert.True(shell.IsGameSection, "после отмены выхода из сети игрок ушёл с экрана партии");
+        Assert.True(shell.Game.IsNetworkGame, "после отмены сетевая партия закрылась");
+        Assert.False(client.Left);
+        Assert.Equal(before, File.ReadAllText(ActivePath));
+
+        Click(view.GameArea!.FindControl<Button>("BackToHomeButton")!);
+        Assert.True(view.IsNetworkLeaveConfirmShown);
+        await view.LeaveNetworkAndReturnHomeAsync();
+
+        Assert.True(shell.IsHomeSection);
+        Assert.False(shell.Game.IsNetworkGame);
+        Assert.Equal(before, File.ReadAllText(ActivePath));
+    }
+
+    [Fact]
+    public async Task Сетевой_Старт_Из_Настройки_Не_Читает_И_Не_Удаляет_Снимок_И_Не_Пишет_Настройки()
+    {
+        var (view, shell, game, store) = Create(new FakeTime());
+        Assert.True(store.Save(Snapshot(GameMode.AI, 9, "20 кю", ["ee"])).IsSuccess);
+        var before = File.ReadAllText(ActivePath);
+        var saved = 0;
+        view.SaveSettings = _ =>
+        {
+            saved++;
+            return Result.Ok();
+        };
+        var client = new FakeNetworkClient();
+        var started = game.StartNetworkGuest(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.White, 1, 90_000));
+        Assert.True(started.IsSuccess, started.Error);
+        shell.ShowGame();
+
+        var start = view.StartGameFromSetupAsync(game.Settings, 0);
+
+        Assert.True(start.IsCompleted, "старт из настройки во время сети повис");
+        Assert.False(view.IsContinueGameConfirmShown, "во время сети показано предложение продолжить локальную партию");
+        Assert.Equal(before, File.ReadAllText(ActivePath));
+        Assert.Equal(0, saved);
+        Assert.True(game.IsNetworkGame);
+        Assert.True(shell.IsGameSection);
+
+        await view.LeaveNetworkAndReturnHomeAsync();
+
+        Assert.Equal(before, File.ReadAllText(ActivePath));
+        Assert.Equal(0, saved);
+    }
+
+    [Fact]
+    public async Task Сетевой_Старт_Из_Настройки_Не_Читает_Повреждённый_Снимок()
+    {
+        var (view, shell, game, _) = Create(new FakeTime());
+        _ = Directory.CreateDirectory(_directory);
+        File.WriteAllText(ActivePath, "это не json");
+        var client = new FakeNetworkClient();
+        var started = game.StartNetworkGuest(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.White, 1, 90_000));
+        Assert.True(started.IsSuccess, started.Error);
+        shell.ShowGame();
+
+        var start = view.StartGameFromSetupAsync(game.Settings, 0);
+
+        Assert.True(start.IsCompleted);
+        Assert.Equal("это не json", File.ReadAllText(ActivePath));
+        Assert.False(File.Exists(ActivePath + ".corrupt"), "сетевой старт читал снимок и создал .corrupt");
+        Assert.True(game.IsNetworkGame);
+
+        await view.LeaveNetworkAndReturnHomeAsync();
+
+        Assert.Equal("это не json", File.ReadAllText(ActivePath));
+        Assert.False(File.Exists(ActivePath + ".corrupt"));
+    }
+
+    [Fact]
+    public void Партия_Из_Sgf_С_Форой_Не_Сохраняется_И_Не_Предлагается_Продолжить()
+    {
+        var (view, shell, game, store) = Create(new FakeTime());
+        Assert.True(store.Save(Snapshot(GameMode.AI, 9, "20 кю", ["ee"])).IsSuccess);
+        shell.ShowGame();
+        var tree = SgfReader.ReadTree("(;GM[1]FF[4]SZ[9]HA[2]AB[cc][gg]PL[W];W[aa];B[bb])").Value!;
+        var loaded = game.LoadGame(tree);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.True(game.HasLoadedSgfTree);
+        Assert.False(game.CanSaveActiveGame);
+        Assert.Null(store.Load());
+
+        Assert.True(view.HandleBack());
+
+        Assert.True(view.IsGameExitConfirmShown, "для партии из SGF не показано подтверждение выхода");
+        var text = view.FindControl<TextBlock>("GameExitText")!.Text ?? string.Empty;
+        Assert.Contains("не сохранится", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Партия сохранится", text, StringComparison.Ordinal);
+        Assert.True(game.SaveActiveGame().IsSuccess);
+
+        Click(view.FindControl<Button>("GameExitConfirmButton")!);
+
+        Assert.True(shell.IsHomeSection);
+        Assert.Null(store.Load());
+
+        // «Продолжить партию?» после такой партии не предлагается.
+        OpenSetup(view);
+        Click(view.AiSetupArea!.FindControl<Button>("StartButton")!);
+        Assert.False(view.IsContinueGameConfirmShown, "после партии из SGF предложено продолжить");
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
     public async Task Сетевая_Партия_Спрашивает_Прежним_Подтверждением_И_Не_Трогает_Снимок()
     {
         var (view, shell, game, store) = Create(new FakeTime());

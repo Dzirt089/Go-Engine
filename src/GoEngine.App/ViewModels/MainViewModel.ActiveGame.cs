@@ -27,9 +27,16 @@ public sealed partial class MainViewModel
         !_networkMode && _gameStarted && _game.Status == GameStatus.InProgress && !IsColorDrawActive;
 
     /// <summary>В партии есть что сохранить для продолжения.</summary>
-    /// <remarks>Пустой снимок (партия только начата, ходов нет) не пишется.</remarks>
+    /// <remarks>
+    /// Пустой снимок (партия только начата, ходов нет) не пишется. Партия, загруженная из SGF,
+    /// тоже не сохраняется снимком: он хранит только ходы, и восстановление с пустой доски
+    /// потеряло бы фору, начальную расстановку и очередь хода из корня дерева.
+    /// </remarks>
     public bool CanSaveActiveGame =>
-        !_networkMode && _game.Status == GameStatus.InProgress && _game.Moves.Count > 0;
+        !_networkMode
+        && _loadedRootProperties is null
+        && _game.Status == GameStatus.InProgress
+        && _game.Moves.Count > 0;
 
     /// <summary>Сохраняет снимок незавершённой локальной партии, если есть что сохранить.</summary>
     /// <returns>Успех или причина отказа словами.</returns>
@@ -60,7 +67,17 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Удаляет сохранённый снимок незавершённой партии.</summary>
-    public void ClearActiveGame() => _ = _activeGameStore?.Clear();
+    /// <remarks>Сеть снимок не трогает: даже загрузка SGF во время сетевой партии уже отклонена,
+    /// а случайный вызов очистки не должен удалять чужой локальный снимок.</remarks>
+    public void ClearActiveGame()
+    {
+        if (_networkMode)
+        {
+            return;
+        }
+
+        _ = _activeGameStore?.Clear();
+    }
 
     /// <summary>Восстанавливает партию из снимка и продолжает её.</summary>
     /// <param name="snapshot">Снимок незавершённой партии.</param>
