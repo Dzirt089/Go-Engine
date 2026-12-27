@@ -302,7 +302,7 @@ public sealed partial class MainViewModel : IDisposable
         var sent = await host.SendTurnStateAsync(_networkRemainingMs, paused: false, cancellationToken).ConfigureAwait(true);
         if (!sent.IsSuccess)
         {
-            _networkError = sent.Error;
+            SetNetworkError(sent.Error, "network.turn_state");
             NotifyAll();
         }
 
@@ -583,7 +583,7 @@ public sealed partial class MainViewModel : IDisposable
         if (!sent.IsSuccess)
         {
             _networkAwaitingConfirmation = false;
-            _networkError = sent.Error;
+            SetNetworkError(sent.Error, "network.move");
             NotifyAll();
             return false;
         }
@@ -619,7 +619,7 @@ public sealed partial class MainViewModel : IDisposable
         var sent = await host.SendMoveAppliedAsync(move, autoPass, _game.MoveNumber, remaining, CancellationToken.None).ConfigureAwait(true);
         if (!sent.IsSuccess)
         {
-            _networkError = sent.Error;
+            SetNetworkError(sent.Error, "network.move");
         }
 
         NotifyAll();
@@ -900,7 +900,7 @@ public sealed partial class MainViewModel : IDisposable
             CancellationToken.None).ConfigureAwait(true);
         if (!sent.IsSuccess)
         {
-            _networkError = sent.Error;
+            SetNetworkError(sent.Error, "network.sync");
             NotifyAll();
         }
     }
@@ -1052,11 +1052,9 @@ public sealed partial class MainViewModel : IDisposable
         }
 
         var code = NetworkText.Sanitize(error.Code);
-        var message = NetworkText.Sanitize(error.Message);
-        if (string.IsNullOrWhiteSpace(message))
-        {
-            message = "Сетевая ошибка.";
-        }
+        var original = NetworkText.Sanitize(error.Message);
+        var message = NetworkErrorText.ForMessage(original, code);
+        var logMessage = string.IsNullOrWhiteSpace(original) ? message : original;
 
         // Обрыв во время розыгрыша: ожидания цвета больше не нужны, оверлей закрывается,
         // а терминальное сообщение остаётся тем, что пришло первым (F3).
@@ -1065,7 +1063,7 @@ public sealed partial class MainViewModel : IDisposable
         if (error.Code == LanErrorCodes.MoveRejected)
         {
             // Отклонённый ход — не потеря связи: гость остаётся в партии и может сходить снова.
-            AppLogMessages.NetworkError(_log, code, message);
+            AppLogMessages.NetworkError(_log, code, logMessage);
             _networkAwaitingConfirmation = false;
             NotifyAll();
             return;
@@ -1084,7 +1082,7 @@ public sealed partial class MainViewModel : IDisposable
 
         // Любая другая сетевая ошибка не имеет осмысленного «продолжить ждать»: таймер
         // остался бы замершим навсегда, а баннер показывал «0 с» (M1 ревью P4).
-        AppLogMessages.NetworkError(_log, code, message);
+        AppLogMessages.NetworkError(_log, code, logMessage);
         _networkError = message;
         _networkFinished = true;
         _networkAwaitingConfirmation = false;
@@ -1102,11 +1100,13 @@ public sealed partial class MainViewModel : IDisposable
         // 60-секундный срок) не должен превращать настоящий итог в «Партия прервана» (B1).
         // Розыгрыш цвета в этот момент уже не нужен: отменяем ожидания (F3).
         CancelColorDraw();
+        var original = NetworkText.Sanitize(message);
+        var playerMessage = NetworkErrorText.ForMessage(original);
         var alreadyFinished = _game.Status != GameStatus.InProgress || HasOutcome;
         var host = _networkHost;
         if (host is not null && !alreadyFinished)
         {
-            _ = await host.SendErrorAsync(LanErrorCodes.Stalled, message, CancellationToken.None).ConfigureAwait(true);
+            _ = await host.SendErrorAsync(LanErrorCodes.Stalled, playerMessage, CancellationToken.None).ConfigureAwait(true);
         }
 
         await StopNetworkSessionsAsync().ConfigureAwait(true);
@@ -1122,10 +1122,10 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
-        _networkError = message;
-        _networkTerminalMessage = message;
+        _networkError = playerMessage;
+        _networkTerminalMessage = playerMessage;
         _clock.Stop();
-        AppLogMessages.NetworkError(_log, LanErrorCodes.Stalled, message);
+        AppLogMessages.NetworkError(_log, LanErrorCodes.Stalled, original);
         NotifyAll();
     }
 
@@ -1605,24 +1605,25 @@ public sealed partial class MainViewModel : IDisposable
             return;
         }
 
-        var safeMessage = NetworkText.Sanitize(message);
+        var original = NetworkText.Sanitize(message);
+        var playerMessage = NetworkErrorText.ForMessage(original);
 
         // Гость не должен остаться с оверлеем без объяснения: шлём ему ту же причину (F4).
         if (_networkHost is { } host)
         {
             _ = RunNetworkTaskAsync(async () =>
             {
-                await host.SendErrorAsync(LanErrorCodes.ProtocolError, safeMessage, CancellationToken.None).ConfigureAwait(true);
+                await host.SendErrorAsync(LanErrorCodes.ProtocolError, playerMessage, CancellationToken.None).ConfigureAwait(true);
             });
         }
 
         // Прерывание розыгрыша — терминальное состояние: партию без цветов не начать.
-        AppLogMessages.NetworkError(_log, LanErrorCodes.ProtocolError, safeMessage);
-        _networkError = safeMessage;
+        AppLogMessages.NetworkError(_log, LanErrorCodes.ProtocolError, original);
+        _networkError = playerMessage;
         _networkFinished = true;
         _networkAwaitingConfirmation = false;
         _networkTimerPaused = true;
-        _networkTerminalMessage = safeMessage;
+        _networkTerminalMessage = playerMessage;
         StopReconnectCountdown();
         _clock.Stop();
         MarkHostFinished();
@@ -1674,7 +1675,7 @@ public sealed partial class MainViewModel : IDisposable
             CancellationToken.None).ConfigureAwait(true);
         if (!sent.IsSuccess)
         {
-            _networkError = sent.Error;
+            SetNetworkError(sent.Error, "network.turn_state");
             NotifyAll();
         }
     }
@@ -1948,10 +1949,26 @@ public sealed partial class MainViewModel : IDisposable
         catch (Exception exception)
         {
             // Любая ошибка сетевого обработчика не должна валить интерфейс партии:
-            // игрок увидит причину, а приложение останется живым.
-            _networkError = $"Сетевая ошибка: {NetworkText.Sanitize(exception.Message)}";
+            // игрок увидит причину, а приложение останется живым. Технические
+            // подробности — в журнал, в интерфейс — понятная русская фраза.
+            AppLogMessages.NetworkError(_log, "network.task", NetworkText.Sanitize(exception.Message));
+            _networkError = NetworkErrorText.ForException(exception, "Сетевая ошибка");
             NotifyAll();
         }
+    }
+
+    /// <summary>Показывает сетевую ошибку по-русски, а исходный текст пишет в журнал.</summary>
+    /// <param name="message">Исходное сообщение ошибки (может быть техническим).</param>
+    /// <param name="code">Код сетевой ошибки для журнала.</param>
+    private void SetNetworkError(string? message, string code)
+    {
+        var original = NetworkText.Sanitize(message);
+        if (original.Length > 0)
+        {
+            AppLogMessages.NetworkError(_log, code, original);
+        }
+
+        _networkError = NetworkErrorText.ForMessage(original, code);
     }
 
     /// <summary>Освобождает таймеры и ожидание переподключения.</summary>

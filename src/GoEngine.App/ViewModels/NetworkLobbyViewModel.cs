@@ -337,7 +337,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             if (!result.IsSuccess)
             {
                 AppLogMessages.NetworkRoomCreateFailed(Log, NetworkText.Sanitize(result.Error));
-                SetError(result.Error);
+                SetError(NetworkErrorText.ForMessage(result.Error));
                 StartWatcher();
                 return;
             }
@@ -353,6 +353,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             _hosting = true;
             published = true;
             _hostRoomText = RoomCodeLabel(result.Value!.RoomNumber);
+            SetError(null);
             SetStatus("Комната создана. Ждём друга…");
             OnPropertyChanged(nameof(IsHosting));
             OnPropertyChanged(nameof(HostRoomText));
@@ -365,7 +366,8 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (Exception exception)
         {
             // Любая ошибка создания комнаты остаётся в лобби: игрок видит причину и может повторить.
-            SetError($"Не удалось создать комнату: {NetworkText.Sanitize(exception.Message)}");
+            AppLogMessages.NetworkRoomCreateFailed(Log, NetworkText.Sanitize(exception.Message));
+            SetError(NetworkErrorText.ForException(exception, "Не удалось создать комнату"));
         }
         finally
         {
@@ -400,12 +402,13 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         _busy = true;
         _joinRequestVisible = false;
         OnPropertyChanged(nameof(IsJoinRequestVisible));
+        SetError(null);
         SetStatus("Пустили гостя. Начинаем…");
         var komi = Komi.For(ToBoardSize(SelectedBoardSize)).Value;
         var result = await host.AcceptGuestAsync(_guestColor, komi, CancellationToken.None).ConfigureAwait(true);
         if (!result.IsSuccess)
         {
-            SetError(result.Error);
+            SetError(NetworkErrorText.ForMessage(result.Error));
         }
 
         _busy = false;
@@ -424,11 +427,12 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
 
         _joinRequestVisible = false;
         OnPropertyChanged(nameof(IsJoinRequestVisible));
+        SetError(null);
         SetStatus("Ждём другого гостя…");
         var result = await host.RejectGuestAsync("Хозяин не пустил в комнату.", CancellationToken.None).ConfigureAwait(true);
         if (!result.IsSuccess)
         {
-            SetError(result.Error);
+            SetError(NetworkErrorText.ForMessage(result.Error));
         }
     }
 
@@ -448,6 +452,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         OnPropertyChanged(nameof(IsHosting));
         OnPropertyChanged(nameof(IsJoinRequestVisible));
         NotifyHostManualInfo();
+        SetError(null);
         SetStatus(_roomsView.Count > 0 ? "Комната отменена. Выбери комнату друга." : "Комната отменена. Можно создать новую.");
 
         host.GuestJoinRequested -= OnGuestJoinRequested;
@@ -496,7 +501,8 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             var result = await client.JoinAsync(room.Room, SelectedAvatarId, lifetime.Token).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
-                SetError(result.Error);
+                AppLogMessages.NetworkError(Log, "network.join", NetworkText.Sanitize(result.Error));
+                SetError(NetworkErrorText.ForMessage(result.Error));
                 StartWatcher();
                 return;
             }
@@ -509,7 +515,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             var gameResult = _game.StartNetworkGuestWithColorDraw(client, started);
             if (!gameResult.IsSuccess)
             {
-                SetError(gameResult.Error);
+                SetError(NetworkErrorText.ForMessage(gameResult.Error));
                 StartWatcher();
                 return;
             }
@@ -525,7 +531,8 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (Exception exception)
         {
             // Любая ошибка подключения остаётся в лобби: игрок видит причину и может выбрать другую комнату.
-            SetError($"Не удалось подключиться: {exception.Message}");
+            AppLogMessages.NetworkError(Log, "network.join", NetworkText.Sanitize(exception.Message));
+            SetError(NetworkErrorText.ForException(exception, "Не удалось подключиться"));
             StartWatcher();
         }
         finally
@@ -654,7 +661,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         var started = RoomWatcher.Start(_options);
         if (!started.IsSuccess)
         {
-            SetError(started.Error);
+            SetError(NetworkErrorText.ForMessage(started.Error));
             return;
         }
 
@@ -736,6 +743,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             _guestRequestText = GuestRequestLabel(guest);
             _guestAvatarText = guest.Initial;
             _joinRequestVisible = true;
+            SetError(null);
             SetStatus($"{_guestRequestText} Пустить?");
             OnPropertyChanged(nameof(IsJoinRequestVisible));
             OnPropertyChanged(nameof(GuestRequestText));
@@ -765,6 +773,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             OnPropertyChanged(nameof(ColorDrawText));
             OnPropertyChanged(nameof(GuestRequestText));
             OnPropertyChanged(nameof(GuestAvatarText));
+            SetError(null);
             SetStatus("Гость закрыл соединение. Ждём другого.");
         });
 
@@ -777,7 +786,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             var code = NetworkText.Sanitize(e.Code);
             var message = NetworkText.Sanitize(e.Message);
             AppLogMessages.NetworkError(Log, code, message);
-            SetError(message);
+            SetError(NetworkErrorText.ForMessage(message, code));
         });
 
     private void OnClientFailed(object? sender, LanErrorEventArgs e) =>
@@ -786,7 +795,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
             var code = NetworkText.Sanitize(e.Code);
             var message = NetworkText.Sanitize(e.Message);
             AppLogMessages.NetworkError(Log, code, message);
-            SetError(message);
+            SetError(NetworkErrorText.ForMessage(message, code));
         });
 
     private async Task StartHostGameAsync()
@@ -798,6 +807,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         }
 
         _busy = true;
+        SetError(null);
         SetStatus("Гость подключён. Начинаем…");
         var komi = Komi.For(ToBoardSize(SelectedBoardSize)).Value;
         var result = _game.StartNetworkHostWithColorDraw(
@@ -810,7 +820,7 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         OnPropertyChanged(nameof(IsBusy));
         if (!result.IsSuccess)
         {
-            SetError(result.Error);
+            SetError(NetworkErrorText.ForMessage(result.Error));
             return;
         }
 
@@ -881,7 +891,8 @@ public sealed class NetworkLobbyViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (Exception exception)
         {
             // Ошибка сети не должна ронять экран: покажем причину и останемся в лобби.
-            SetError($"Сетевая ошибка: {exception.Message}");
+            AppLogMessages.NetworkError(Log, "network.lobby", NetworkText.Sanitize(exception.Message));
+            SetError(NetworkErrorText.ForException(exception, "Сетевая ошибка"));
         }
     }
 

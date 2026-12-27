@@ -736,6 +736,46 @@ public sealed class MainViewModelNetworkTests
         Assert.Equal(new Point(4, 4), request.Move.Point);
     }
 
+    [Fact]
+    public void Английская_Ошибка_Гостя_Показывается_По_Русски()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var client = new FakeNetworkClient();
+        _ = model.StartNetworkGuest(
+            client,
+            new GuestSessionStarted("0123456789abcdef0123456789abcdef", 9, 5.5, StoneColor.Black, 1, 90_000));
+
+        client.RaiseFailed(new LanErrorEventArgs(
+            LanErrorCodes.ConnectionLost,
+            "Не удалось подключить гостя: Received an unexpected EOF or 0 bytes from the transport stream."));
+
+        Assert.True(model.IsNetworkTerminal);
+        Assert.Contains("соединение прервано", model.NetworkBannerText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("соединение прервано", model.NetworkStatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("EOF", model.NetworkBannerText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Received", model.NetworkStatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("transport", model.NetworkStatusText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Английская_Ошибка_Хозяина_Показывается_По_Русски()
+    {
+        var time = new FakeTimeProvider();
+        using var model = CreateModel(time, Options(time));
+        var host = new FakeNetworkHost();
+        _ = await model.StartNetworkHostAsync(host, 9, 5.5, StoneColor.Black, 1, Cancel);
+
+        host.RaiseFailed(new LanErrorEventArgs(
+            LanErrorCodes.ConnectionLost,
+            "Не удалось подключить гостя: Received an unexpected EOF or 0 bytes from the transport stream."));
+
+        Assert.True(model.IsNetworkTerminal);
+        Assert.Contains("соединение прервано", model.NetworkStatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("EOF", model.NetworkStatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Received", model.NetworkBannerText, StringComparison.Ordinal);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
         ArgumentNullException.ThrowIfNull(condition);

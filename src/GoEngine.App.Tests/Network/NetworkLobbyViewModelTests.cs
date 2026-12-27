@@ -398,6 +398,85 @@ public sealed class NetworkLobbyViewModelTests
     }
 
     [Fact]
+    public async Task Новая_Заявка_Гостя_Сбрасывает_Старую_Ошибку_Лобби()
+    {
+        // Регрессия UI/UX задачи 6: после неудачной попытки красная ошибка висела рядом
+        // с новой актуальной заявкой «…просится в комнату».
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 },
+            startHostingAsync: (_, _, _, _, _) =>
+                Task.FromResult(Result<RoomInfo>.Fail("Не удалось подготовить TLS-сертификат: Отказано в доступе.")));
+        await lobby.CreateRoomAsync();
+        Assert.NotNull(lobby.ErrorText);
+
+        lobby.OnGuestJoinRequested(null, new GuestJoinRequestEventArgs(1, "127.0.0.1"));
+
+        Assert.Null(lobby.ErrorText);
+        Assert.True(lobby.IsJoinRequestVisible);
+        Assert.Contains("просится", lobby.GuestRequestText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ошибка_Создания_Комнаты_Показывается_По_Русски_Без_Технических_Деталей()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 },
+            startHostingAsync: (_, _, _, _, _) =>
+                Task.FromResult(Result<RoomInfo>.Fail("Не удалось подготовить TLS-сертификат: Отказано в доступе.")));
+
+        await lobby.CreateRoomAsync();
+
+        Assert.NotNull(lobby.ErrorText);
+        Assert.Equal(NetworkErrorText.CertificateFailed, lobby.ErrorText);
+        Assert.DoesNotContain("TLS", lobby.ErrorText!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Отказано в доступе", lobby.ErrorText!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Исключение_Создания_Комнаты_Показывается_По_Русски()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new FakeTimeProvider();
+        using var game = new MainViewModel(
+            AppSettings.Default,
+            new Random(7),
+            time: time,
+            networkOptions: new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 });
+        await using var lobby = new NetworkLobbyViewModel(
+            game,
+            new Random(TestViewModel.Seed),
+            new MultiplayerOptions { TimeProvider = time, DiscoveryPort = 0 },
+            startHostingAsync: (_, _, _, _, _) =>
+                Task.FromException<Result<RoomInfo>>(new System.Net.Sockets.SocketException(
+                    (int)System.Net.Sockets.SocketError.ConnectionRefused)));
+
+        await lobby.CreateRoomAsync();
+
+        Assert.NotNull(lobby.ErrorText);
+        Assert.Contains("соединение отклонено", lobby.ErrorText!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SocketException", lobby.ErrorText!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Connection", lobby.ErrorText!, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ручной_Выбор_Зверя_Сохраняется()
     {
         var time = new FakeTimeProvider();

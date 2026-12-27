@@ -17,6 +17,13 @@
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
 
+    <!-- Debug-сборка Android по умолчанию включает Fast Deployment: сборки не встраиваются
+         в APK, и установленный вручную `dotnet publish -c Debug` APK падает при старте
+         «No assemblies found … Fast Deployment» (находка UI/UX задачи 6, см. T-085-report).
+         Встраиваем сборки и в Debug, чтобы ручной прогон получал запускаемый APK; Release
+         и так встраивает сборки, явное значение его не меняет. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+
     <!-- Предупреждения своего кода — ошибки, как во всех проектах (backend.md §4).
          Исключение только для известного SDK-предупреждения XA1006 о targetSdkVersion из
          старого манифеста (T-085-report): новые предупреждения SDK не подавляем вслепую —
