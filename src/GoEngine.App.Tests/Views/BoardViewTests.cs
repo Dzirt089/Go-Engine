@@ -1815,11 +1815,11 @@ public sealed class BoardViewTests
         var mobileColors = view.FindControl<TextBlock>("MobileColorsText")!;
 
         Assert.True(turnColors.IsVisible);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", turnColors.Text);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", turnColors.Text);
         Assert.Equal(model.SidesColorFullText, turnColors.Text);
         Assert.True(mobileColors.IsVisible);
         Assert.Equal(model.SidesColorFullText, mobileColors.Text);
-        Assert.Equal("Вы ● · ИИ ○", model.SidesColorShortText);
+        Assert.Equal("Вы: Ч · ИИ: Б", model.SidesColorShortText);
         Assert.Contains(model.SidesColorShortText, model.TopMetaText, StringComparison.Ordinal);
     }
 

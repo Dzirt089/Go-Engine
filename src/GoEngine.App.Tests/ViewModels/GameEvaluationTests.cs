@@ -128,6 +128,110 @@ public sealed class GameEvaluationTests : IDisposable
     }
 
     [Fact]
+    public async Task Устаревший_результат_цены_хода_не_попадает_в_новую_партию()
+    {
+        using var evaluator = new DelayedCostEvaluator();
+        var model = CreateModel(evaluator);
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+        Assert.True(model.PlayMove(new Point(4, 4)));
+        await evaluator.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+        var oldTask = model.ActiveGameEvaluationTask;
+        Assert.NotNull(oldTask);
+        Assert.Equal(string.Empty, model.MoveCostText);
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+        Assert.Equal(string.Empty, model.MoveCostText);
+        Assert.Equal("—", model.DetailsMoveCostText);
+
+        evaluator.Release();
+        await oldTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(string.Empty, model.MoveCostText);
+        Assert.Equal("—", model.DetailsMoveCostText);
+        Assert.StartsWith("Оценка: 50% за чёрных", model.GameEvaluationText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Подсказка_во_время_хода_ИИ_ждёт_ответа_и_показывается_после_него()
+    {
+        using var evaluator = new ControllableEvaluator();
+        var model = CreateModel(evaluator, level: DifficultyLevel.Dan5);
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+        evaluator.Hold();
+
+        var turn = model.PlayMoveAsync(new Point(4, 4));
+        await evaluator.Blocked.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(model.IsThinking, "ИИ не думает во время проверки подсказки");
+        var taskBeforeHint = model.ActiveGameEvaluationTask;
+        model.ToggleHint();
+
+        Assert.False(model.IsHintShown);
+        Assert.Null(model.HintPoint);
+        Assert.Equal("Ищу подсказку…", model.HintText);
+        Assert.Same(taskBeforeHint, model.ActiveGameEvaluationTask);
+
+        evaluator.Release();
+        Assert.True(await turn.WaitAsync(TimeSpan.FromSeconds(10)), "ход ИИ не завершился");
+        await AwaitEvaluationAsync(model);
+
+        Assert.True(model.IsHintShown, "подсказка не показалась после хода ИИ");
+        Assert.NotNull(model.HintPoint);
+        Assert.StartsWith("Подсказка: ", model.HintText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ошибка_подписчика_не_роняет_обновление_оценки()
+    {
+        using var evaluator = new GatedEvaluator();
+        var logger = new RecordingLogger();
+        var model = CreateModel(evaluator, logger: logger);
+
+        model.StartGame();
+        await evaluator.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var armed = 0;
+        var propertyFailures = 0;
+        var stateFailures = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (Volatile.Read(ref armed) == 1
+                && args.PropertyName == nameof(MainViewModel.GameEvaluationText))
+            {
+                Interlocked.Increment(ref propertyFailures);
+                throw new InvalidOperationException("сбой подписчика свойства");
+            }
+        };
+        model.StateChanged += (_, _) =>
+        {
+            if (Volatile.Read(ref armed) == 1)
+            {
+                Interlocked.Increment(ref stateFailures);
+                throw new InvalidOperationException("сбой подписчика состояния");
+            }
+        };
+
+        Volatile.Write(ref armed, 1);
+        evaluator.Release();
+        await AwaitEvaluationAsync(model);
+
+        Assert.True(propertyFailures > 0, "подписчик свойства не получил уведомление");
+        Assert.True(stateFailures > 0, "подписчик состояния не получил уведомление");
+        Assert.Equal("Оценка: 50% за чёрных · лучший ход E5", model.GameEvaluationText);
+        Assert.True(
+            logger.Entries.Count(entry => entry.Level == LogLevel.Warning
+                && entry.Message.Contains("подписчика", StringComparison.Ordinal)
+                && entry.Message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal)) >= 2,
+            "в логе нет предупреждений о сбоях подписчиков: "
+            + string.Join(" | ", logger.Entries.Select(entry => $"{entry.Level}: {entry.Message}")));
+    }
+
+    [Fact]
     public async Task Уход_с_экрана_партии_отменяет_расчёт_и_освобождает_CTS()
     {
         using var evaluator = new GatedEvaluator();
@@ -519,6 +623,44 @@ public sealed class GameEvaluationTests : IDisposable
 
             return true;
         }
+    }
+
+    /// <summary>Оценщик, у которого цена хода с камнем игрока в E5 ждёт разрешения.</summary>
+    /// <remarks>
+    /// Срабатывает только на дочерней позиции после сыгранного хода (белые ходят, на доске один
+    /// чёрный камень в E5): корневая оценка старта и новой партии проходит без задержки.
+    /// </remarks>
+    private sealed class DelayedCostEvaluator : IPositionEvaluator, IDisposable
+    {
+        private readonly ManualResetEventSlim _release = new(false);
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Расчёт цены вошёл в ожидание.</summary>
+        public Task Entered => _entered.Task;
+
+        /// <summary>Разрешает расчёту цены завершиться.</summary>
+        public void Release() => _release.Set();
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = komi;
+            _ = moves;
+
+            if (toMove == StoneColor.White && board.At(new Point(4, 4)) == StoneColor.Black)
+            {
+                _ = _entered.TrySetResult();
+                _ = _release.Wait(TimeSpan.FromSeconds(10));
+            }
+
+            return Evaluation(board, 0.5, 80);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory) => true;
+
+        /// <inheritdoc />
+        public void Dispose() => _release.Dispose();
     }
 
     /// <summary>Оценщик, у которого первая оценка ждёт разрешения, а последующие отвечают сразу.</summary>

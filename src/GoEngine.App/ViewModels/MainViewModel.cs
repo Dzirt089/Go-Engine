@@ -305,7 +305,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string MoveNumber => _game.MoveNumber.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Пилюля хода в верхней полосе: «Ход 42 · Чёрные».</summary>
-    public string TurnPillText => $"Ход {MoveNumber} · {ToMove}";
+    /// <remarks>На спине жребия цвет ещё не выпал — остаётся только номер хода.</remarks>
+    public string TurnPillText => IsAiColorDrawSpin ? $"Ход {MoveNumber}" : $"Ход {MoveNumber} · {ToMove}";
 
     /// <summary>Номер хода в карточке хода: «Ход 42».</summary>
     public string TurnNumberText => $"Ход {MoveNumber}";
@@ -321,6 +322,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return "Розыгрыш цвета";
+            }
+
             if (HasOutcome)
             {
                 return Views.GameStatusLines.FinishedLine(true, Outcome);
@@ -336,10 +342,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Строка счёта чёрных в карточке счёта: «Чёрные — 4 пленных · 32 территории».</summary>
+    /// <remarks>На спине жребия счёт ещё не показывается: цвет сторон не выпал.</remarks>
     public string BlackScoreText
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return string.Empty;
+            }
+
             var score = CurrentScore;
 
             return Views.GameStatusLines.ScoreRow("Чёрные", score.BlackPrisoners, score.BlackTerritory);
@@ -347,10 +359,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Строка счёта белых в карточке счёта: «Белые — 2 пленных · 28 территории».</summary>
+    /// <remarks>На спине жребия счёт ещё не показывается: цвет сторон не выпал.</remarks>
     public string WhiteScoreText
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return string.Empty;
+            }
+
             var score = CurrentScore;
 
             return Views.GameStatusLines.ScoreRow("Белые", score.WhitePrisoners, score.WhiteTerritory);
@@ -358,16 +376,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Строка чёрных в карточке счёта выделена: сейчас ход чёрных.</summary>
-    public bool IsBlackTurnActive => !HasOutcome && IsBlackTurn;
+    public bool IsBlackTurnActive => !HasOutcome && !IsAiColorDrawSpin && IsBlackTurn;
 
     /// <summary>Строка белых в карточке счёта выделена: сейчас ход белых.</summary>
-    public bool IsWhiteTurnActive => !HasOutcome && !IsBlackTurn;
+    public bool IsWhiteTurnActive => !HasOutcome && !IsAiColorDrawSpin && !IsBlackTurn;
 
     /// <summary>Подпись параметров партии под карточкой действий: «9×9 · коми 5,5 · японская система».</summary>
     public string GameMetaText =>
         $"{BoardSizes.Label(_settings.ToBoardSize())} · коми {KomiText} · {ScoringSystemText}";
 
-    /// <summary>Короткая подпись параметров в верхней полосе: «Вы ● · ИИ ○ · Коми 5,5 · 9×9».</summary>
+    /// <summary>Короткая подпись параметров в верхней полосе: «Вы: Ч · ИИ: Б · Коми 5,5 · 9×9».</summary>
     /// <remarks>Цвета сторон добавляются только в партии с ИИ: в сети у своих подписей свой язык.</remarks>
     public string TopMetaText => ShowsSideColors
         ? $"{SidesColorShortText} · Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}"
@@ -378,6 +396,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return $"Ход {MoveNumber}";
+            }
+
             if (HasOutcome)
             {
                 // После итога победитель назван во второй строке (FinalLine): первая строка
@@ -398,6 +421,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return $"Коми {KomiText} · {BoardSizes.Label(_settings.ToBoardSize())}";
+            }
+
             if (HasOutcome)
             {
                 return Views.GameStatusLines.FinalLine(true, NeedsScoreConfirmation, Outcome, Status);
@@ -699,12 +727,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Показывать подписи цветов сторон «Вы · ИИ»: в сети свои подписи «Ты · Соперник».</summary>
     public bool ShowsSideColors => !IsNetworkGame && !IsLocalFriendGame && SideColorsRevealed;
 
-    /// <summary>Короткий чип цветов сторон для шапки: «Вы ● · ИИ ○».</summary>
+    /// <summary>Показывать цветовые индикаторы партии: камень хода, счёт и цвета очереди.</summary>
+    /// <remarks>
+    /// На спине жребия цвет ещё не выпал, и ни в шапке, ни в карточках, ни в «Подробностях» нельзя
+    /// показывать подстановочные «Чёрные/Белые»: под оверлеем остаются нейтральные строки.
+    /// На показе итога и после старта партии индикаторы показываются как обычно.
+    /// </remarks>
+    public bool ShowsColorIndicators => !IsAiColorDrawSpin;
+
+    /// <summary>Идёт первая фаза жребия перед партией с ИИ: цвета сторон ещё не выпали.</summary>
+    private bool IsAiColorDrawSpin => _aiColorDrawActive && !_aiColorDrawRevealed;
+
+    /// <summary>Короткий чип цветов сторон для шапки: «Вы: Ч · ИИ: Б».</summary>
+    /// <remarks>Слова без глифов ●/○: на Android полужирный шрифт их не рисует.</remarks>
     public string SidesColorShortText => ShowsSideColors
-        ? $"Вы {StoneGlyph(PlayerSideColor)} · ИИ {StoneGlyph(OpponentSideColor)}"
+        ? $"Вы: {ShortColorLabel(PlayerSideColor)} · ИИ: {ShortColorLabel(OpponentSideColor)}"
         : string.Empty;
 
-    /// <summary>Полная подпись цветов сторон: «Вы — ● Чёрные · ИИ — ○ Белые».</summary>
+    /// <summary>Полная подпись цветов сторон: «Вы — Чёрные · ИИ — Белые».</summary>
     public string SidesColorFullText => ShowsSideColors
         ? SidesColorLine(PlayerSideColor)
         : string.Empty;
@@ -715,17 +755,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Цвет соперника в партии с ИИ: всегда противоположный цвету игрока.</summary>
     private StoneColor OpponentSideColor => OppositeColor(PlayerSideColor);
 
-    /// <summary>Собирает полную подпись цветов сторон: «Вы — ● Чёрные · ИИ — ○ Белые».</summary>
+    /// <summary>Собирает полную подпись цветов сторон: «Вы — Чёрные · ИИ — Белые».</summary>
     /// <param name="playerColor">Цвет игрока.</param>
-    /// <returns>Подпись с камнем и названием цвета каждой стороны.</returns>
+    /// <returns>Подпись с названием цвета каждой стороны.</returns>
+    /// <remarks>Без глифов ●/○: в полужирной строке статуса Android они не прорисовываются.</remarks>
     internal static string SidesColorLine(StoneColor playerColor) =>
-        $"Вы — {StoneGlyph(playerColor)} {StoneColorLabels.Label(playerColor)} · "
-        + $"ИИ — {StoneGlyph(OppositeColor(playerColor))} {StoneColorLabels.Label(OppositeColor(playerColor))}";
+        $"Вы — {StoneColorLabels.Label(playerColor)} · ИИ — {StoneColorLabels.Label(OppositeColor(playerColor))}";
 
-    /// <summary>Символ камня цвета: ● для чёрных, ○ для белых.</summary>
+    /// <summary>Короткая буква цвета для чипа шапки: «Ч» или «Б».</summary>
     /// <param name="color">Цвет камня.</param>
-    /// <returns>Закрашенный или полый кружок.</returns>
-    private static string StoneGlyph(StoneColor color) => color == StoneColor.White ? "○" : "●";
+    /// <returns>Первая буква названия цвета.</returns>
+    private static string ShortColorLabel(StoneColor color) => color == StoneColor.White ? "Б" : "Ч";
 
     /// <summary>Противоположный цвет камня.</summary>
     /// <param name="color">Цвет камней.</param>
@@ -874,7 +914,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
-            if (NeedsScoreConfirmation)
+            if (IsAiColorDrawSpin || NeedsScoreConfirmation)
             {
                 return string.Empty;
             }
@@ -910,6 +950,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return "Розыгрыш цвета";
+            }
+
             if (NeedsScoreConfirmation)
             {
                 return $"{Views.GameStatusLines.UnfinishedMark} · Ход {MoveNumber} · {Outcome}";
@@ -990,6 +1035,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (IsAiColorDrawSpin)
+            {
+                return Array.Empty<KeyValuePair<string, string>>();
+            }
+
             var score = CurrentScore;
             var chinese = ScoringRule == Core.ScoringRule.Chinese;
             var blackPoints = chinese ? score.BlackArea : score.BlackTerritoryPoints;
@@ -3886,6 +3936,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(IsPlayerBlack),
             nameof(IsPlayerWhite),
             nameof(OpponentColor),
+            nameof(ShowsColorIndicators),
             nameof(ShowsSideColors),
             nameof(SidesColorShortText),
             nameof(SidesColorFullText),
@@ -3994,6 +4045,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="exceptionType">Тип исключения.</param>
     [LoggerMessage(EventId = 1097, Level = LogLevel.Warning, Message = "Сбой подписчика после хода соперника: {ExceptionType}")]
     private static partial void LogAiNotificationFailed(ILogger logger, string exceptionType);
+
+    /// <summary>Пишет в лог сбой подписчика при обновлении оценки: тип исключения, без стека.</summary>
+    /// <param name="logger">Логгер модели.</param>
+    /// <param name="exceptionType">Тип исключения.</param>
+    [LoggerMessage(EventId = 1100, Level = LogLevel.Warning, Message = "Сбой подписчика при обновлении оценки: {ExceptionType}")]
+    private static partial void LogGameEvaluationNotificationFailed(ILogger logger, string exceptionType);
 
     /// <summary>Неизменяемый снимок позиции для фонового расчёта хода соперника.</summary>
     /// <param name="Board">Копия доски с копией истории суперко.</param>

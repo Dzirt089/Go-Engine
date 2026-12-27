@@ -150,6 +150,7 @@ public sealed partial class BoardView : UserControl
     private readonly Border? _mobileHintPill;
     private readonly Border? _mobileStatusCard;
     private readonly TextBlock? _turnPillText;
+    private readonly Panel? _turnPillDot;
     private readonly Ellipse? _turnPillBlack;
     private readonly Ellipse? _turnPillWhite;
     private readonly TextBlock? _turnEyebrowText;
@@ -160,6 +161,7 @@ public sealed partial class BoardView : UserControl
     private readonly TextBlock? _clockChipText;
     private readonly TextBlock? _blackScoreText;
     private readonly TextBlock? _whiteScoreText;
+    private readonly Border? _scoreCard;
     private readonly Border? _blackScoreRow;
     private readonly Border? _whiteScoreRow;
     private readonly TextBlock? _mobileStatusLine;
@@ -190,6 +192,8 @@ public sealed partial class BoardView : UserControl
     private readonly Panel? _mobileBoardRow;
     private readonly StackPanel? _detailsRows;
     private readonly StackPanel? _detailsScoreRows;
+    private readonly Ellipse? _detailsStatusDot;
+    private readonly Border? _detailsScoreCard;
     private readonly Grid? _mobileActionRow;
     private readonly TextBlock? _networkOpponentText;
 
@@ -329,6 +333,7 @@ public sealed partial class BoardView : UserControl
         _mobileHintPill = this.FindControl<Border>("MobileHintPill");
         _mobileStatusCard = this.FindControl<Border>("MobileStatusCard");
         _turnPillText = this.FindControl<TextBlock>("TurnPillText");
+        _turnPillDot = this.FindControl<Panel>("TurnPillDot");
         _turnPillBlack = this.FindControl<Ellipse>("TurnPillBlack");
         _turnPillWhite = this.FindControl<Ellipse>("TurnPillWhite");
         _turnEyebrowText = this.FindControl<TextBlock>("TurnEyebrowText");
@@ -339,6 +344,7 @@ public sealed partial class BoardView : UserControl
         _clockChipText = this.FindControl<TextBlock>("ClockChipText");
         _blackScoreText = this.FindControl<TextBlock>("BlackScoreText");
         _whiteScoreText = this.FindControl<TextBlock>("WhiteScoreText");
+        _scoreCard = this.FindControl<Border>("ScoreCard");
         _blackScoreRow = this.FindControl<Border>("BlackScoreRow");
         _whiteScoreRow = this.FindControl<Border>("WhiteScoreRow");
         _mobileStatusLine = this.FindControl<TextBlock>("MobileStatusLine");
@@ -357,6 +363,8 @@ public sealed partial class BoardView : UserControl
         _mobileBoardRow = this.FindControl<Panel>("MobileBoardRow");
         _detailsRows = this.FindControl<StackPanel>("DetailsRows");
         _detailsScoreRows = this.FindControl<StackPanel>("DetailsScoreRows");
+        _detailsStatusDot = this.FindControl<Ellipse>("DetailsStatusDot");
+        _detailsScoreCard = this.FindControl<Border>("DetailsScoreCard");
         _mobileActionRow = this.FindControl<Grid>("MobileActionRow");
         _networkOpponentText = this.FindControl<TextBlock>("NetworkOpponentText");
         _resultBanner = this.FindControl<GameResultBanner>("ResultBanner");
@@ -1785,6 +1793,7 @@ public sealed partial class BoardView : UserControl
 
         var network = ViewModel.IsNetworkGame;
         var finished = ViewModel.HasOutcome;
+        var showsColorIndicators = ViewModel.ShowsColorIndicators;
 
         // Верхняя полоса и карточки панели: тексты собирает модель, вид только подставляет.
         SetText(_turnPillText, ViewModel.TurnPillText);
@@ -1801,16 +1810,37 @@ public sealed partial class BoardView : UserControl
         SetVisible(_mobileColorsText, ViewModel.ShowsSideColors);
         SetText(_mobileColorsText, ViewModel.SidesColorFullText);
 
+        // На спине жребия цвет ещё не выпал: счёт и камень хода под оверлеем не показываются.
+        if (_scoreCard is not null)
+        {
+            _scoreCard.IsVisible = showsColorIndicators;
+        }
+
+        if (_turnPillDot is not null)
+        {
+            _turnPillDot.IsVisible = showsColorIndicators;
+        }
+
+        if (_detailsStatusDot is not null)
+        {
+            _detailsStatusDot.IsVisible = showsColorIndicators;
+        }
+
+        if (_detailsScoreCard is not null)
+        {
+            _detailsScoreCard.IsVisible = showsColorIndicators;
+        }
+
         SetVisible(_clockChip, !network && !finished);
 
         if (_turnPillBlack is not null)
         {
-            _turnPillBlack.IsVisible = !finished && ViewModel.IsBlackTurn;
+            _turnPillBlack.IsVisible = !finished && showsColorIndicators && ViewModel.IsBlackTurn;
         }
 
         if (_turnPillWhite is not null)
         {
-            _turnPillWhite.IsVisible = !finished && !ViewModel.IsBlackTurn;
+            _turnPillWhite.IsVisible = !finished && showsColorIndicators && !ViewModel.IsBlackTurn;
         }
 
         if (_blackScoreRow is not null)
@@ -2224,7 +2254,8 @@ public sealed partial class BoardView : UserControl
             nameof(MainViewModel.HasLevelHint), nameof(MainViewModel.TurnPillText), nameof(MainViewModel.TurnNumberText),
             nameof(MainViewModel.TurnHeadline), nameof(MainViewModel.TurnEyebrowText), nameof(MainViewModel.TurnLineText),
             nameof(MainViewModel.PlayerColor), nameof(MainViewModel.IsPlayerBlack), nameof(MainViewModel.IsPlayerWhite),
-            nameof(MainViewModel.OpponentColor), nameof(MainViewModel.ShowsSideColors),
+            nameof(MainViewModel.OpponentColor), nameof(MainViewModel.ShowsColorIndicators),
+            nameof(MainViewModel.ShowsSideColors),
             nameof(MainViewModel.SidesColorShortText), nameof(MainViewModel.SidesColorFullText),
             nameof(MainViewModel.BlackScoreText), nameof(MainViewModel.WhiteScoreText),
             nameof(MainViewModel.IsBlackTurnActive), nameof(MainViewModel.IsWhiteTurnActive),

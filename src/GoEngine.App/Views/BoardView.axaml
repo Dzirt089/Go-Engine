@@ -230,7 +230,7 @@
                     Classes="app-chip turn-pill"
                     HorizontalAlignment="Left">
               <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
-                <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center">
+                <Panel x:Name="TurnPillDot" Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center">
                   <Ellipse x:Name="TurnPillBlack" Width="12" Height="12" Fill="{DynamicResource AppTextBrush}" />
                   <Ellipse x:Name="TurnPillWhite"
                            Width="12"
@@ -361,7 +361,7 @@
                                    Foreground="{DynamicResource AppChipTextBrush}" />
                       </Border>
                     </Grid>
-                    <!-- Цвета сторон в партии с ИИ: «Вы — ● Чёрные · ИИ — ○ Белые». -->
+                    <!-- Цвета сторон в партии с ИИ: «Вы — Чёрные · ИИ — Белые». -->
                     <TextBlock x:Name="TurnColorsText"
                                FontSize="12"
                                FontWeight="SemiBold"
@@ -609,7 +609,7 @@
               <TextBlock x:Name="MobileStatusSecondLine"
                          Classes="app-label"
                          TextWrapping="Wrap" />
-              <!-- Цвета сторон в партии с ИИ на телефоне: «Вы — ● Чёрные · ИИ — ○ Белые». -->
+              <!-- Цвета сторон в партии с ИИ на телефоне: «Вы — Чёрные · ИИ — Белые». -->
               <TextBlock x:Name="MobileColorsText"
                          FontSize="13"
                          FontWeight="SemiBold"
@@ -940,7 +940,8 @@
             <StackPanel Spacing="12">
               <Border Classes="details-status">
                 <StackPanel Orientation="Horizontal" Spacing="9">
-                  <Ellipse Width="12"
+                  <Ellipse x:Name="DetailsStatusDot"
+                           Width="12"
                            Height="12"
                            Fill="{DynamicResource AppTextBrush}"
                            VerticalAlignment="Center" />
@@ -957,7 +958,7 @@
               <!-- Пары «поле — значение» строит код вида из ViewModel.DetailsFieldRows. -->
               <StackPanel x:Name="DetailsRows" Spacing="0" />
 
-              <Border Classes="details-subcard">
+              <Border x:Name="DetailsScoreCard" Classes="details-subcard">
                 <StackPanel Spacing="0">
                   <TextBlock x:Name="DetailsScoreTitle"
                              Classes="app-eyebrow"

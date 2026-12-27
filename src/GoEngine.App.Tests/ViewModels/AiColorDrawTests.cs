@@ -41,9 +41,9 @@ public sealed class AiColorDrawTests : IDisposable
         time.Advance(MainViewModel.AiColorDrawSpinDuration);
 
         Assert.True(model.IsColorDrawActive);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.ColorDrawStateText);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.ColorDrawStateText);
         Assert.True(model.IsPlayerBlack);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.SidesColorFullText);
         Assert.False(model.IsGameStarted);
 
         time.Advance(MainViewModel.AiColorDrawResultDuration);
@@ -58,8 +58,8 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.Equal("Белые", model.OpponentColor);
         Assert.Equal("0", model.MoveNumber);
         Assert.True(model.Settings.IsRandomPlayerColor);
-        Assert.Equal("Вы ● · ИИ ○", model.SidesColorShortText);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.Equal("Вы: Ч · ИИ: Б", model.SidesColorShortText);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.SidesColorFullText);
         Assert.Contains(new KeyValuePair<string, string>("Мой цвет", "Чёрные"), model.DetailsFieldRows);
         Assert.Contains(new KeyValuePair<string, string>("Цвет ИИ", "Белые"), model.DetailsFieldRows);
     }
@@ -78,9 +78,9 @@ public sealed class AiColorDrawTests : IDisposable
         time.Advance(MainViewModel.AiColorDrawSpinDuration);
 
         Assert.True(model.IsColorDrawActive);
-        Assert.Equal("Вы — ○ Белые · ИИ — ● Чёрные", model.ColorDrawStateText);
+        Assert.Equal("Вы — Белые · ИИ — Чёрные", model.ColorDrawStateText);
         Assert.True(model.IsPlayerWhite);
-        Assert.Equal("Вы — ○ Белые · ИИ — ● Чёрные", model.SidesColorFullText);
+        Assert.Equal("Вы — Белые · ИИ — Чёрные", model.SidesColorFullText);
         Assert.False(model.IsGameStarted);
 
         time.Advance(MainViewModel.AiColorDrawResultDuration);
@@ -96,8 +96,8 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.Equal("Белые", model.ToMove);
         Assert.NotEmpty(model.Board.OccupiedPoints(StoneColor.Black));
         Assert.True(model.Settings.IsRandomPlayerColor);
-        Assert.Equal("Вы ○ · ИИ ●", model.SidesColorShortText);
-        Assert.Equal("Вы — ○ Белые · ИИ — ● Чёрные", model.SidesColorFullText);
+        Assert.Equal("Вы: Б · ИИ: Ч", model.SidesColorShortText);
+        Assert.Equal("Вы — Белые · ИИ — Чёрные", model.SidesColorFullText);
         Assert.Contains(new KeyValuePair<string, string>("Мой цвет", "Белые"), model.DetailsFieldRows);
         Assert.Contains(new KeyValuePair<string, string>("Цвет ИИ", "Чёрные"), model.DetailsFieldRows);
     }
@@ -140,6 +140,9 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.False(model.IsColorDrawActive);
         Assert.False(model.IsAiColorDrawActive);
         Assert.Equal(string.Empty, model.ColorDrawStateText);
+        Assert.True(model.ShowsColorIndicators);
+        Assert.NotEqual("Розыгрыш цвета", model.TurnLineText);
+        Assert.NotEqual("Розыгрыш цвета", model.DetailsStatusLine);
         Assert.False(model.IsGameStarted);
         Assert.Equal("0", model.MoveNumber);
 
@@ -166,6 +169,7 @@ public sealed class AiColorDrawTests : IDisposable
 
         Assert.True(model.IsAiColorDrawActive);
         Assert.False(model.ShowsSideColors);
+        Assert.False(model.ShowsColorIndicators);
         Assert.Equal(string.Empty, model.SidesColorShortText);
         Assert.Equal(string.Empty, model.SidesColorFullText);
         Assert.Equal("—", model.PlayerColor);
@@ -175,21 +179,84 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.Equal("—", model.DetailsFieldRows.Single(row => row.Key == "Цвет ИИ").Value);
         Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key is "Оценка позиции" or "Лучший ход" or "Цена вашего хода");
 
+        // На спине жребия под оверлеем нет подстановочных «Чёрные/Белые», камешков и хода цвета.
+        Assert.Equal("Ход 0", model.TurnPillText);
+        Assert.Equal("Розыгрыш цвета", model.TurnLineText);
+        Assert.Equal(string.Empty, model.BlackScoreText);
+        Assert.Equal(string.Empty, model.WhiteScoreText);
+        Assert.False(model.IsBlackTurnActive);
+        Assert.False(model.IsWhiteTurnActive);
+        Assert.Equal("Ход 0", model.MobileStatusLine);
+        Assert.Equal("Коми 5,5 · 9×9", model.MobileStatusSecondLine);
+        Assert.Equal("Розыгрыш цвета", model.DetailsStatusLine);
+        Assert.Empty(model.DetailsScoreRows);
+        Assert.False(model.HasGameEvaluationText);
+        Assert.False(model.HasMoveCostText);
+        Assert.False(model.HasHintText);
+        Assert.False(model.HintAvailable);
+        Assert.Equal(string.Empty, model.GameEvaluationText);
+        Assert.Equal(string.Empty, model.MoveCostText);
+        Assert.Equal(string.Empty, model.HintText);
+        AssertNoColors(model.TurnPillText);
+        AssertNoColors(model.TurnLineText);
+        AssertNoColors(model.MobileStatusLine);
+        AssertNoColors(model.MobileStatusSecondLine);
+        AssertNoColors(model.DetailsStatusLine);
+        AssertNoColors(model.GameEvaluationText);
+        AssertNoColors(model.MoveCostText);
+        AssertNoColors(model.HintText);
+        Assert.All(model.DetailsFieldRows, row =>
+        {
+            AssertNoColors(row.Key);
+            AssertNoColors(row.Value);
+        });
+        Assert.All(model.DetailsScoreRows, row =>
+        {
+            AssertNoColors(row.Key);
+            AssertNoColors(row.Value);
+        });
+        model.ToggleHint();
+        Assert.False(model.IsHintShown);
+        Assert.Equal(string.Empty, model.HintText);
+
         time.Advance(MainViewModel.AiColorDrawSpinDuration);
 
         Assert.True(model.ShowsSideColors);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.True(model.ShowsColorIndicators);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.ColorDrawStateText);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.SidesColorFullText);
+        Assert.Equal("Вы: Ч · ИИ: Б", model.SidesColorShortText);
         Assert.Equal("Чёрные", model.PlayerColor);
         Assert.Equal("Белые", model.OpponentColor);
         Assert.Contains(new KeyValuePair<string, string>("Мой цвет", "Чёрные"), model.DetailsFieldRows);
         Assert.Contains(new KeyValuePair<string, string>("Цвет ИИ", "Белые"), model.DetailsFieldRows);
+        Assert.Equal("Ход 0 · Чёрные", model.TurnPillText);
+        Assert.Equal("● Чёрные ходят", model.TurnLineText);
+        Assert.Contains("Чёрные", model.BlackScoreText, StringComparison.Ordinal);
+        Assert.Contains("Белые", model.WhiteScoreText, StringComparison.Ordinal);
+        Assert.True(model.IsBlackTurnActive);
+        Assert.False(model.IsWhiteTurnActive);
+        Assert.Equal($"Ход 0 · Чёрные · {model.ClockShortDisplay}", model.MobileStatusLine);
+        Assert.Contains("Белые +5,5", model.MobileStatusSecondLine, StringComparison.Ordinal);
+        Assert.Equal("Партия идёт · Ход 0 · Чёрные ходят", model.DetailsStatusLine);
+        Assert.Equal(3, model.DetailsScoreRows.Count);
+        AssertNoGlyphs(model.ColorDrawStateText);
+        AssertNoGlyphs(model.SidesColorFullText);
+        AssertNoGlyphs(model.SidesColorShortText);
         Assert.False(model.IsGameStarted);
 
         time.Advance(MainViewModel.AiColorDrawResultDuration);
         await starting.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(model.IsGameStarted);
-        Assert.Equal("Вы — ● Чёрные · ИИ — ○ Белые", model.SidesColorFullText);
+        Assert.True(model.ShowsColorIndicators);
+        Assert.Equal("Вы — Чёрные · ИИ — Белые", model.SidesColorFullText);
+        Assert.Equal("Вы: Ч · ИИ: Б", model.SidesColorShortText);
+        Assert.Equal($"Ход {model.MoveNumber} · {model.ToMove}", model.TurnPillText);
+        Assert.Equal($"● {model.ToMove} ходят", model.TurnLineText);
+        Assert.Contains($"Ход {model.MoveNumber} · {model.ToMove}", model.MobileStatusLine, StringComparison.Ordinal);
+        Assert.Contains("Коми 5,5 · 9×9", model.MobileStatusSecondLine, StringComparison.Ordinal);
+        Assert.Equal($"Партия идёт · Ход {model.MoveNumber} · {model.ToMove} ходят", model.DetailsStatusLine);
         Assert.Contains(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
     }
 
@@ -215,7 +282,7 @@ public sealed class AiColorDrawTests : IDisposable
         Assert.False(model.IsGameStarted);
 
         time.Advance(MainViewModel.AiColorDrawSpinDuration);
-        Assert.Equal("Вы — ○ Белые · ИИ — ● Чёрные", model.ColorDrawStateText);
+        Assert.Equal("Вы — Белые · ИИ — Чёрные", model.ColorDrawStateText);
         time.Advance(MainViewModel.AiColorDrawResultDuration);
         await second.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -301,6 +368,23 @@ public sealed class AiColorDrawTests : IDisposable
         }
 
         throw new InvalidOperationException("Не найден seed для нужного жребия.");
+    }
+
+    private static void AssertNoColors(string? text)
+    {
+        var value = text ?? string.Empty;
+
+        Assert.DoesNotContain("Чёрные", value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Белые", value, StringComparison.Ordinal);
+        AssertNoGlyphs(value);
+    }
+
+    private static void AssertNoGlyphs(string? text)
+    {
+        var value = text ?? string.Empty;
+
+        Assert.DoesNotContain("●", value, StringComparison.Ordinal);
+        Assert.DoesNotContain("○", value, StringComparison.Ordinal);
     }
 
     private static Point FirstEmptyPoint(MainViewModel model)

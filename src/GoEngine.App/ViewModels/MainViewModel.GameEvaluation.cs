@@ -981,12 +981,26 @@ public sealed partial class MainViewModel
     {
         if (_gameEvalUiContext is null || ReferenceEquals(SynchronizationContext.Current, _gameEvalUiContext))
         {
-            action();
+            RunGameEvaluationAction(action);
 
             return;
         }
 
-        _gameEvalUiContext.Post(static state => ((Action)state!)(), action);
+        _gameEvalUiContext.Post(state => RunGameEvaluationAction((Action)state!), action);
+    }
+
+    /// <summary>Выполняет публикацию результата оценки, не роняя UI-поток ошибкой подписчика.</summary>
+    /// <param name="action">Действие над состоянием модели.</param>
+    private void RunGameEvaluationAction(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
+        }
     }
 
     /// <summary>Сообщает виду о смене оценки, цены или подсказки и пакетном состоянии.</summary>
@@ -994,10 +1008,24 @@ public sealed partial class MainViewModel
     {
         foreach (var name in GameEvaluationPropertyNames)
         {
-            OnPropertyChanged(name);
+            try
+            {
+                OnPropertyChanged(name);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
+            }
         }
 
-        NotifyStateChanged();
+        try
+        {
+            NotifyStateChanged();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
+        }
     }
 
     /// <summary>Неизменяемая подпись позиции для оценки.</summary>

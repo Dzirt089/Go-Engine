@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
@@ -70,14 +71,41 @@ public sealed class AiColorDrawHeadlessTests
                 var spinMobileColors = view.GameArea.FindControl<TextBlock>("MobileColorsText")!;
                 var spinTopMeta = view.GameArea.FindControl<TextBlock>("TopMetaText")!;
                 Assert.False(game.ShowsSideColors, "во время спина цвета сторон ещё не выпали");
+                Assert.False(game.ShowsColorIndicators, "во время спина цветовые индикаторы ещё не показываются");
+                Assert.False(game.HintAvailable);
+                Assert.Equal(string.Empty, game.GameEvaluationText);
+                Assert.Equal(string.Empty, game.MoveCostText);
+                Assert.Equal(string.Empty, game.HintText);
+                game.ToggleHint();
+                Assert.False(game.IsHintShown);
+                Assert.Null(game.HintPoint);
+                Assert.Equal(string.Empty, game.HintText);
                 Assert.Equal(string.Empty, spinTurnColors.Text);
                 Assert.Equal(string.Empty, spinMobileColors.Text);
                 Assert.DoesNotContain("Вы ", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
                 Assert.DoesNotContain("Чёрные", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
                 Assert.DoesNotContain("Белые", spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Equal("Ход 0", view.GameArea.FindControl<TextBlock>("TurnPillText")!.Text);
+                Assert.Equal("Розыгрыш цвета", view.GameArea.FindControl<TextBlock>("TurnLineText")!.Text);
+                Assert.Equal(string.Empty, view.GameArea.FindControl<TextBlock>("BlackScoreText")!.Text);
+                Assert.Equal(string.Empty, view.GameArea.FindControl<TextBlock>("WhiteScoreText")!.Text);
+                Assert.Equal("Ход 0", view.GameArea.FindControl<TextBlock>("MobileStatusLine")!.Text);
+                Assert.Equal("Коми 5,5 · 9×9", view.GameArea.FindControl<TextBlock>("MobileStatusSecondLine")!.Text);
+                Assert.False(view.GameArea.FindControl<Border>("ScoreCard")!.IsVisible, "карточка счёта видна на спине");
+                Assert.False(view.GameArea.FindControl<Control>("TurnPillDot")!.IsVisible, "камень пилюли виден на спине");
+                Assert.False(((Control)view.GameArea.FindControl<Ellipse>("TurnPillBlack")!).IsVisible);
+                Assert.False(((Control)view.GameArea.FindControl<Ellipse>("TurnPillWhite")!).IsVisible);
+                AssertNoColorsInVisibleTexts(view.GameArea, "во время спина");
 
                 view.GameArea.ShowDetails();
                 HeadlessScreen.Pump();
+                var spinDetailsStatus = view.GameArea.FindControl<TextBlock>("DetailsStatusLine")!;
+                Assert.Equal("Розыгрыш цвета", spinDetailsStatus.Text);
+                Assert.False(view.GameArea.FindControl<Ellipse>("DetailsStatusDot")!.IsVisible, "точка статуса видна на спине");
+                Assert.False(view.GameArea.FindControl<Border>("DetailsScoreCard")!.IsVisible, "счёт «Подробностей» виден на спине");
+                var spinDetailsRows = view.GameArea.FindControl<StackPanel>("DetailsScoreRows")!;
+                Assert.Empty(spinDetailsRows.Children);
+                AssertNoColorsInVisibleTexts(view.GameArea, "в «Подробностях» во время спина");
                 var spinDetailsTexts = view.GameArea.FindControl<StackPanel>("DetailsRows")!
                     .GetLogicalDescendants()
                     .OfType<TextBlock>()
@@ -101,11 +129,23 @@ public sealed class AiColorDrawHeadlessTests
                 // На показе итога цвета сторон уже настоящие: в шапке и карточках они видны,
                 // в «Подробностях» — реальные «Мой цвет»/«Цвет ИИ».
                 Assert.True(game.ShowsSideColors);
+                Assert.True(game.ShowsColorIndicators);
+                AssertNoGlyphs(expectedLine);
+                AssertNoGlyphs(game.SidesColorShortText);
                 Assert.Equal(expectedLine, spinTurnColors.Text);
                 Assert.Equal(expectedLine, spinMobileColors.Text);
                 Assert.Contains(game.SidesColorShortText, spinTopMeta.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Equal("Ход 0 · Чёрные", game.TurnPillText);
+                Assert.True(view.GameArea.FindControl<Border>("ScoreCard")!.IsVisible, "карточка счёта не вернулась на итоге");
+                Assert.True(view.GameArea.FindControl<Control>("TurnPillDot")!.IsVisible);
+                Assert.Contains("Чёрные", view.GameArea.FindControl<TextBlock>("BlackScoreText")!.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Contains("Белые", view.GameArea.FindControl<TextBlock>("WhiteScoreText")!.Text ?? string.Empty, StringComparison.Ordinal);
                 view.GameArea.ShowDetails();
                 HeadlessScreen.Pump();
+                var resultDetailsStatus = view.GameArea.FindControl<TextBlock>("DetailsStatusLine")!;
+                Assert.Equal("Партия идёт · Ход 0 · Чёрные ходят", resultDetailsStatus.Text);
+                Assert.True(view.GameArea.FindControl<Ellipse>("DetailsStatusDot")!.IsVisible);
+                Assert.True(view.GameArea.FindControl<Border>("DetailsScoreCard")!.IsVisible);
                 var resultDetailsTexts = view.GameArea.FindControl<StackPanel>("DetailsRows")!
                     .GetLogicalDescendants()
                     .OfType<TextBlock>()
@@ -128,6 +168,14 @@ public sealed class AiColorDrawHeadlessTests
                 Assert.Equal(expectedLine, game.SidesColorFullText);
                 Assert.Equal(StoneColorLabels.Label(expected), game.PlayerColor);
                 Assert.Equal(StoneColorLabels.Label(opposite), game.OpponentColor);
+                Assert.True(game.ShowsColorIndicators);
+                Assert.Equal($"Ход {game.MoveNumber} · {game.ToMove}", game.TurnPillText);
+                Assert.Equal($"● {game.ToMove} ходят", game.TurnLineText);
+                Assert.Equal($"Ход {game.MoveNumber} · {game.ToMove}", view.GameArea.FindControl<TextBlock>("TurnPillText")!.Text);
+                Assert.Equal($"● {game.ToMove} ходят", view.GameArea.FindControl<TextBlock>("TurnLineText")!.Text);
+                Assert.Contains($"Ход {game.MoveNumber} · {game.ToMove}", view.GameArea.FindControl<TextBlock>("MobileStatusLine")!.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.Contains($"Партия идёт · Ход {game.MoveNumber} · {game.ToMove} ходят", view.GameArea.FindControl<TextBlock>("DetailsStatusLine")!.Text ?? string.Empty, StringComparison.Ordinal);
+                Assert.True(view.GameArea.FindControl<Border>("ScoreCard")!.IsVisible);
                 Assert.True(game.Settings.IsRandomPlayerColor, "выбор «Случайный» потерялся в настройках");
 
                 if (width < 600)
@@ -207,6 +255,9 @@ public sealed class AiColorDrawHeadlessTests
                 Assert.False(game.IsColorDrawActive, "Esc не закрыл розыгрыш");
                 Assert.False(game.IsAiColorDrawActive, "Esc не снял жребий");
                 Assert.Equal(string.Empty, game.ColorDrawStateText);
+                Assert.True(game.ShowsColorIndicators);
+                Assert.NotEqual("Розыгрыш цвета", game.TurnLineText);
+                Assert.NotEqual("Розыгрыш цвета", game.DetailsStatusLine);
                 Assert.False(game.IsGameStarted, "Esc начал партию");
                 Assert.True(shell.IsHomeSection, "Esc не вернул на главный экран");
                 Assert.False(
@@ -252,6 +303,9 @@ public sealed class AiColorDrawHeadlessTests
                 HeadlessScreen.Pump();
 
                 Assert.False(game.IsColorDrawActive, "системная «Назад» не закрыла розыгрыш");
+                Assert.True(game.ShowsColorIndicators);
+                Assert.NotEqual("Розыгрыш цвета", game.TurnLineText);
+                Assert.NotEqual("Розыгрыш цвета", game.DetailsStatusLine);
                 Assert.False(game.IsGameStarted, "системная «Назад» начала партию");
                 Assert.True(shell.IsHomeSection, "системная «Назад» не вернула на главный экран");
 
@@ -307,6 +361,33 @@ public sealed class AiColorDrawHeadlessTests
                 window.Close();
             }
         });
+    }
+
+    private static void AssertNoColorsInVisibleTexts(Control root, string context)
+    {
+        var texts = root.GetLogicalDescendants()
+            .OfType<TextBlock>()
+            .Where(block => block.IsEffectivelyVisible)
+            .Select(block => block.Text ?? string.Empty)
+            .ToList();
+
+        foreach (var text in texts)
+        {
+            Assert.True(
+                !text.Contains("Чёрные", StringComparison.Ordinal)
+                && !text.Contains("Белые", StringComparison.Ordinal)
+                && !text.Contains('●')
+                && !text.Contains('○'),
+                $"{context}: виден цветовой индикатор «{text}»");
+        }
+    }
+
+    private static void AssertNoGlyphs(string? text)
+    {
+        var value = text ?? string.Empty;
+
+        Assert.DoesNotContain("●", value, StringComparison.Ordinal);
+        Assert.DoesNotContain("○", value, StringComparison.Ordinal);
     }
 
     private static void OpenRandomStart(Window window, ShellView view)
