@@ -56,8 +56,10 @@ public static class ProblemReportChannel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Игроку — только русская причина: текст исключения может быть английским
+            // (backend.md §3). Технические подробности остаются в логе.
             AppLogMessages.ReportChannelFailed(AppLog.For("ProblemReportChannel"), "Отправка отчёта", exception.Message);
-            return Result<string>.Fail($"Не удалось открыть почтовое приложение: {exception.Message}");
+            return Result<string>.Fail(ProblemReportTexts.SendFailed);
         }
     }
 
@@ -82,8 +84,10 @@ public static class ProblemReportChannel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Игроку — только русская причина: текст исключения может быть английским
+            // (backend.md §3). Технические подробности остаются в логе.
             AppLogMessages.ReportChannelFailed(AppLog.For("ProblemReportChannel"), "Отправка лога", exception.Message);
-            return Result<string>.Fail($"Не удалось поделиться логом: {exception.Message}");
+            return Result<string>.Fail(ProblemReportTexts.ShareLogFailed);
         }
     }
 }

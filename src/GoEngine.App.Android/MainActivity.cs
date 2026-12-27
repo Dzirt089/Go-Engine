@@ -529,9 +529,16 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
             intent.ClipData = ClipData.NewUri(context.ContentResolver, "report", uri);
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
             intent.AddFlags(ActivityFlags.NewTask);
-            context.StartActivity(Intent.CreateChooser(
+            // NewTask нужен и самому chooser-intent: его запускает Application.Context, а не
+            // активность, и без флага Android бросает AndroidRuntimeException, а выбор
+            // приложения не открывается (Critical финального QA 2026-12-27).
+            // Привязка Android помечает результат CreateChooser как nullable, но платформа
+            // всегда возвращает chooser-intent; null-прощение нужно из-за CS8602.
+            var chooser = Intent.CreateChooser(
                 intent,
-                global::GoEngine.App.Services.Reporting.ProblemReportTexts.ReportChooserTitle));
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.ReportChooserTitle)!;
+            chooser.AddFlags(ActivityFlags.NewTask);
+            context.StartActivity(chooser);
 
             return global::GoEngine.Core.Result<string>.Ok(
                 global::GoEngine.App.Services.Reporting.ProblemReportTexts.AndroidSendOpened(package));
@@ -544,9 +551,10 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         }
         catch (Java.Lang.Exception exception)
         {
-            var failure = $"Не удалось отправить отчёт: {exception.Message}";
-            LogReportFailure("Отправка отчёта", failure);
-            return global::GoEngine.Core.Result<string>.Fail(failure);
+            // Игроку — понятная русская причина, технические подробности — в лог (backend.md §3).
+            LogReportFailure("Отправка отчёта", exception.Message ?? exception.GetType().Name);
+            return global::GoEngine.Core.Result<string>.Fail(
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.SendFailed);
         }
     }
 
@@ -589,9 +597,16 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
             intent.PutExtra(Intent.ExtraSubject, global::GoEngine.App.Services.Reporting.ProblemReportTexts.LogSubject);
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
             intent.AddFlags(ActivityFlags.NewTask);
-            context.StartActivity(Intent.CreateChooser(
+            // NewTask нужен и самому chooser-intent: его запускает Application.Context, а не
+            // активность, и без флага Android бросает AndroidRuntimeException, а выбор
+            // приложения не открывается (Critical финального QA 2026-12-27).
+            // Привязка Android помечает результат CreateChooser как nullable, но платформа
+            // всегда возвращает chooser-intent; null-прощение нужно из-за CS8602.
+            var chooser = Intent.CreateChooser(
                 intent,
-                global::GoEngine.App.Services.Reporting.ProblemReportTexts.LogChooserTitle));
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.LogChooserTitle)!;
+            chooser.AddFlags(ActivityFlags.NewTask);
+            context.StartActivity(chooser);
 
             return global::GoEngine.Core.Result<string>.Ok(
                 global::GoEngine.App.Services.Reporting.ProblemReportTexts.AndroidShareLogOpened());
@@ -604,9 +619,10 @@ public sealed class MainActivity : AvaloniaMainActivity<global::GoEngine.App.App
         }
         catch (Java.Lang.Exception exception)
         {
-            var failure = $"Не удалось поделиться логом: {exception.Message}";
-            LogReportFailure("Отправка лога", failure);
-            return global::GoEngine.Core.Result<string>.Fail(failure);
+            // Игроку — понятная русская причина, технические подробности — в лог (backend.md §3).
+            LogReportFailure("Отправка лога", exception.Message ?? exception.GetType().Name);
+            return global::GoEngine.Core.Result<string>.Fail(
+                global::GoEngine.App.Services.Reporting.ProblemReportTexts.ShareLogFailed);
         }
     }
 

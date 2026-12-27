@@ -147,7 +147,7 @@ public sealed class HomeViewTests
     [InlineData("AiTitle", "AiCaption", "Партия с ИИ", "Сыграйте с компьютером")]
     [InlineData("NetworkTitle", "NetworkCaption", "Партия с другом", "Играйте вдвоём по сети")]
     [InlineData("LessonTitle", "LessonCaption", "Обучение", "Уроки, партии и задачи")]
-    [InlineData("MenuTitle", "MenuCaption", "Меню", "Оформление, словарь и выход")]
+    [InlineData("MenuTitle", "MenuCaption", "Меню", "Оформление, статистика и выход")]
     public void Карточка_Показывает_Точные_Подписи(
         string titleName,
         string captionName,
@@ -208,7 +208,7 @@ public sealed class HomeViewTests
         Assert.Contains("home-card", menu.Classes);
         Assert.DoesNotContain("home-menu", menu.Classes);
         Assert.NotNull(home.FindControl<Border>("MenuIcon"));
-        Assert.Equal("Оформление, словарь и выход", caption.Text);
+        Assert.Equal("Оформление, статистика и выход", caption.Text);
         Assert.NotEmpty(menu.GetLogicalDescendants().OfType<ShapePath>());
     }
 

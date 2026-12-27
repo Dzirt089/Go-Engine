@@ -95,25 +95,44 @@ public static class StatsChartRenderer
         }
 
         // Подписи дат: на семи днях — под каждым столбцом, на тридцати — через пять,
-        // иначе подписи слились бы в одну строку и обрезались.
+        // иначе подписи слились бы в одну строку. Последняя дата — ориентир «сегодня»:
+        // она прижимается к правому краю с выравниванием по правому краю, потому что
+        // центрированная подпись у края выходит за график и обрезается (находка финального
+        // QA 2026-12-27). Ширина текста измеряется, чтобы зажать и остальные подписи в границы.
         var step = data.Bars.Count <= 7 ? 1 : 5;
+        var lastIndex = data.Bars.Count - 1;
+        float? lastLabelLeft = null;
+
+        if (step > 1)
+        {
+            var lastLabel = data.Bars[lastIndex].Date.ToString("dd.MM", CultureInfo.InvariantCulture);
+            var lastWidth = MeasureTextWidth(lastLabel, labelSize);
+            var lastRight = bounds.Right - 2f;
+            lastLabelLeft = lastRight - lastWidth;
+            DrawText(canvas, lastLabel, lastRight, bounds.Bottom - 2, SKTextAlign.Right, labelSize, palette.Muted);
+        }
 
         for (var index = 0; index < data.Bars.Count; index += step)
         {
+            // Последний столбец тридцатидневного графика уже подписан у правого края.
+            if (step > 1 && index == lastIndex)
+            {
+                continue;
+            }
+
             var centerX = plot.Left + (slot * (index + 0.5f));
             var label = data.Bars[index].Date.ToString("dd.MM", CultureInfo.InvariantCulture);
+            var halfWidth = MeasureTextWidth(label, labelSize) / 2f;
+            var x = Math.Clamp(centerX, bounds.Left + halfWidth + 2f, bounds.Right - halfWidth - 2f);
 
-            DrawText(canvas, label, centerX, bounds.Bottom - 2, SKTextAlign.Center, labelSize, palette.Muted);
-        }
+            // Соседняя подпись не должна наезжать на последнюю дату: на узком графике
+            // центры подписей через пять столбцов оказываются слишком близко.
+            if (lastLabelLeft is { } lastLeft && x + halfWidth + 4f > lastLeft)
+            {
+                continue;
+            }
 
-        // Последний столбец тридцатидневного графика подписываем всегда: сегодняшняя дата — ориентир.
-        if (step > 1 && data.Bars.Count > 0)
-        {
-            var lastIndex = data.Bars.Count - 1;
-            var lastCenter = plot.Left + (slot * (lastIndex + 0.5f));
-            var lastLabel = data.Bars[lastIndex].Date.ToString("dd.MM", CultureInfo.InvariantCulture);
-
-            DrawText(canvas, lastLabel, Math.Min(lastCenter, bounds.Right - labelSize), bounds.Bottom - 2, SKTextAlign.Center, labelSize, palette.Muted);
+            DrawText(canvas, label, x, bounds.Bottom - 2, SKTextAlign.Center, labelSize, palette.Muted);
         }
     }
 
@@ -458,6 +477,16 @@ public static class StatsChartRenderer
         using var paint = new SKPaint { IsAntialias = true, Color = color };
 
         canvas.DrawText(text, x, y, align, font, paint);
+    }
+
+    /// <summary>Измеряет ширину строки шрифтом по умолчанию.</summary>
+    /// <param name="text">Текст.</param>
+    /// <param name="size">Кегль.</param>
+    /// <returns>Ширина текста в DIP.</returns>
+    private static float MeasureTextWidth(string text, float size)
+    {
+        using var font = new SKFont(SKTypeface.Default, size);
+        return font.MeasureText(text);
     }
 
     /// <summary>Слово «игра» в нужной форме для числа в центре кольца.</summary>

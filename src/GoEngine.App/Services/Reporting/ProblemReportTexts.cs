@@ -46,6 +46,12 @@ public static class ProblemReportTexts
     /// <summary>Причина отказа, когда не удалось собрать отчёт.</summary>
     public const string BuildFailed = "Не удалось собрать отчёт о проблеме.";
 
+    /// <summary>Причина отказа, когда не удалось открыть почтовое приложение для отчёта.</summary>
+    public const string SendFailed = "Не удалось открыть почтовое приложение.";
+
+    /// <summary>Причина отказа, когда не удалось открыть выбор приложения для лога.</summary>
+    public const string ShareLogFailed = "Не удалось открыть выбор приложения.";
+
     /// <summary>Статус, когда почтовая программа открыта для письма с отчётом.</summary>
     /// <param name="report">Собранный пакет отчёта.</param>
     /// <returns>Статус с адресом и путём к архиву.</returns>

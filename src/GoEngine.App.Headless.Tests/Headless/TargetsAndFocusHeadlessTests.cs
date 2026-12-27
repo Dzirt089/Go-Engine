@@ -516,6 +516,54 @@ public sealed class TargetsAndFocusHeadlessTests
         });
     }
 
+    [Fact]
+    public void Пилюля_Хода_На_360_Помещается_Целиком()
+    {
+        // Регрессия финального QA 2026-12-27: на 360 dp текст «Ход 0 · Чёрные» обрезался
+        // многоточием («Ход 0 · Ч…»). Компактные поля и кегль 11 помещают строку целиком.
+        var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9);
+        var model = new MainViewModel(settings, new Random(TestViewModel.Seed));
+
+        using var session = HeadlessSession.Start();
+
+        session.Run(() =>
+        {
+            var view = new BoardView(settings, viewModel: model);
+            var window = HeadlessScreen.Show(view, 360, 780);
+
+            try
+            {
+                var pill = view.FindControl<Border>("TurnPill")!;
+                var pillText = view.FindControl<TextBlock>("TurnPillText")!;
+                var details = view.FindControl<Button>("DetailsButton")!;
+
+                Assert.Equal("Ход 0 · Чёрные", pillText.Text);
+
+                var probe = new TextBlock
+                {
+                    Text = pillText.Text,
+                    FontFamily = pillText.FontFamily,
+                    FontSize = pillText.FontSize,
+                    FontWeight = pillText.FontWeight
+                };
+                probe.Measure(Avalonia.Size.Infinity);
+
+                Assert.True(
+                    pillText.Bounds.Width + 0.5 >= probe.DesiredSize.Width,
+                    $"текст пилюли обрезан на 360: ширина {pillText.Bounds.Width:F1}, нужно {probe.DesiredSize.Width:F1}");
+
+                var pillRight = pill.TranslatePoint(new Avalonia.Point(pill.Bounds.Width, 0), view)!.Value.X;
+                var detailsLeft = details.TranslatePoint(new Avalonia.Point(0, 0), view)!.Value.X;
+
+                Assert.True(pillRight <= detailsLeft + 0.5, $"пилюля ({pillRight:F1}) налезает на кнопки ({detailsLeft:F1})");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>Границы элемента в координатах вида.</summary>
     /// <param name="view">Корень вида.</param>
     /// <param name="control">Элемент внутри вида.</param>

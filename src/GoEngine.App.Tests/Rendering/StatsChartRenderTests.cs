@@ -76,6 +76,50 @@ public sealed class StatsChartRenderTests
     }
 
     [Fact]
+    public void Последняя_Подпись_Даты_Не_Обрезается_На_Узком_Графике()
+    {
+        // Регрессия финального QA 2026-12-27: на узком экране (360 dp) крайняя правая
+        // подпись «Партии по дням» обрезалась правым краем графика: центрированный текст
+        // у края выходил за bounds. Последняя дата рисуется с выравниванием по правому краю
+        // с отступом 2 DIP, остальные зажимаются в границы по измеренной ширине.
+        var start = new DateTime(2026, 11, 28);
+        var bars = Enumerable.Range(0, 30)
+            .Select(index => new DailyGameBar(start.AddDays(index), index % 3, index % 2, 0))
+            .ToArray();
+        var data = new DailyChartData(bars, bars.Max(bar => bar.Total));
+
+        using var bitmap = RenderBitmap("daily", data, Cedar, width: 280, height: 190);
+        var labelPixels = 0;
+        var rightmost = -1;
+        var leftmost = bitmap.Width;
+
+        // Нижняя полоса подписей дат: ниже области построения (plot.Bottom = Height - 22).
+        for (var y = bitmap.Height - 18; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).Alpha == 0)
+                {
+                    continue;
+                }
+
+                labelPixels++;
+                rightmost = Math.Max(rightmost, x);
+                leftmost = Math.Min(leftmost, x);
+            }
+        }
+
+        Assert.True(labelPixels > 0, "подписи дат не найдены в нижней полосе графика");
+        Assert.True(leftmost >= 1, $"подпись даты обрезана левым краем: {leftmost}");
+        Assert.True(
+            rightmost <= bitmap.Width - 2,
+            $"подпись даты обрезана правым краем: {rightmost} из {bitmap.Width - 1}");
+        Assert.True(
+            rightmost >= bitmap.Width - 12,
+            $"последняя подпись даты не у правого края: {rightmost} из {bitmap.Width - 1}");
+    }
+
+    [Fact]
     public void Светлая_И_Тёмная_Темы_Дают_Разные_Кадры()
     {
         var daily = new DailyChartData([new DailyGameBar(new DateTime(2026, 12, 27), 2, 1, 0)], 1);
@@ -126,11 +170,11 @@ public sealed class StatsChartRenderTests
         }
     }
 
-    private static SKBitmap RenderBitmap(string kind, object data, StatsChartPalette palette)
+    private static SKBitmap RenderBitmap(string kind, object data, StatsChartPalette palette, int width = Width, int height = Height)
     {
-        var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using var canvas = new SKCanvas(bitmap);
-        var bounds = new SKRect(0, 0, Width, Height);
+        var bounds = new SKRect(0, 0, width, height);
 
         switch (kind)
         {

@@ -436,7 +436,7 @@
                           Spacing="4"
                           VerticalAlignment="Center">
                 <TextBlock x:Name="MenuTitle" Classes="home-card-title" Text="Меню" />
-                <TextBlock x:Name="MenuCaption" Classes="home-card-caption" Text="Оформление, словарь и выход" />
+                <TextBlock x:Name="MenuCaption" Classes="home-card-caption" Text="Оформление, статистика и выход" />
               </StackPanel>
               <Border Grid.Column="2" Classes="home-card-arrow">
                 <Path Classes="home-card-chevron"

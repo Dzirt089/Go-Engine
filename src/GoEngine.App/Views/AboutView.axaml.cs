@@ -275,7 +275,10 @@ public sealed partial class AboutView : UserControl
         // и буфер обмена — запасной путь отправить сведения даже без почтовой программы.
         StartCopyToClipboard(report.Body, copied =>
         {
-            var result = InvokeChannel(() => ProblemReportChannel.SendReport(report), "Отправка отчёта о проблеме");
+            var result = InvokeChannel(
+                () => ProblemReportChannel.SendReport(report),
+                "Отправка отчёта о проблеме",
+                ProblemReportTexts.SendFailed);
 
             if (result.IsSuccess)
             {
@@ -336,7 +339,10 @@ public sealed partial class AboutView : UserControl
             return;
         }
 
-        var result = InvokeChannel(() => ProblemReportChannel.ShareLog(logPath, package), "Отправка лога");
+        var result = InvokeChannel(
+            () => ProblemReportChannel.ShareLog(logPath, package),
+            "Отправка лога",
+            ProblemReportTexts.ShareLogFailed);
 
         if (result.IsSuccess)
         {
@@ -380,8 +386,13 @@ public sealed partial class AboutView : UserControl
     /// <summary>Вызывает канал, ловя непредвиденное исключение в лог и статус.</summary>
     /// <param name="action">Действие канала.</param>
     /// <param name="operation">Что выполнялось: для записи в лог.</param>
-    /// <returns>Итог действия или отказ с текстом исключения.</returns>
-    private Result<string> InvokeChannel(Func<Result<string>> action, string operation)
+    /// <param name="failure">Понятная игроку русская причина отказа.</param>
+    /// <returns>Итог действия или отказ с русским текстом.</returns>
+    /// <remarks>
+    /// Текст исключения в статус не попадает: на Android он английский (backend.md §3).
+    /// Технические подробности остаются в логе.
+    /// </remarks>
+    private Result<string> InvokeChannel(Func<Result<string>> action, string operation, string failure)
     {
         try
         {
@@ -390,7 +401,7 @@ public sealed partial class AboutView : UserControl
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ViewLogMessages.BackgroundOperationFailed(_log, operation, exception.Message);
-            return Result<string>.Fail(exception.Message);
+            return Result<string>.Fail(failure);
         }
     }
 

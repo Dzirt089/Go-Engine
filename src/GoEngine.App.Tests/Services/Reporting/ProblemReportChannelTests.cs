@@ -75,10 +75,13 @@ public sealed class ProblemReportChannelTests
             var sent = ProblemReportChannel.SendReport(MakeReport());
             var shared = ProblemReportChannel.ShareLog("/tmp/log.txt");
 
+            // Игроку — русская причина, текст исключения (может быть английским) — только в лог.
             Assert.False(sent.IsSuccess);
-            Assert.Contains("сбой почты", sent.Error ?? string.Empty, StringComparison.Ordinal);
+            Assert.Equal(ProblemReportTexts.SendFailed, sent.Error);
+            Assert.DoesNotContain("сбой почты", sent.Error ?? string.Empty, StringComparison.Ordinal);
             Assert.False(shared.IsSuccess);
-            Assert.Contains("сбой лога", shared.Error ?? string.Empty, StringComparison.Ordinal);
+            Assert.Equal(ProblemReportTexts.ShareLogFailed, shared.Error);
+            Assert.DoesNotContain("сбой лога", shared.Error ?? string.Empty, StringComparison.Ordinal);
         }
         finally
         {
