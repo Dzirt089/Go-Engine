@@ -32,3 +32,8 @@
     для затронутых классов и полного `GoEngine.App.Headless.Tests`; `rg` по `exception.Message`.
 11. **Коммит и отчёт.** `fix(ui): русские тексты ошибок отчёта, снимка партии и выхода из сети`;
     отчёт `.superpowers\sdd\2026-12-26-rustore-ux-overhaul\final-review-fix-report.md`.
+12. **Фикс после `./check.ps1`.** Вернуть `exception.Message` ожидаемых `AiException`/
+    `DomainException` в `HandleAiFailureAsync` и `MainViewModel.ActiveGame.cs`; проверить
+    остальные замены f6f65e8; прогнать `MainViewModelTests`, затронутые классы, полный
+    `GoEngine.App.Headless.Tests` и полный `GoEngine.App.Tests`; коммит
+    `fix(ai): вернуть русскую причину отказа оценщика в сообщении игроку`.
