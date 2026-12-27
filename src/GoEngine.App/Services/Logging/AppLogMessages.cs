@@ -119,6 +119,14 @@ public static partial class AppLogMessages
     [LoggerMessage(EventId = 1048, Level = LogLevel.Warning, Message = "Оформление не прочитано: {Reason}")]
     public static partial void ThemeLoadFailed(ILogger logger, string reason);
 
+    /// <summary>Файл истории партий повреждён при чтении.</summary>
+    [LoggerMessage(EventId = 1049, Level = LogLevel.Warning, Message = "История партий не прочитана: {Reason}")]
+    public static partial void GameHistoryLoadFailed(ILogger logger, string reason);
+
+    /// <summary>История партий не записалась: последняя партия в статистику не попадёт.</summary>
+    [LoggerMessage(EventId = 1056, Level = LogLevel.Warning, Message = "История партий не сохранена: {Reason}")]
+    public static partial void GameHistorySaveFailed(ILogger logger, string reason);
+
     /// <summary>Начат разбор обучающей партии.</summary>
     [LoggerMessage(EventId = 1038, Level = LogLevel.Information, Message = "Партия {GameId}: начало разбора")]
     public static partial void ReviewStarted(ILogger logger, string gameId);

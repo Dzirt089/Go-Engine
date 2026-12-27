@@ -1,0 +1,409 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:GoEngine.App.ViewModels"
+             xmlns:controls="clr-namespace:GoEngine.App.Controls"
+             x:Class="GoEngine.App.Views.StatsView"
+             x:DataType="vm:StatsViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <!-- Статистика игрока: показатели, графики на Skia, последние партии и обучение.
+       Экран открывается из общего меню пунктом «Статистика» поверх оболочки (как словарь и
+       «О программе»). Вся вёрстка — одна колонка карточек .app-card не шире 820 точек: на
+       телефоне 380×780 колонка занимает всю ширину с полями 14, горизонтального скролла нет.
+       Цвета — только токены темы; цвета графиков контролы берут из тех же ресурсов темы. -->
+  <UserControl.Styles>
+
+    <!-- Тело экрана: поля макета 34/22/34/28 на столе и 14/12/14/16 на телефоне. -->
+    <Style Selector="Border.stats-body">
+      <Setter Property="Padding" Value="34,22,34,28" />
+    </Style>
+
+    <Style Selector="Border.stats-body.compact">
+      <Setter Property="Padding" Value="14,12,14,16" />
+    </Style>
+
+    <!-- Плитка показателя: поверхность карточки, тонкая линия и средний радиус. -->
+    <Style Selector="Border.stats-tile.app-card > StackPanel">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <Style Selector="Border.stats-tile">
+      <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource AppRadiusMedium}" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="MinWidth" Value="148" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+
+    <Style Selector="TextBlock.stats-kpi-label">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+    </Style>
+
+    <Style Selector="TextBlock.stats-kpi-value">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.stats-kpi-hint">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Кружок легенды: цвет задаётся классом-ролью (победа, поражение, ничья). -->
+    <Style Selector="Border.stats-dot">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.stats-dot.win">
+      <Setter Property="Background" Value="{DynamicResource AppWinTextBrush}" />
+    </Style>
+
+    <Style Selector="Border.stats-dot.loss">
+      <Setter Property="Background" Value="{DynamicResource AppLoseTextBrush}" />
+    </Style>
+
+    <Style Selector="Border.stats-dot.draw">
+      <Setter Property="Background" Value="{DynamicResource AppDrawTextBrush}" />
+    </Style>
+
+    <!-- Заголовок карточки с подписью-периодом справа. -->
+    <Style Selector="TextBlock.stats-card-title">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontSubtitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.stats-card-caption">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Таблица последних партий: строки-сетки без переноса, мелкий кегль. -->
+    <Style Selector="TextBlock.stats-th">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="TextBlock.stats-td">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border x:Name="StatsBody" Classes="stats-body">
+      <StackPanel x:Name="StatsContent"
+                  MaxWidth="820"
+                  HorizontalAlignment="Center"
+                  Spacing="14">
+
+        <!-- Фильтр периода: всё время / 30 дней / 7 дней. -->
+        <Border Classes="app-segmented" AutomationProperties.Name="Период статистики">
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+            <Button x:Name="PeriodAllButton"
+                    Grid.Column="0"
+                    Classes="app-seg-btn"
+                    Classes.selected="{Binding IsAllTimePeriod}"
+                    Content="Всё время"
+                    AutomationProperties.Name="Всё время" />
+            <Button x:Name="Period30Button"
+                    Grid.Column="1"
+                    Classes="app-seg-btn"
+                    Classes.selected="{Binding Is30DaysPeriod}"
+                    Content="30 дней"
+                    AutomationProperties.Name="30 дней" />
+            <Button x:Name="Period7Button"
+                    Grid.Column="2"
+                    Classes="app-seg-btn"
+                    Classes.selected="{Binding Is7DaysPeriod}"
+                    Content="7 дней"
+                    AutomationProperties.Name="7 дней" />
+          </Grid>
+        </Border>
+
+        <!-- Пустое состояние: партий ещё не было. Плитки ниже остаются с нулями и «—». -->
+        <Border x:Name="EmptyStateCard"
+                Classes="app-card"
+                Padding="0"
+                IsVisible="{Binding IsEmptyState}">
+          <StackPanel>
+            <TextBlock x:Name="EmptyStateText"
+                       Classes="app-body"
+                       Text="{Binding EmptyStateText}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- Партии в истории есть, но за выбранный период их нет. -->
+        <Border x:Name="PeriodEmptyCard"
+                Classes="app-card"
+                Padding="0"
+                IsVisible="{Binding ShowPeriodEmpty}">
+          <StackPanel>
+            <TextBlock x:Name="PeriodEmptyText"
+                       Classes="app-body"
+                       Text="{Binding NoGamesInPeriodText}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- Показатели: плитки как в сводке Excel — подпись сверху, число крупно. -->
+        <WrapPanel x:Name="KpiPanel" Orientation="Horizontal">
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Партий" />
+              <TextBlock x:Name="KpiGamesText" Classes="stats-kpi-value" Text="{Binding GamesText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Побед" />
+              <TextBlock x:Name="KpiWinsText" Classes="stats-kpi-value" Text="{Binding WinsText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Поражений" />
+              <TextBlock x:Name="KpiLossesText" Classes="stats-kpi-value" Text="{Binding LossesText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Ничьих" />
+              <TextBlock x:Name="KpiDrawsText" Classes="stats-kpi-value" Text="{Binding DrawsText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Винрейт" />
+              <TextBlock x:Name="KpiWinrateText" Classes="stats-kpi-value" Text="{Binding WinrateText}" />
+              <TextBlock Classes="stats-kpi-hint" Text="только ИИ и сеть" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Серия" />
+              <TextBlock x:Name="KpiStreakText" Classes="stats-kpi-value" Text="{Binding StreakText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Средняя длина" />
+              <TextBlock x:Name="KpiAverageMovesText" Classes="stats-kpi-value" Text="{Binding AverageMovesText}" />
+              <TextBlock Classes="stats-kpi-hint" Text="ходов" />
+            </StackPanel>
+          </Border>
+          <Border Classes="app-card stats-tile">
+            <StackPanel>
+              <TextBlock Classes="stats-kpi-label" Text="Время за партиями" />
+              <TextBlock x:Name="KpiDurationText" Classes="stats-kpi-value" Text="{Binding TotalDurationText}" />
+              <TextBlock Classes="stats-kpi-hint" Text="чч:мм" />
+            </StackPanel>
+          </Border>
+        </WrapPanel>
+
+        <!-- Карточки графиков и списков: на столе две колонки, на телефоне одна. Ширину карточек задаёт ApplyLayout по ширине вида. -->
+        <WrapPanel x:Name="CardsPanel" Orientation="Horizontal">
+
+        <!-- Партии по дням: столбцы побед/поражений/ничьих за 7 или 30 дней. -->
+        <Border x:Name="DailyCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Grid.Column="0" Classes="stats-card-title" Text="Партии по дням" />
+              <TextBlock Grid.Column="1" Classes="stats-card-caption" Text="{Binding DailyChartCaption}" />
+            </Grid>
+            <controls:DailyBarsChart x:Name="DailyChart"
+                                     Height="190"
+                                     Data="{Binding DailyChart}"
+                                     AutomationProperties.Name="График партий по дням" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border Classes="stats-dot win" />
+                <TextBlock Classes="app-label" Text="Победы" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border Classes="stats-dot loss" />
+                <TextBlock Classes="app-label" Text="Поражения" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Border Classes="stats-dot draw" />
+                <TextBlock Classes="app-label" Text="Ничьи" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Винрейт по последним личным партиям: линия накопленного процента. -->
+        <Border x:Name="WinrateCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Grid.Column="0" Classes="stats-card-title" Text="Винрейт по партиям" />
+              <TextBlock Grid.Column="1" Classes="stats-card-caption" Text="{Binding WinrateChartCaption}" />
+            </Grid>
+            <controls:WinrateLineChart x:Name="WinrateChart"
+                                       Height="170"
+                                       Data="{Binding WinrateChart}"
+                                       AutomationProperties.Name="График винрейта" />
+          </StackPanel>
+        </Border>
+
+        <!-- Исходы: кольцо побед/поражений/ничьих и легенда. -->
+        <Border x:Name="OutcomeCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="Исходы" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+              <controls:OutcomeDonutChart x:Name="OutcomeChart"
+                                          Grid.Column="0"
+                                          Width="156"
+                                          Height="156"
+                                          Data="{Binding OutcomeChart}"
+                                          AutomationProperties.Name="Кольцо исходов" />
+              <StackPanel Grid.Column="1"
+                          VerticalAlignment="Center"
+                          Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="stats-dot win" />
+                  <TextBlock Classes="app-value" Text="{Binding OutcomeLegendWinText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="stats-dot loss" />
+                  <TextBlock Classes="app-value" Text="{Binding OutcomeLegendLossText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="stats-dot draw" />
+                  <TextBlock Classes="app-value" Text="{Binding OutcomeLegendDrawText}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Разбивки: размер доски и сложность ИИ — горизонтальные бары на Skia. -->
+        <Border x:Name="SizeCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="По размеру доски" />
+            <controls:BreakdownBarsChart x:Name="SizeChart"
+                                         Data="{Binding SizeChart}"
+                                         AutomationProperties.Name="Разбивка по размеру доски" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="DifficultyCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="По сложности ИИ" />
+            <controls:BreakdownBarsChart x:Name="DifficultyChart"
+                                         Data="{Binding DifficultyChart}"
+                                         AutomationProperties.Name="Разбивка по сложности ИИ" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="ModeCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="По режиму" />
+            <controls:BreakdownBarsChart x:Name="ModeChart"
+                                         Data="{Binding ModeChart}"
+                                         AutomationProperties.Name="Разбивка по режиму" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="ColorCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="По цвету" />
+            <controls:BreakdownBarsChart x:Name="ColorChart"
+                                         Data="{Binding ColorChart}"
+                                         AutomationProperties.Name="Разбивка по цвету" />
+          </StackPanel>
+        </Border>
+
+        <!-- Последние партии: до десяти строк, дата, режим, доска, цвет, исход, ходы. -->
+        <Border x:Name="RecentCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="stats-card-title" Text="Последние партии" />
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Classes="stats-th" Text="Дата" />
+              <TextBlock Grid.Column="1" Classes="stats-th" Text="Режим" />
+              <TextBlock Grid.Column="2" Classes="stats-th" Text="Доска" />
+              <TextBlock Grid.Column="3" Classes="stats-th" Text="Цвет" />
+              <TextBlock Grid.Column="4" Classes="stats-th" Text="Итог" />
+              <TextBlock Grid.Column="5" Classes="stats-th" Text="Ходы" HorizontalAlignment="Right" />
+            </Grid>
+            <ItemsControl x:Name="RecentList" ItemsSource="{Binding RecentGames}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RecentGameRow">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto"
+                        ColumnSpacing="6"
+                        Margin="0,3,0,3">
+                    <TextBlock Grid.Column="0" Classes="stats-td" Text="{Binding WhenText}" />
+                    <TextBlock Grid.Column="1" Classes="stats-td" Text="{Binding ModeText}" />
+                    <TextBlock Grid.Column="2" Classes="stats-td" Text="{Binding SizeText}" />
+                    <TextBlock Grid.Column="3" Classes="stats-td" Text="{Binding ColorText}" />
+                    <TextBlock Grid.Column="4" Classes="stats-td" Text="{Binding OutcomeText}" />
+                    <TextBlock Grid.Column="5" Classes="stats-td" Text="{Binding MovesText}" HorizontalAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="RecentEmptyText"
+                       Classes="app-label"
+                       Text="{Binding RecentEmptyText}"
+                       IsVisible="{Binding !HasRecentGames}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Обучение: пройденные уроки и разборы партий с полосами прогресса. -->
+        <Border x:Name="StudyCard" Classes="app-card" Padding="0">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="stats-card-title" Text="Обучение" />
+            <StackPanel x:Name="LessonsProgress" Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="app-value" Text="Уроки" />
+                <TextBlock x:Name="LessonsProgressText"
+                           Grid.Column="1"
+                           Classes="app-label"
+                           Text="{Binding LessonsProgressText}" />
+              </Grid>
+              <ProgressBar x:Name="LessonsProgressBar"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding LessonsProgressValue}"
+                           Height="8" />
+            </StackPanel>
+            <StackPanel x:Name="ReviewsProgress" Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="app-value" Text="Разбор партий" />
+                <TextBlock x:Name="ReviewsProgressText"
+                           Grid.Column="1"
+                           Classes="app-label"
+                           Text="{Binding ReviewsProgressText}" />
+              </Grid>
+              <ProgressBar x:Name="ReviewsProgressBar"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding ReviewsProgressValue}"
+                           Height="8" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        </WrapPanel>
+
+      </StackPanel>
+    </Border>
+  </ScrollViewer>
+</UserControl>

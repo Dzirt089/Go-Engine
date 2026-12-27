@@ -1859,6 +1859,7 @@ public sealed partial class MainViewModel : IDisposable
     /// </remarks>
     private void MarkNetworkStarted()
     {
+        _localFriendMode = false;
         _gameStarted = true;
         _clock.Reset();
         StopClockIfFinished();

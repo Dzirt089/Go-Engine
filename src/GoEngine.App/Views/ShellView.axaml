@@ -222,6 +222,37 @@
       </Grid>
     </Border>
 
+    <!-- Статистика игрока: полноэкранный слой поверх оболочки, как словарь терминов.
+         Открывается пунктом «Статистика» общего меню; возврат — стрелкой в шапке или Esc.
+         Содержимое создаётся кодом вида: модель статистики получает хранилище истории и прогресс
+         обучения оболочки, а не собирает свои копии. -->
+    <Border x:Name="StatsOverlay"
+            IsVisible="False"
+            Background="{DynamicResource AppBackgroundBrush}">
+      <Grid RowDefinitions="Auto,*">
+        <Border x:Name="StatsTopBar" Grid.Row="0" Classes="glossary-topbar">
+          <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
+            <Button x:Name="StatsBackButton"
+                    Grid.Column="0"
+                    Classes="app-icon-btn"
+                    AutomationProperties.Name="Назад"
+                    ToolTip.Tip="Назад">
+              <Path Width="18" Height="18" Stretch="Uniform"
+                    Data="M15,4 L16.5,5.5 L10,12 L16.5,18.5 L15,20 L7,12 Z" />
+            </Button>
+
+            <TextBlock x:Name="StatsTitle"
+                       Grid.Column="1"
+                       Classes="app-title glossary-title"
+                       Margin="14,0,0,0"
+                       Text="Статистика" />
+          </Grid>
+        </Border>
+
+        <Panel x:Name="StatsHost" Grid.Row="1" />
+      </Grid>
+    </Border>
+
     <!-- Сетевая игра: полноэкранный слой поверх содержимого, как «О программе». Открывается
          карточкой главного экрана и закрывается «Назад» или началом партии; вернувшись, игрок
          попадает туда, откуда пришёл. Собственную шапку «← Партия с другом» рисует сам вид

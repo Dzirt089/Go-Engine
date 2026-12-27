@@ -92,6 +92,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Часы партии: считают время, пока партия идёт, и замирают на паузе.</summary>
     private readonly GameClock _clock;
 
+    /// <summary>Хранилище истории партий; <c>null</c> — не записывать (проверки без хранилища).</summary>
+    private readonly GameHistoryStore? _historyStore;
+
+    /// <summary>Партия идёт с другом за одним устройством: ИИ за соперника не ходит.</summary>
+    private bool _localFriendMode;
+
+    /// <summary>Завершённая партия уже записана в историю: повторный итог не дублирует запись.</summary>
+    private bool _finishedGameRecorded;
+
     /// <summary>Партия начата: время идёт или стоит на паузе.</summary>
     /// <remarks>
     /// Отдельно от состояния самой партии: свежезапущенное приложение и «Отменить партию» дают
@@ -167,6 +176,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="time">Источник времени для часов партии; <c>null</c> — часы приложения.</param>
     /// <param name="networkOptions">Настройки сетевой партии; <c>null</c> — значения по умолчанию.</param>
     /// <param name="logger">Логгер модели; <c>null</c> — логгер приложения.</param>
+    /// <param name="history">Хранилище истории партий; <c>null</c> — не записывать партии (проверки без хранилища).</param>
     public MainViewModel(
         AppSettings settings,
         Random random,
@@ -174,12 +184,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IReadOnlySet<int>? modelSizes = null,
         TimeProvider? time = null,
         MultiplayerOptions? networkOptions = null,
-        ILogger<MainViewModel>? logger = null)
+        ILogger<MainViewModel>? logger = null,
+        GameHistoryStore? history = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
 
         _log = logger ?? AppLog.For<MainViewModel>();
+        _historyStore = history;
         _settings = settings;
         _random = random;
         _timeProvider = time ?? AppLog.Time;
@@ -1533,12 +1545,43 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        _localFriendMode = false;
         ApplySettings(_settings);
     }
 
+    /// <summary>Начинает партию с другом за одним устройством: обе стороны ходят по очереди, ИИ не ходит.</summary>
+    /// <remarks>
+    /// Локальная партия с другом нужна истории партий (режим <see cref="GameMode.Friend"/>):
+    /// исход записывается с точки зрения чёрных, как в общем журнале двоих игроков. Сетевой
+    /// режим признак не переключает — для него есть отдельный вход.
+    /// </remarks>
+    public void StartFriendGame()
+    {
+        if (_networkMode)
+        {
+            return;
+        }
+
+        _localFriendMode = true;
+        ApplySettings(_settings);
+    }
+
+    /// <summary>Идёт партия с другом за одним устройством: ИИ за соперника не играет.</summary>
+    public bool IsLocalFriendGame => _localFriendMode && !_networkMode;
+
     /// <summary>Начинает партию и считает первый ход соперника в фоне.</summary>
     /// <returns>Задача, завершающаяся после ответа соперника.</returns>
-    public Task StartGameAsync() => _networkMode ? Task.CompletedTask : ApplySettingsAsync(_settings);
+    public Task StartGameAsync()
+    {
+        if (_networkMode)
+        {
+            return Task.CompletedTask;
+        }
+
+        _localFriendMode = false;
+
+        return ApplySettingsAsync(_settings);
+    }
 
     /// <summary>Ставит партию на паузу: время стоит, ходы не принимаются, соперник не думает.</summary>
     /// <remarks>
@@ -2200,7 +2243,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         if (_game.Status != GameStatus.InProgress)
         {
-            await CompleteFinishedScoringAsync().ConfigureAwait(true);
+            // Загруженная из файла завершённая партия — просмотр/продолжение разбора, а не сыгранная
+            // только что: журнал игрока она не пополняет.
+            await CompleteFinishedScoringAsync(recordHistory: false).ConfigureAwait(true);
         }
 
         NotifyAll();
@@ -2222,6 +2267,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         CancelThinking();
         _game = state;
+        _finishedGameRecorded = false;
         _loadedRootProperties = rootProperties;
         _settings = AppSettings.From(
             state.Board.Size,
@@ -2404,6 +2450,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _showTerritory = false;
 
         _game = CreateGame(settings);
+        _finishedGameRecorded = false;
 
         // Новая партия не связана с загруженным файлом: сохранять её прежним деревом нельзя.
         _loadedRootProperties = null;
@@ -2532,8 +2579,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AppLogMessages.MovePlayed(_log, _game.MoveNumber, color, point);
     }
 
-    /// <summary>Пишет в лог завершение партии, если она закончилась.</summary>
-    private void LogFinishedIfNeeded()
+    /// <summary>Пишет в лог завершение партии и записывает её в историю, если она закончилась.</summary>
+    /// <param name="recordHistory">
+    /// Записывать ли партию в историю; <c>false</c> — просмотр загруженной завершённой партии,
+    /// он журнал игрока не пополняет.
+    /// </param>
+    private void LogFinishedIfNeeded(bool recordHistory = true)
     {
         if (_game.Status == GameStatus.InProgress)
         {
@@ -2541,6 +2592,77 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
 
         AppLogMessages.GameFinished(_log, _game.Status.Name, Score, _game.MoveNumber);
+
+        if (recordHistory)
+        {
+            RecordFinishedGameIfNeeded();
+        }
+    }
+
+    /// <summary>Записывает завершённую живую партию в историю один раз.</summary>
+    /// <remarks>
+    /// Единая точка для всех режимов — с ИИ, с другом и по сети: запись попадает в <c>games.json</c>
+    /// при первом завершении партии. Повторный вызов (итог, согласие, возврат после недоигранного
+    /// счёта) дубликата не даёт: признак сбрасывается только при новой или загруженной партии.
+    /// Ошибка записи не мешает играть — причина уходит в лог.
+    /// </remarks>
+    private void RecordFinishedGameIfNeeded()
+    {
+        if (_historyStore is null
+            || _finishedGameRecorded
+            || _game.Status == GameStatus.InProgress)
+        {
+            return;
+        }
+
+        _finishedGameRecorded = true;
+
+        var record = BuildGameRecord();
+        var saved = _historyStore.Save(_historyStore.Load().Append(record));
+
+        if (!saved.IsSuccess)
+        {
+            AppLogMessages.GameHistorySaveFailed(_log, saved.Error ?? "неизвестная причина");
+        }
+    }
+
+    /// <summary>Собирает запись о текущей завершённой партии для истории.</summary>
+    /// <returns>Запись с режимом, цветом игрока, исходом, ходами и длительностью.</returns>
+    private GameRecord BuildGameRecord()
+    {
+        var mode = _networkMode ? GameMode.Network : _localFriendMode ? GameMode.Friend : GameMode.AI;
+        var playerColor = mode == GameMode.Network
+            ? _networkPlayerColor
+            : mode == GameMode.Friend ? StoneColor.Black : _settings.ToPlayerColor();
+
+        // Недоигранная позиция (счёт не принят) победителя не называет — запись идёт как ничья;
+        // если игрок доиграет ту же партию, повторно она не записывается.
+        StoneColor? winner = NeedsScoreConfirmation
+            ? null
+            : DecisiveWinner() ?? CurrentScore.Winner;
+        var outcome = winner is null || winner == StoneColor.Empty
+            ? GameOutcome.Draw
+            : winner == playerColor ? GameOutcome.Win : GameOutcome.Loss;
+
+        var durationSeconds = (int)Math.Clamp(
+            Math.Round(_clock.Elapsed.TotalSeconds, MidpointRounding.AwayFromZero),
+            0,
+            int.MaxValue);
+
+        return new GameRecord
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            PlayedAt = _timeProvider.GetUtcNow(),
+            Mode = mode,
+            BoardSize = _game.Board.Size.Value,
+            Komi = _game.Komi.Value,
+            PlayerColor = playerColor,
+            Outcome = outcome,
+            MoveCount = _game.MoveNumber,
+            DurationSeconds = durationSeconds,
+            Difficulty = mode == GameMode.AI ? LevelChooser.Rank(EffectiveLevel()) : null,
+            Notes = null
+        };
     }
 
     /// <summary>Создаёт партию по настройкам.</summary>
@@ -2552,7 +2674,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Играет ход AI, пока очередь за ним.</summary>
     private void ShowAiMoveIfNeeded()
     {
-        if (_networkMode)
+        if (_networkMode || _localFriendMode)
         {
             return;
         }
@@ -2596,7 +2718,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     public Task PlayAiTurnAsync()
     {
-        if (_networkMode)
+        if (_networkMode || _localFriendMode)
         {
             return Task.CompletedTask;
         }
@@ -3227,7 +3349,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// а результат принимается только при совпадении позиции и состояния — гонка с новой
     /// партией или отменой отбрасывает устаревшее предложение.
     /// </remarks>
-    private async Task<bool> CompleteFinishedScoringAsync()
+    private async Task<bool> CompleteFinishedScoringAsync(bool recordHistory = true)
     {
         var board = _game.Board;
         var status = _game.Status;
@@ -3238,7 +3360,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
-        LogFinishedIfNeeded();
+        LogFinishedIfNeeded(recordHistory);
         return true;
     }
 

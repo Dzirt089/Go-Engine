@@ -280,6 +280,27 @@ public sealed class AppMenuViewTests
     }
 
     [Fact]
+    public void Строка_Статистики_Есть_Перед_Выходом_И_Сообщает_О_Запросе()
+    {
+        var (view, _) = Create();
+        var stats = view.FindControl<Button>("StatsRow");
+        var exit = view.FindControl<Button>("ExitRow");
+
+        Assert.NotNull(stats);
+        Assert.Equal("Статистика", ButtonText(stats!));
+        Assert.Contains("app-menu-row", stats!.Classes);
+        Assert.Single(stats.GetLogicalDescendants().OfType<ShapePath>());
+        var card = Assert.IsType<StackPanel>(view.FindControl<Border>("MenuCard")!.Child);
+        Assert.True(card.Children.IndexOf(stats) < card.Children.IndexOf(exit!));
+
+        var requested = false;
+        view.StatsRequested += (_, _) => requested = true;
+        Click(stats);
+
+        Assert.True(requested);
+    }
+
+    [Fact]
     public void Меню_Не_Показывает_Строку_Словаря()
     {
         // Задача 2: словарь терминов вернулся в «Обучение» и убран из общего меню.

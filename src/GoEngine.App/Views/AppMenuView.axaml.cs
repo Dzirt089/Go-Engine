@@ -81,6 +81,7 @@ public sealed partial class AppMenuView : UserControl
         WireButton("ThemeAutoButton", OnSystemThemeClick);
         WireButton("ThemeCedarButton", OnLightThemeClick);
         WireButton("ThemeObsidianButton", OnDarkThemeClick);
+        WireButton("StatsRow", OnStatsClick);
         WireButton("AboutRow", OnAboutClick);
         WireButton("ExitRow", OnExitClick);
 
@@ -90,6 +91,9 @@ public sealed partial class AppMenuView : UserControl
 
     /// <summary>Запрошен возврат на главный экран: кнопка «←» в шапке меню.</summary>
     public event EventHandler? HomeRequested;
+
+    /// <summary>Запрошен экран «Статистика».</summary>
+    public event EventHandler? StatsRequested;
 
     /// <summary>Запрошен экран «О программе».</summary>
     public event EventHandler? AboutRequested;
@@ -179,6 +183,11 @@ public sealed partial class AppMenuView : UserControl
     /// <param name="sender">Сегмент «Обсидиан и нефрит».</param>
     /// <param name="e">Событие нажатия.</param>
     private void OnDarkThemeClick(object? sender, RoutedEventArgs e) => Shell.SelectTheme(ThemeChoice.Dark);
+
+    /// <summary>Просит экран «Статистика»: его открывает оболочка поверх меню.</summary>
+    /// <param name="sender">Строка «Статистика».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnStatsClick(object? sender, RoutedEventArgs e) => StatsRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Показывает «О программе»: экран открывает оболочка, он перекрывает её целиком.</summary>
     /// <param name="sender">Строка «О программе».</param>

@@ -131,6 +131,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// <param name="theme">Выбранное оформление; <c>null</c> — системная тема.</param>
     /// <param name="progress">Прогресс обучения; <c>null</c> — начать с чистого листа.</param>
     /// <param name="recovery">Уведомления о восстановлении повреждённых данных; <c>null</c> — не было.</param>
+    /// <param name="history">Хранилище истории партий; <c>null</c> — путь по умолчанию.</param>
     /// <remarks>
     /// Все модели и генератор случайности приходят снаружи: оболочка не собирает их сама
     /// и не читает статические <c>App.*</c>. Зависимости собирает композиционный корень
@@ -146,7 +147,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         Random random,
         ThemeChoice? theme = null,
         StudyProgress? progress = null,
-        DataRecoveryNotice? recovery = null)
+        DataRecoveryNotice? recovery = null,
+        GameHistoryStore? history = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(game);
@@ -164,6 +166,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         Reviews = reviews;
         Updates = updates;
         Random = random;
+        History = history ?? new GameHistoryStore();
         _theme = theme ?? ThemeChoice.System;
         _recoveryNotice = RecoveryText(recovery);
 
@@ -234,6 +237,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// Общий для уроков и разбора партий: файл прогресса один, и оболочка записывает его целиком.
     /// </remarks>
     public StudyProgress Progress { get; }
+
+    /// <summary>Хранилище истории партий: из него читает статистика и в него пишет модель партии.</summary>
+    /// <remarks>
+    /// Одно хранилище на приложение передаётся через композиционный корень; в тестах и у
+    /// дизайнера путь по умолчанию не читается до явного открытия статистики.
+    /// </remarks>
+    public GameHistoryStore History { get; }
 
     /// <summary>Прогресс обучения изменился: вид записывает его в файл.</summary>
     /// <remarks>

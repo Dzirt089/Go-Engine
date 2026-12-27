@@ -53,6 +53,9 @@ public sealed partial class ShellView : UserControl
     private readonly Border? _glossaryTopBar;
     private readonly TextBlock? _glossaryTitle;
     private readonly GlossaryView? _glossaryArea;
+    private readonly Border? _statsOverlay;
+    private readonly Border? _statsTopBar;
+    private readonly TextBlock? _statsTitle;
     private readonly Border? _networkOverlay;
     private NetworkLobbyView? _networkArea;
     private bool _networkReturnMenu;
@@ -112,7 +115,8 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Создаёт оболочку с готовой моделью.</summary>
     /// <param name="shell">Модель оболочки: модели режимов, настройки партии и модель обновления.</param>
-    public ShellView(ShellViewModel shell)
+    /// <param name="stats">Модель статистики; <c>null</c> — построить из хранилища и прогресса оболочки.</param>
+    public ShellView(ShellViewModel shell, StatsViewModel? stats = null)
     {
         ArgumentNullException.ThrowIfNull(shell);
 
@@ -150,6 +154,9 @@ public sealed partial class ShellView : UserControl
         _glossaryTopBar = this.FindControl<Border>("GlossaryTopBar");
         _glossaryTitle = this.FindControl<TextBlock>("GlossaryTitle");
         _glossaryArea = this.FindControl<GlossaryView>("GlossaryArea");
+        _statsOverlay = this.FindControl<Border>("StatsOverlay");
+        _statsTopBar = this.FindControl<Border>("StatsTopBar");
+        _statsTitle = this.FindControl<TextBlock>("StatsTitle");
         _networkOverlay = this.FindControl<Border>("NetworkOverlay");
         _networkHostPanel = this.FindControl<Panel>("NetworkHost");
         _exitOverlay = this.FindControl<Border>("ExitOverlay");
@@ -209,6 +216,14 @@ public sealed partial class ShellView : UserControl
             _content.Children.Add(MenuArea);
         }
 
+        if (this.FindControl<Panel>("StatsHost") is { } statsHost)
+        {
+            // Модель статистики одна на оболочку: хранилище истории и прогресс обучения те же,
+            // что у модели партии и оболочки. Готовую модель передаёт композиционный корень.
+            StatsArea = new StatsView(stats ?? new StatsViewModel(shell.History, shell.Progress));
+            statsHost.Children.Add(StatsArea);
+        }
+
         if (this.FindControl<Panel>("UpdateHost") is { } updateHost)
         {
             // Приглашение обновления — общее для обеих раскладок: карточка показывает состояние
@@ -219,6 +234,7 @@ public sealed partial class ShellView : UserControl
         }
 
         WireButton("GlossaryBackButton", OnGlossaryBackClick);
+        WireButton("StatsBackButton", OnStatsBackClick);
         WireButton("ExitCancelButton", OnExitCancelClick);
         WireButton("ExitConfirmButton", OnExitConfirmClick);
         WireButton("NetworkLeaveCancelButton", OnNetworkLeaveCancelClick);
@@ -286,6 +302,7 @@ public sealed partial class ShellView : UserControl
             // раздела «Меню»: показывает их оболочка, потому что они перекрывают её целиком,
             // а не только содержимое.
             MenuArea.HomeRequested += OnHomeRequested;
+            MenuArea.StatsRequested += OnStatsRequested;
             MenuArea.AboutRequested += OnAboutRequested;
             MenuArea.ExitRequested += OnExitRequested;
         }
@@ -354,6 +371,7 @@ public sealed partial class ShellView : UserControl
         if (MenuArea is not null)
         {
             MenuArea.HomeRequested -= OnHomeRequested;
+            MenuArea.StatsRequested -= OnStatsRequested;
             MenuArea.AboutRequested -= OnAboutRequested;
             MenuArea.ExitRequested -= OnExitRequested;
         }
@@ -402,8 +420,11 @@ public sealed partial class ShellView : UserControl
     /// <summary>Вид разбора партий: практика раздела «Обучение».</summary>
     public ReviewView? ReviewArea { get; }
 
-    /// <summary>Раздел общего меню: оформление, «О программе» и выход.</summary>
+    /// <summary>Раздел общего меню: оформление, «Статистика», «О программе» и выход.</summary>
     public AppMenuView? MenuArea { get; }
+
+    /// <summary>Экран статистики игрока: открывается из общего меню.</summary>
+    public StatsView? StatsArea { get; }
 
     /// <summary>Открытое сетевое лобби или <c>null</c>, если слой закрыт.</summary>
     /// <remarks>
@@ -423,6 +444,9 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Показан ли словарь терминов.</summary>
     public bool IsGlossaryShown => _glossaryOverlay?.IsVisible == true;
+
+    /// <summary>Показан ли экран «Статистика».</summary>
+    public bool IsStatsShown => _statsOverlay?.IsVisible == true;
 
     /// <summary>Показывает «О программе» модальным оверлеем раздела «Меню».</summary>
     /// <remarks>
@@ -457,6 +481,20 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Закрывает словарь: игрок возвращается в обучение на прежнюю вкладку.</summary>
     public void HideGlossary() => HideOverlay(_glossaryOverlay);
+
+    /// <summary>Показывает «Статистику» полноэкранным слоем поверх меню.</summary>
+    /// <remarks>
+    /// История партий перечитывается при каждом открытии: экран создан один раз при запуске,
+    /// а партии могли завершиться после этого.
+    /// </remarks>
+    public void ShowStats()
+    {
+        StatsArea?.ViewModel.Refresh();
+        ShowOverlay(_statsOverlay);
+    }
+
+    /// <summary>Закрывает «Статистику»: игрок возвращается в раздел «Меню».</summary>
+    public void HideStats() => HideOverlay(_statsOverlay);
 
     /// <summary>Показывает полноэкранный слой и убирает из кадра содержимое раздела.</summary>
     /// <param name="overlay">Слой или <c>null</c>, если его нет в разметке.</param>
@@ -493,7 +531,7 @@ public sealed partial class ShellView : UserControl
     {
         if (_content is not null)
         {
-            _content.IsVisible = !IsAboutShown && !IsGlossaryShown;
+            _content.IsVisible = !IsAboutShown && !IsGlossaryShown && !IsStatsShown;
         }
     }
 
@@ -757,6 +795,7 @@ public sealed partial class ShellView : UserControl
     {
         HideAbout();
         HideGlossary();
+        HideStats();
         HideExitConfirm();
         Shell.ShowMenu();
     }
@@ -781,6 +820,7 @@ public sealed partial class ShellView : UserControl
         CloseNetworkLobby();
         HideAbout();
         HideGlossary();
+        HideStats();
         HideExitConfirm();
         HideNetworkLeaveConfirm();
         GameArea?.HideDetails();
@@ -846,6 +886,16 @@ public sealed partial class ShellView : UserControl
         GameArea?.HideFinishConfirm();
         ShowAiSetupWithCurrentSettings();
     }
+
+    /// <summary>Открывает «Статистику» из раздела «Меню».</summary>
+    /// <param name="sender">Вид общего меню.</param>
+    /// <param name="e">Признак запроса.</param>
+    private void OnStatsRequested(object? sender, EventArgs e) => ShowStats();
+
+    /// <summary>Закрывает «Статистику» кнопкой «Назад» в её шапке.</summary>
+    /// <param name="sender">Кнопка «Назад».</param>
+    /// <param name="e">Событие нажатия.</param>
+    private void OnStatsBackClick(object? sender, RoutedEventArgs e) => HideStats();
 
     /// <summary>Открывает «О программе» из раздела «Меню».</summary>
     /// <param name="sender">Вид общего меню.</param>
@@ -1050,6 +1100,7 @@ public sealed partial class ShellView : UserControl
         AiSetupArea?.ApplyLayout(width);
         MenuArea?.ApplyLayout(width);
         _glossaryArea?.ApplyLayout(width);
+        StatsArea?.ApplyLayout(width);
         _aboutArea?.ApplyLayout(width, height);
         _networkArea?.ApplyLayout(width);
 
@@ -1070,6 +1121,8 @@ public sealed partial class ShellView : UserControl
         _studyProblemsTab?.Classes.Set("compact", compact);
         _glossaryTopBar?.Classes.Set("compact", compact);
         _glossaryTitle?.Classes.Set("compact", compact);
+        _statsTopBar?.Classes.Set("compact", compact);
+        _statsTitle?.Classes.Set("compact", compact);
 
         // Подтверждения выхода по макету confirm: на телефоне шторка снизу и кнопки поровну,
         // на столе — карточка 400 по центру с кнопками справа.
@@ -1316,6 +1369,13 @@ public sealed partial class ShellView : UserControl
             return true;
         }
 
+        if (IsStatsShown)
+        {
+            HideStats();
+
+            return true;
+        }
+
         if (IsAboutShown)
         {
             HideAbout();
@@ -1414,6 +1474,11 @@ public sealed partial class ShellView : UserControl
         if (_glossaryOverlay is not null)
         {
             _glossaryOverlay.IsVisible = false;
+        }
+
+        if (_statsOverlay is not null)
+        {
+            _statsOverlay.IsVisible = false;
         }
 
         _ = DetachNetworkArea();

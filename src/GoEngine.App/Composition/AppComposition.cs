@@ -183,6 +183,10 @@ public static class AppComposition
             return ProgressStore.Load(recovery: recovery);
         });
 
+        // История партий — один журнал на приложение: в него пишет модель партии при завершении
+        // игры, из него читает статистика при каждом открытии экрана.
+        services.AddSingleton(_ => new GameHistoryStore());
+
         services.AddSingleton<ILoggerFactory, AppLogLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(AppLogLogger<>));
 
@@ -217,9 +221,14 @@ public static class AppComposition
             sp.GetRequiredService<StudyProgress>(),
             sp.GetService<IPositionEvaluator>()));
         services.AddSingleton<ShellViewModel>();
+        services.AddTransient(sp => new StatsViewModel(
+            sp.GetRequiredService<GameHistoryStore>(),
+            sp.GetRequiredService<StudyProgress>()));
 
         services.AddTransient(_ => new GlossaryViewModel());
-        services.AddTransient(sp => new ShellView(sp.GetRequiredService<ShellViewModel>()));
+        services.AddTransient(sp => new ShellView(
+            sp.GetRequiredService<ShellViewModel>(),
+            sp.GetRequiredService<StatsViewModel>()));
         services.AddTransient(sp => new MainWindow(sp.GetRequiredService<ShellViewModel>()));
         services.AddTransient(sp => new AboutWindow(sp.GetRequiredService<UpdateViewModel>()));
         services.AddTransient(sp => new SettingsWindow(sp.GetRequiredService<AppSettings>()));
