@@ -598,6 +598,21 @@ public sealed partial class BoardView : UserControl
     /// <remarks>Только для проверок жизненного цикла: в тестах без окна таймер не тикает.</remarks>
     internal void ExpireHintForTests() => OnHintTimeout(_hintTimer, EventArgs.Empty);
 
+    /// <summary>Доводит выезд шторки меню до конца без ожидания тика таймера.</summary>
+    /// <remarks>
+    /// Только для проверок: в тестах без окна таймер выезда не тикает, и карточка меню остаётся
+    /// сдвинутой вниз на 28 DIP — клик по её пункту попадал бы в чужое место.
+    /// </remarks>
+    internal void FinishSheetSlideForTests()
+    {
+        StopSheetSlide();
+
+        if (_menuTransform is not null)
+        {
+            _menuTransform.Y = 0;
+        }
+    }
+
     /// <summary>Сохранение настроек партии: по умолчанию в файл, в тестах подменяется.</summary>
     internal Func<AppSettings, Result> SaveSettings { get; set; } = static settings => SettingsStore.Save(settings);
 

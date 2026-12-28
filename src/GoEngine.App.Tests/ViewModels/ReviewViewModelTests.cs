@@ -842,29 +842,43 @@ public sealed class ReviewViewModelTests
         Assert.DoesNotContain("победы хода", model.AssessmentHintText, StringComparison.Ordinal);
     }
 
-    /// <summary>Ждёт выполнения условия, уступая планировщику, без привязки к реальному времени.</summary>
+    /// <summary>Ждёт выполнения условия, уступая планировщику; на загруженном раннере — до таймаута.</summary>
     /// <param name="condition">Условие готовности.</param>
     /// <param name="because">Что именно не дождались.</param>
     /// <returns>Задача ожидания.</returns>
     /// <remarks>
     /// G4#5: раньше ожидание опиралось на <c>Task.Delay(10)</c> и реальные миллисекунды, из-за
     /// чего на медленном раннере тест мог не успеть. Теперь продолжение уступает планировщику
-    /// (<see cref="Task.Yield()"/>) и проверяет условие, а число попыток ограничено только
-    /// от зацикливания, а не от продолжительности работы фона.
+    /// (<see cref="Task.Yield()"/>) и проверяет условие; ограничение — по времени, а не по числу
+    /// попыток: на перегруженном раннере <c>Task.Yield()</c> может прокрутиться быстрее, чем фон
+    /// получит процессор (падение «не дождались» на Windows-CI 2026-12-27). Периодический
+    /// <c>Task.Delay(1)</c> отдаёт поток фоновым задачам и не даёт циклу выжечь квант.
     /// </remarks>
     private static async Task WaitAsync(Func<bool> condition, string because)
     {
-        for (var attempt = 0; attempt < 100_000; attempt++)
+        var startedAt = Environment.TickCount64;
+
+        for (var attempt = 0; ; attempt++)
         {
             if (condition())
             {
                 return;
             }
 
-            await Task.Yield();
-        }
+            if (attempt % 256 == 0 && Environment.TickCount64 - startedAt > 20_000)
+            {
+                Assert.Fail($"не дождались: {because}");
+            }
 
-        Assert.Fail($"не дождались: {because}");
+            if (attempt % 64 == 63)
+            {
+                await Task.Delay(1);
+            }
+            else
+            {
+                await Task.Yield();
+            }
+        }
     }
 
     /// <summary>Партия 9×9 без заметок: один вызов оценщика на цену хода, числа в очках нет.</summary>

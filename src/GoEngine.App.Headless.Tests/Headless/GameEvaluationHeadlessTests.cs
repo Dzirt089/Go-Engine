@@ -91,6 +91,13 @@ public sealed class GameEvaluationHeadlessTests
 
                     view.ShowMenu();
                     HeadlessScreen.Pump();
+
+                    // В тестах без окна таймер выезда шторки не тикает: доводим анимацию и
+                    // укладку до конца, иначе клик может прийтись мимо сдвинутой карточки меню.
+                    view.FinishSheetSlideForTests();
+                    window.UpdateLayout();
+                    HeadlessScreen.Pump();
+
                     HeadlessScreen.Click(window, menuButton);
 
                     Assert.True(model.IsHintShown, "пункт меню «Подсказка» не показал подсказку");
