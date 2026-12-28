@@ -58,6 +58,7 @@
 - [x] Финальные прогоны Desktop и Android двумя независимыми тестировщиками (полный плейбук + дополнение), отчёты `final-uiqa-desktop.md`, `final-uiqa-android.md` — PASS.
 - [x] Финальный ревьюер ветки — FAIL (Important: устаревший кэш `_loadedModels` при смене размера доски 9→13→9) → фикс-волна `b3348c4`, `048253e` → scoped re-review PASS.
 
-### Выпуск
-- [ ] Коммит, push `main` в `github` и `origin`.
-- [ ] Тег `v0.2.162`, push тега; Release workflow (`gh run list`/`gh run view`), дождаться успеха; проверить `gh release view v0.2.162` (ассеты: APK, win/linux/osx архивы, Setup exe, `update.json`); CI на финальном коммите — success; при падении — исправлять и повторять.
+### Выпуск — ВЫПОЛНЕНО
+- [x] Коммит, push `main` в `github` и `origin`; тег `v0.2.162`; Release workflow — success.
+- [x] Проверка CI/CD и повторные попытки: первый пуш (`358bc2c`) и повтор (`9a2838a`) падали на флейках/сборке — исправлено и повторено: `7c7d763` (замок уведомлений оценки — гонка с обновлением вида в тестах без UI-контекста), `9a2838a` (раскладка под Linux-шрифты: кегль `study-action` 11 и веса колонок в «Задачах», `1.4*,*,*` у материала доски, поля компактных сегментов `2,0`, проверка колонок по весам в `ButtonShapeHeadlessTests`), `79088fa` (ожидание конца выезда шторки меню перед кликом в `GameEvaluationHeadlessTests`, таймаут ожидания в `ReviewViewModelTests.WaitAsync`).
+- [x] Итог: тег `v0.2.162` → `79088fa`; CI 52206341160 success; Latest build 52206341219 success; Release 52206353360 success; релиз «Го: настольная игра v0.2.162» — https://github.com/Dzirt089/Go-Engine/releases/tag/v0.2.162; ассеты: `com.goengine.app-Signed.apk` (140 587 477), `go-engine-linux-x64-v0.2.162.tar.gz` (115 543 537), `go-engine-osx-x64-v0.2.162.tar.gz` (116 347 703), `go-engine-win-x64-v0.2.162.zip` (112 391 972), `GoEngine-Setup-v0.2.162.exe` (156 127 515), `update.json` (1 337).
