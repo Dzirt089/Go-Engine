@@ -1951,6 +1951,7 @@ public sealed class BoardViewTests
     [Fact]
     public async Task После_Окончания_Партии_Строки_Оценки_И_Подсказка_Скрыты()
     {
+        var previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
         var previousModels = global::GoEngine.App.App.ModelsDirectory;
         global::GoEngine.App.App.ModelsDirectory = "models";
@@ -2000,7 +2001,7 @@ public sealed class BoardViewTests
         finally
         {
             global::GoEngine.App.App.ModelsDirectory = previousModels;
-            SynchronizationContext.SetSynchronizationContext(null);
+            SynchronizationContext.SetSynchronizationContext(previousContext);
         }
     }
 

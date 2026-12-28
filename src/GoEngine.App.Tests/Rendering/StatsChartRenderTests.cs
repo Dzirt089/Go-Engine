@@ -255,24 +255,30 @@ public sealed class StatsChartRenderTests
             var data = new WinrateChartData([100]);
             var layout = StatsChartRenderer.ComputeWinrateLayout(bounds, data);
 
-            if (layout is null)
-            {
-                continue;
-            }
+            Assert.NotNull(layout);
+            Assert.Null(layout!.LabelRect);
 
-            if (layout.LabelRect is { } label)
-            {
-                Assert.True(
-                    label.Left >= layout.Plot.Left - 0.5 && label.Right <= layout.Plot.Right + 0.5,
-                    $"ширина {width}: подпись {label} вышла за область построения {layout.Plot}");
-                Assert.True(
-                    label.Left >= -0.5 && label.Right <= width + 0.5 && label.Top >= -0.5 && label.Bottom <= 170 + 0.5,
-                    $"ширина {width}: подпись {label} вышла за границы графика");
-                Assert.True(label.Bottom <= layout.Plot.Top - 0.5, $"ширина {width}: подпись задела область построения");
-            }
-
+            // Подпись скрыта целиком: выше зазора до области построения (там могла бы
+            // находиться подпись; радиус последней точки сюда не дотягивается) в пределах
+            // ширины области построения не должно остаться ни одного нарисованного пикселя.
             using var bitmap = RenderBitmap("winrate", data, palette, width, 170);
-            Assert.Equal(width, bitmap.Width);
+            var left = Math.Max(0, (int)MathF.Floor(layout.Plot.Left));
+            var right = Math.Min(width - 1, (int)MathF.Ceiling(layout.Plot.Right));
+            var top = Math.Max(0, (int)MathF.Floor(layout.Plot.Top - 6f));
+            var paintedInBand = 0;
+
+            for (var y = 0; y < top; y++)
+            {
+                for (var x = left; x <= right; x++)
+                {
+                    if (bitmap.GetPixel(x, y).Alpha > 0)
+                    {
+                        paintedInBand++;
+                    }
+                }
+            }
+
+            Assert.Equal(0, paintedInBand);
         }
     }
 

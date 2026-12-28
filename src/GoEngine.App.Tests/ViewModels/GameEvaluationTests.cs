@@ -17,11 +17,13 @@ namespace GoEngine.App.Tests;
 public sealed class GameEvaluationTests : IDisposable
 {
     private readonly string? _previousModelsDirectory;
+    private readonly SynchronizationContext? _previousContext;
 
     /// <summary>Готовит окружение: каталог моделей задан, контекст синхронизации пуст.</summary>
     public GameEvaluationTests()
     {
         _previousModelsDirectory = global::GoEngine.App.App.ModelsDirectory;
+        _previousContext = SynchronizationContext.Current;
         global::GoEngine.App.App.ModelsDirectory = "models";
         SynchronizationContext.SetSynchronizationContext(null);
     }
@@ -30,7 +32,7 @@ public sealed class GameEvaluationTests : IDisposable
     public void Dispose()
     {
         global::GoEngine.App.App.ModelsDirectory = _previousModelsDirectory;
-        SynchronizationContext.SetSynchronizationContext(null);
+        SynchronizationContext.SetSynchronizationContext(_previousContext);
     }
 
     [Fact]
@@ -492,16 +494,108 @@ public sealed class GameEvaluationTests : IDisposable
         Assert.DoesNotContain(model.DetailsFieldRows, row => row.Key == "Оценка позиции");
     }
 
+    [Fact]
+    public async Task Смена_размера_доски_9_13_9_загружает_модель_под_каждый_размер()
+    {
+        var evaluator = new SingleSessionEvaluator();
+        var model = CreateModel(evaluator, modelSizes: new HashSet<int> { 9, 13 });
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+
+        Assert.Equal(9, evaluator.ActiveBoardSize);
+        Assert.StartsWith("Оценка: ", model.GameEvaluationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("недоступна", model.GameEvaluationText, StringComparison.OrdinalIgnoreCase);
+        model.ToggleHint();
+        Assert.True(model.IsHintShown, $"подсказка на 9×9 не показалась: {model.HintText}");
+        Assert.StartsWith("Подсказка: ", model.HintText, StringComparison.Ordinal);
+        Assert.NotNull(model.HintPoint);
+        model.ToggleHint();
+
+        model.ApplySettings(AppSettings.From(BoardSize.Size13, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For(BoardSize.Size13)));
+        await AwaitEvaluationAsync(model);
+
+        Assert.Equal(13, evaluator.ActiveBoardSize);
+        Assert.Equal(13, evaluator.LoadedSizes[^1]);
+        Assert.StartsWith("Оценка: ", model.GameEvaluationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("недоступна", model.GameEvaluationText, StringComparison.OrdinalIgnoreCase);
+        model.ToggleHint();
+        Assert.True(model.IsHintShown, $"подсказка на 13×13 не показалась: {model.HintText}");
+        Assert.StartsWith("Подсказка: ", model.HintText, StringComparison.Ordinal);
+        Assert.NotNull(model.HintPoint);
+        model.ToggleHint();
+
+        model.ApplySettings(AppSettings.From(BoardSize.Size9, DifficultyLevel.Kyu30, StoneColor.Black, Komi.For9x9));
+        await AwaitEvaluationAsync(model);
+
+        Assert.Equal(9, evaluator.ActiveBoardSize);
+        Assert.Equal(9, evaluator.LoadedSizes[^1]);
+        Assert.StartsWith("Оценка: ", model.GameEvaluationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("недоступна", model.GameEvaluationText, StringComparison.OrdinalIgnoreCase);
+        model.ToggleHint();
+        Assert.True(model.IsHintShown, $"подсказка на 9×9 после возврата не показалась: {model.HintText}");
+        Assert.StartsWith("Подсказка: ", model.HintText, StringComparison.Ordinal);
+        Assert.Equal(new Point(4, 4), model.HintPoint);
+    }
+
+    [Fact]
+    public async Task Загрузка_Sgf_другой_доски_загружает_модель_под_её_размер()
+    {
+        var evaluator = new SingleSessionEvaluator();
+        var model = CreateModel(evaluator, modelSizes: new HashSet<int> { 9, 13 });
+
+        model.StartGame();
+        await AwaitEvaluationAsync(model);
+        Assert.Equal(9, evaluator.ActiveBoardSize);
+
+        var loaded13 = model.LoadGame(new SgfGame(
+            BoardSize.Size13,
+            Komi.For(BoardSize.Size13),
+            [
+                Move.Play(new Point(3, 3), StoneColor.Black),
+                Move.Play(new Point(9, 9), StoneColor.White)
+            ],
+            null));
+
+        Assert.True(loaded13.IsSuccess, loaded13.Error);
+        await AwaitEvaluationAsync(model);
+        Assert.Equal(13, evaluator.ActiveBoardSize);
+        Assert.StartsWith("Оценка: ", model.GameEvaluationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("недоступна", model.GameEvaluationText, StringComparison.OrdinalIgnoreCase);
+
+        var loaded9 = model.LoadGame(new SgfGame(
+            BoardSize.Size9,
+            Komi.For9x9,
+            [
+                Move.Play(new Point(2, 2), StoneColor.Black),
+                Move.Play(new Point(6, 6), StoneColor.White)
+            ],
+            null));
+
+        Assert.True(loaded9.IsSuccess, loaded9.Error);
+        await AwaitEvaluationAsync(model);
+        Assert.Equal(9, evaluator.ActiveBoardSize);
+        Assert.StartsWith("Оценка: ", model.GameEvaluationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("недоступна", model.GameEvaluationText, StringComparison.OrdinalIgnoreCase);
+
+        model.ToggleHint();
+        Assert.True(model.IsHintShown, $"подсказка после SGF не показалась: {model.HintText}");
+        Assert.StartsWith("Подсказка: ", model.HintText, StringComparison.Ordinal);
+    }
+
     /// <summary>Создаёт модель партии 9×9 с подставным оценщиком и настройками по умолчанию.</summary>
     /// <param name="evaluator">Оценщик позиции; <c>null</c> — без модели.</param>
     /// <param name="color">Цвет игрока; по умолчанию чёрные.</param>
     /// <param name="logger">Логгер модели; <c>null</c> — логгер приложения.</param>
+    /// <param name="level">Уровень соперника; по умолчанию 20 кю.</param>
+    /// <param name="modelSizes">Размеры досок, для которых есть модель; по умолчанию 9×9.</param>
     /// <returns>Модель представления партии.</returns>
     private static MainViewModel CreateModel(
         IPositionEvaluator? evaluator,
         StoneColor? color = null,
         ILogger<MainViewModel>? logger = null,
-        DifficultyLevel? level = null)
+        DifficultyLevel? level = null,
+        IReadOnlySet<int>? modelSizes = null)
     {
         // xUnit выставляет свой контекст синхронизации уже после конструктора теста:
         // сбрасываем его перед созданием модели, чтобы публикация результата шла до завершения задачи.
@@ -516,7 +610,7 @@ public sealed class GameEvaluationTests : IDisposable
             settings,
             new Random(TestViewModel.Seed),
             evaluator,
-            evaluator is null ? null : new HashSet<int> { 9 },
+            evaluator is null ? null : modelSizes ?? new HashSet<int> { 9 },
             logger: logger);
     }
 
@@ -620,6 +714,73 @@ public sealed class GameEvaluationTests : IDisposable
             _ = boardSize;
             _ = modelsDirectory;
             Loads++;
+
+            return true;
+        }
+    }
+
+    /// <summary>Оценщик с одной активной моделью, как <c>OnnxEvaluator</c>: оценка идёт только под загруженный размер.</summary>
+    private sealed class SingleSessionEvaluator : IPositionEvaluator
+    {
+        private readonly object _gate = new();
+        private readonly List<int> _loadedSizes = [];
+        private int _activeBoardSize;
+
+        /// <summary>Размер доски, под который загружена текущая модель (0 — ещё не загружена).</summary>
+        public int ActiveBoardSize
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _activeBoardSize;
+                }
+            }
+        }
+
+        /// <summary>Размеры, с которыми вызывалась загрузка модели, по порядку.</summary>
+        public IReadOnlyList<int> LoadedSizes
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _loadedSizes.ToArray();
+                }
+            }
+        }
+
+        /// <inheritdoc />
+        public PositionEvaluation Evaluate(Board board, StoneColor toMove, Komi komi, IReadOnlyList<Move> moves)
+        {
+            _ = toMove;
+            _ = komi;
+            _ = moves;
+            int active;
+
+            lock (_gate)
+            {
+                active = _activeBoardSize;
+            }
+
+            if (active != board.Size.Value)
+            {
+                throw new AiException($"Модель загружена для доски {active}, а оценка просит {board.Size.Value}.");
+            }
+
+            return Evaluation(board, 0.5, 40);
+        }
+
+        /// <inheritdoc />
+        public bool LoadModelForBoardSize(int boardSize, string modelsDirectory)
+        {
+            _ = modelsDirectory;
+
+            lock (_gate)
+            {
+                _loadedSizes.Add(boardSize);
+                _activeBoardSize = boardSize;
+            }
 
             return true;
         }
