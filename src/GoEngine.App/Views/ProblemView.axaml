@@ -37,9 +37,13 @@
       <Setter Property="FontSize" Value="{DynamicResource AppFontCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <!-- Кнопки ряда управления: кегль 11 (AppFontEyebrow) на всех ширинах, а не только в
+         телефонной раскладке: на Linux-шрифтах слово «Подсказка» при кегле 12 шире 60 DIP
+         и не помещалось в четыре равные колонки настольной панели 300 DIP. -->
     <Style Selector="Button.study-action">
       <Setter Property="MinHeight" Value="48" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="FontSize" Value="{DynamicResource AppFontEyebrow}" />
     </Style>
   </UserControl.Styles>
 
@@ -195,7 +199,10 @@
                        FontWeight="SemiBold" />
           </Border>
 
-          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="*,4,*,4,*,4,*">
+          <!-- Колонки с весом: длинным подписям «Подсказка» и «Отменить ход» нужно больше
+               ширины, коротким «Заново» и «Ещё задача» — меньше; на Linux-шрифтах четыре
+               равные колонки обрезали слово «Подсказка». -->
+          <Grid x:Name="PanelActions" Grid.Row="1" ColumnDefinitions="1.15*,4,1.15*,4,0.85*,4,0.85*">
 
             <Button x:Name="HintButton"
                     Grid.Column="0"

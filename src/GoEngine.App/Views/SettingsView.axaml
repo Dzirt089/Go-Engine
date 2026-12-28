@@ -48,7 +48,10 @@
           <Border x:Name="MaterialSegments"
                   Classes="app-segmented"
                   AutomationProperties.Name="Материал доски">
-            <Grid ColumnDefinitions="*,*,*">
+            <!-- Первая колонка шире: «Как в оформлении» переносится на две строки, и на
+                 Linux-шрифтах слово «оформлении» (89 DIP при кегле 12) не помещалось в
+                 равную треть на 360 dp; коротким «Кедр» и «Обсидиан» хватает меньшей доли. -->
+            <Grid ColumnDefinitions="1.4*,*,*">
               <Button x:Name="MaterialAutoButton"
                       Grid.Column="0"
                       Content="Как в оформлении"

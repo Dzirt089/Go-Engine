@@ -755,9 +755,25 @@ public sealed class ButtonShapeHeadlessTests
     /// <param name="grid">Сетка колонок сегмента.</param>
     /// <param name="columns">Число колонок.</param>
     /// <param name="spacing">Зазор между колонками.</param>
+    /// <remarks>
+    /// Ширина колонки считается по весу её звёздной величины: у «Настроек» колонка «Как в
+    /// оформлении» шире остальных (длинная подпись на Linux-шрифтах), у остальных сегментов
+    /// веса равны и формула совпадает с делением на число колонок.
+    /// </remarks>
     private static void AssertSegmentFillsColumn(Button button, Grid grid, int columns, double spacing)
     {
-        var columnWidth = (grid.Bounds.Width - (spacing * (columns - 1))) / columns;
+        Assert.Equal(columns, grid.ColumnDefinitions.Count);
+
+        var totalWeight = 0.0;
+        foreach (var definition in grid.ColumnDefinitions)
+        {
+            Assert.Equal(GridUnitType.Star, definition.Width.GridUnitType);
+            totalWeight += definition.Width.Value;
+        }
+
+        var column = Grid.GetColumn(button);
+        var weight = grid.ColumnDefinitions[column].Width.Value;
+        var columnWidth = (grid.Bounds.Width - (spacing * (columns - 1))) * weight / totalWeight;
         var occupied = button.Bounds.Width + button.Margin.Left + button.Margin.Right;
 
         Assert.InRange(occupied, columnWidth - 2, columnWidth + 2);
