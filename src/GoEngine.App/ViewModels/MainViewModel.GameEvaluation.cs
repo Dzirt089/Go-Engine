@@ -50,6 +50,14 @@ public sealed partial class MainViewModel
     /// <summary>Контекст интерфейса, захваченный при создании модели: в нём публикуется оценка.</summary>
     private readonly SynchronizationContext? _gameEvalUiContext;
 
+    /// <summary>Замок рассылки уведомлений: фоновая публикация и экран не меняют вид одновременно.</summary>
+    /// <remarks>
+    /// В приложении публикация оценки приходит в UI-поток через захваченный контекст. Без контекста
+    /// (тесты без окна) результат применяется в фоновом потоке: без общего замка подписчики вида
+    /// получали бы <c>PropertyChanged</c> и <c>StateChanged</c> с двух потоков одновременно.
+    /// </remarks>
+    private readonly object _stateChangeGate = new();
+
     /// <summary>Хелпер оценки позиции поверх оценщика приложения.</summary>
     private readonly PositionAdvisor _gameAdvisor;
 
@@ -991,7 +999,12 @@ public sealed partial class MainViewModel
     {
         try
         {
-            action();
+            // Применение результата и рассылка уведомлений идут под общим замком: публикация
+            // из фонового потока не должна пересекаться с NotifyAll на потоке экрана.
+            lock (_stateChangeGate)
+            {
+                action();
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -1002,25 +1015,30 @@ public sealed partial class MainViewModel
     /// <summary>Сообщает виду о смене оценки, цены или подсказки и пакетном состоянии.</summary>
     private void NotifyGameEvaluationChanged()
     {
-        foreach (var name in GameEvaluationPropertyNames)
+        // Пакет свойств оценки и StateChanged рассылаются под общим замком уведомлений: так
+        // рассылка из фонового потока не пересекается с NotifyAll на потоке экрана.
+        lock (_stateChangeGate)
         {
+            foreach (var name in GameEvaluationPropertyNames)
+            {
+                try
+                {
+                    OnPropertyChanged(name);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
+                }
+            }
+
             try
             {
-                OnPropertyChanged(name);
+                NotifyStateChanged();
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
             }
-        }
-
-        try
-        {
-            NotifyStateChanged();
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
         }
     }
 

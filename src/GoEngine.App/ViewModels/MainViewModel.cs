@@ -3846,6 +3846,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>Свойства выводятся из одной партии, поэтому после хода меняются все сразу.</remarks>
     private void NotifyAll()
     {
+        // Фоновая публикация оценки в тестах без UI-контекста идёт с другого потока: общий замок
+        // не даёт двум рассылкам менять вид одновременно (гонка на дочерних элементах панели).
+        lock (_stateChangeGate)
+        {
+            NotifyAllCore();
+        }
+    }
+
+    /// <summary>Рассылает все свойства партии; вызывается под замком уведомлений.</summary>
+    private void NotifyAllCore()
+    {
         // Оценка позиции и подсказка синхронизируются до рассылки свойств: вид в одном пакете
         // видит и новую позицию, и актуальное состояние оценки («Оценка…» или результат).
         SyncGameEvaluation();
@@ -3976,12 +3987,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Сообщает виду, что пакет изменений состояния завершён.</summary>
-    private void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
+    private void NotifyStateChanged()
+    {
+        lock (_stateChangeGate)
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Сообщает об изменении свойства.</summary>
     /// <param name="propertyName">Имя свойства.</param>
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        lock (_stateChangeGate)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
 
     /// <summary>Пишет в лог ожидаемый отказ хода соперника.</summary>
     /// <param name="logger">Логгер партии.</param>

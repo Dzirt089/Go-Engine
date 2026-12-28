@@ -54,6 +54,50 @@ public sealed class GameEvaluationTests : IDisposable
     }
 
     [Fact]
+    public async Task Фоновая_публикация_и_уведомление_экрана_не_меняют_вид_одновременно()
+    {
+        using var evaluator = new GatedEvaluator();
+        var model = CreateModel(evaluator);
+
+        model.StartGame();
+        await evaluator.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var active = 0;
+        var maxActive = 0;
+        var calls = 0;
+        using var backgroundEntered = new ManualResetEventSlim();
+
+        model.StateChanged += (_, _) =>
+        {
+            var now = Interlocked.Increment(ref active);
+
+            int current;
+            while ((current = Volatile.Read(ref maxActive)) < now
+                && Interlocked.CompareExchange(ref maxActive, now, current) != current)
+            {
+            }
+
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                // Фоновая публикация держит подписчика, пока экран пробует уведомить вид сам.
+                backgroundEntered.Set();
+                Thread.Sleep(250);
+            }
+
+            Interlocked.Decrement(ref active);
+        };
+
+        evaluator.Release();
+
+        Assert.True(backgroundEntered.Wait(TimeSpan.FromSeconds(10)), "публикация оценки не дошла до подписчика");
+
+        model.ToggleHint();
+
+        Assert.Equal(1, Volatile.Read(ref maxActive));
+        Assert.True(Volatile.Read(ref calls) >= 2, "уведомление экрана не дошло до подписчика");
+    }
+
+    [Fact]
     public async Task Во_время_расчёта_показывается_Оценка_без_ложных_значений()
     {
         using var evaluator = new GatedEvaluator();
