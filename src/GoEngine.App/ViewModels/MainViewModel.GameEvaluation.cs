@@ -506,8 +506,9 @@ public sealed partial class MainViewModel
 
         if (!IsGameEvaluationPossible)
         {
-            _isGameEvaluating = false;
-            _isMoveCostEvaluating = false;
+            // Модель могла стать недоступной, пока расчёт для этой же позиции уже шёл:
+            // отменяем и поднимаем версию, чтобы устаревший результат не опубликовался.
+            CancelGameEvaluationWork();
             _gameRootEvaluation = null;
 
             if (_hintPending)
@@ -599,26 +600,21 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            var loaded = IsModelLoadedKnown(snapshot.BoardSize, snapshot.ModelsDirectory);
+            // Оценщик держит одну активную модель на приложение и подменяет её при загрузке
+            // другого размера доски. Поэтому перед каждым расчётом подтверждаем модель именно
+            // для этого размера: повторный вызов для уже загруженной модели дёшев (сравнение
+            // нормализованного пути в OnnxEvaluator), а пропуск по кэшу оставлял бы оценку
+            // без модели после смены доски 9×9 → 13×13 → 9×9 в одной сессии.
+            var loaded = TryLoadGameModel(snapshot, token, out var loadError);
 
             if (!loaded)
             {
-                loaded = TryLoadGameModel(snapshot, token, out var loadError);
-
-                if (!loaded)
+                if (!token.IsCancellationRequested)
                 {
-                    if (!token.IsCancellationRequested)
-                    {
-                        DispatchGameEvaluation(() => ApplyGameEvaluationUnavailable(version, snapshot, loadError, markModelUnavailable: true, token));
-                    }
-
-                    return;
+                    DispatchGameEvaluation(() => ApplyGameEvaluationUnavailable(version, snapshot, loadError, markModelUnavailable: true, token));
                 }
 
-                if (snapshot.ModelsDirectory is not null)
-                {
-                    RememberModelLoaded(snapshot.BoardSize, snapshot.ModelsDirectory);
-                }
+                return;
             }
 
             if (snapshot.IncludeRoot && !token.IsCancellationRequested)
@@ -989,7 +985,7 @@ public sealed partial class MainViewModel
         _gameEvalUiContext.Post(state => RunGameEvaluationAction((Action)state!), action);
     }
 
-    /// <summary>Выполняет публикацию результата оценки, не роняя UI-поток ошибкой подписчика.</summary>
+    /// <summary>Выполняет публикацию результата оценки, не роняя UI-поток ошибкой действия.</summary>
     /// <param name="action">Действие над состоянием модели.</param>
     private void RunGameEvaluationAction(Action action)
     {
@@ -999,7 +995,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            LogGameEvaluationNotificationFailed(_log, exception.GetType().Name);
+            LogGameEvaluationActionFailed(_log, exception.GetType().Name);
         }
     }
 

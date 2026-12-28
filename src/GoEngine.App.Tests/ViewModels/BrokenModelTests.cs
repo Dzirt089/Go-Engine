@@ -132,9 +132,9 @@ public sealed class BrokenModelTests
     }
 
     [Fact]
-    public void Повторные_Проверки_Не_Вызывают_Повторную_Загрузку()
+    public async Task Повторные_Проверки_Не_Вызывают_Повторную_Загрузку()
     {
-        WithModelsDirectory(() =>
+        await WithModelsDirectoryAsync(async () =>
         {
             var settings = AppSettings.From(BoardSize.Size9, DifficultyLevel.Dan5, StoneColor.White, Komi.For9x9);
             var evaluator = new CountingEvaluator();
@@ -142,12 +142,20 @@ public sealed class BrokenModelTests
 
             Assert.Equal(0, evaluator.LoadCalls(9));
             model.StartGame();
+            var evaluation = model.ActiveGameEvaluationTask;
+            Assert.NotNull(evaluation);
+            await evaluation!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // Один вызов — загрузка модели ходом ИИ, второй — подтверждение модели фоновой
+            // оценкой под размер доски (оценщик держит одну сессию, см. регрессию 9×13×9).
+            Assert.Equal(2, evaluator.LoadCalls(9));
+
             _ = model.HasModelFor(BoardSize.Size9);
             _ = model.HasModelFor(BoardSize.Size9);
             _ = model.LevelOptions;
             _ = model.LevelDescription;
 
-            Assert.Equal(1, evaluator.LoadCalls(9));
+            Assert.Equal(2, evaluator.LoadCalls(9));
         });
     }
 

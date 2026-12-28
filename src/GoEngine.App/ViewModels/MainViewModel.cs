@@ -38,15 +38,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// </remarks>
     private readonly HashSet<(int Size, string Directory)> _unavailableModels = [];
 
-    /// <summary>Пары «размер доски + каталог», для которых модель уже загружена.</summary>
-    /// <remarks>
-    /// Успешная загрузка запоминается только после фактического вызова
-    /// <see cref="IPositionEvaluator.LoadModelForBoardSize"/> (ход ИИ или оценка позиции):
-    /// геттеры интерфейса обязаны оставаться дешёвыми и не запускать ONNX-сессию (W3/W6).
-    /// Повторный вызов загрузки для той же пары не нужен и считался бы лишним обращением к сети.
-    /// </remarks>
-    private readonly HashSet<(int Size, string Directory)> _loadedModels = [];
-
     /// <summary>Замок кэша недоступности модели: его читают вид и расчёт хода.</summary>
     private readonly object _modelGate = new();
 
@@ -909,6 +900,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// в этих случаях строка называет победителя по способу завершения, а не числа, которые могли бы
     /// указать на другую сторону. У недоигранной партии счёт не принят — строка пуста.
     /// </para>
+    /// <para>
+    /// На розыгрыше цвета (фаза спина) строка пуста: цвет сторон ещё не разыгран.
+    /// </para>
     /// </remarks>
     public string ResultScoreLine
     {
@@ -945,6 +939,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <remarks>
     /// Для идущей партии — «Партия идёт · Ход 42 · Чёрные ходят»; после итога — «Партия окончена ·
     /// Ход 58 · Победили чёрные»; недоигранная позиция называется «Партия недоиграна» без победителя.
+    /// На розыгрыше цвета возвращается «Розыгрыш цвета».
     /// </remarks>
     public string DetailsStatusLine
     {
@@ -1029,6 +1024,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <para>
     /// При сдаче или лимите ходов итог называет победителя по способу завершения: иначе рядом
     /// с «Победили чёрные» стоял бы перевес белых по доске.
+    /// </para>
+    /// <para>
+    /// На розыгрыше цвета (фаза спина) список пуст: цвет сторон ещё не разыгран.
     /// </para>
     /// </remarks>
     public IReadOnlyList<KeyValuePair<string, string>> DetailsScoreRows
@@ -3421,14 +3419,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 {
                     RememberModelUnavailable(position.BoardSize.Value, modelsDirectory, "загрузка вернула false");
                 }
-                else if (evaluator is not null
-                    && modelsDirectory is not null
-                    && selector is MctsMoveSelector { UsesNetwork: true })
-                {
-                    // Модель для этой доски уже загружена ходом ИИ: фоновой оценке не нужно
-                    // повторно дёргать LoadModelForBoardSize.
-                    RememberModelLoaded(position.BoardSize.Value, modelsDirectory);
-                }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -3470,7 +3460,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         lock (_modelGate)
         {
             added = _unavailableModels.Add((size, directory));
-            _loadedModels.Remove((size, directory));
         }
 
         if (added)
@@ -3478,34 +3467,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             AppLogMessages.ModelsUnavailable(
                 _log,
                 $"модель для доски {size} не загружена ({reason})");
-        }
-    }
-
-    /// <summary>Запоминает, что модель для пары «размер + каталог» успешно загружена.</summary>
-    /// <param name="size">Сторона доски.</param>
-    /// <param name="directory">Каталог, из которого загружена модель.</param>
-    private void RememberModelLoaded(int size, string directory)
-    {
-        lock (_modelGate)
-        {
-            _loadedModels.Add((size, directory));
-        }
-    }
-
-    /// <summary>Известно ли, что модель для пары «размер + каталог» уже загружена.</summary>
-    /// <param name="size">Сторона доски.</param>
-    /// <param name="directory">Каталог моделей.</param>
-    /// <returns><c>true</c>, если загрузка для этой пары уже подтверждена.</returns>
-    private bool IsModelLoadedKnown(int size, string? directory)
-    {
-        if (directory is null)
-        {
-            return false;
-        }
-
-        lock (_modelGate)
-        {
-            return _loadedModels.Contains((size, directory));
         }
     }
 
@@ -4051,6 +4012,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <param name="exceptionType">Тип исключения.</param>
     [LoggerMessage(EventId = 1100, Level = LogLevel.Warning, Message = "Сбой подписчика при обновлении оценки: {ExceptionType}")]
     private static partial void LogGameEvaluationNotificationFailed(ILogger logger, string exceptionType);
+
+    /// <summary>Пишет в лог сбой самого действия публикации результата оценки: тип исключения, без стека.</summary>
+    /// <param name="logger">Логгер модели.</param>
+    /// <param name="exceptionType">Тип исключения.</param>
+    [LoggerMessage(EventId = 1101, Level = LogLevel.Warning, Message = "Сбой публикации результата оценки: {ExceptionType}")]
+    private static partial void LogGameEvaluationActionFailed(ILogger logger, string exceptionType);
 
     /// <summary>Неизменяемый снимок позиции для фонового расчёта хода соперника.</summary>
     /// <param name="Board">Копия доски с копией истории суперко.</param>
