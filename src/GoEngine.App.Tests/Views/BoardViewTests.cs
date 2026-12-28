@@ -1467,11 +1467,19 @@ public sealed class BoardViewTests
 
         Assert.False(view.IsFinishConfirmShown, "вопрос не закрылся");
         var banner = view.FindControl<GameResultBanner>("ResultBanner")!;
-        await WaitUntilAsync(() => model.Status == "Завершена по согласию сторон" && banner.IsVisible).ConfigureAwait(true);
+        var turnLine = view.FindControl<TextBlock>("TurnLineText")!;
+
+        // Строка хода обновляется в RefreshSummary по StateChanged — это после рассылки
+        // свойств, где становится виден баннер. Ждём всю пачку целиком, иначе на быстром
+        // коммите условие модели выполняется раньше, чем вид обновил строку хода.
+        await WaitUntilAsync(
+            () => model.Status == "Завершена по согласию сторон"
+                && banner.IsVisible
+                && turnLine.Text?.Contains(GameStatusLines.FinishedMark, StringComparison.Ordinal) == true).ConfigureAwait(true);
 
         Assert.True(model.HasOutcome);
         Assert.Equal("Завершена по согласию сторон", model.Status);
-        Assert.Contains(GameStatusLines.FinishedMark, view.FindControl<TextBlock>("TurnLineText")!.Text, StringComparison.Ordinal);
+        Assert.Contains(GameStatusLines.FinishedMark, turnLine.Text, StringComparison.Ordinal);
         Assert.True(banner.IsVisible, "итог не показан");
     }
 
