@@ -1722,6 +1722,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     /// <summary>Идёт партия с другом за одним устройством: ИИ за соперника не играет.</summary>
     public bool IsLocalFriendGame => _localFriendMode && !_networkMode;
 
+    /// <summary>Экран партии с ИИ: это не сетевая партия и не партия с другом за одним устройством.</summary>
+    /// <remarks>
+    /// В отличие от <see cref="IsGameEvaluationVisible"/>, верно и до первого хода, и после конца
+    /// партии: по нему место блока оценки и строка подсказки зарезервированы на всём экране, чтобы
+    /// их появление не меняло высоту карточки статуса и не двигало доску на телефоне
+    /// (регрессия: старт партии с ИИ уменьшал доску на 26 DIP при высоте 380×780).
+    /// </remarks>
+    public bool IsAiMode => !_networkMode && !_localFriendMode;
+
     /// <summary>Начинает партию и считает первый ход соперника в фоне.</summary>
     /// <returns>Задача, завершающаяся после ответа соперника.</returns>
     public Task StartGameAsync()
@@ -3858,7 +3867,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void NotifyAllCore()
     {
         // Оценка позиции и подсказка синхронизируются до рассылки свойств: вид в одном пакете
-        // видит и новую позицию, и актуальное состояние оценки («Оценка…» или результат).
+        // видит и новую позицию, и актуальное состояние оценки («Идёт расчёт» или результат).
         SyncGameEvaluation();
         InvalidateScoreCache();
         RefreshLabels();
@@ -3955,6 +3964,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             nameof(LevelHint),
             nameof(HasLevelHint),
             nameof(IsNetworkGame),
+            nameof(IsAiMode),
             nameof(IsNetworkHost),
             nameof(CanStartNewGame),
             nameof(CanChangeGameSettings),

@@ -98,7 +98,7 @@ public sealed class GameEvaluationTests : IDisposable
     }
 
     [Fact]
-    public async Task Во_время_расчёта_показывается_Оценка_без_ложных_значений()
+    public async Task Во_время_расчёта_показывается_Идёт_расчёт_без_ложных_значений()
     {
         using var evaluator = new GatedEvaluator();
         var model = CreateModel(evaluator);
@@ -107,8 +107,8 @@ public sealed class GameEvaluationTests : IDisposable
         await evaluator.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(model.IsGameEvaluating);
-        Assert.Equal("Оценка…", model.GameEvaluationText);
-        Assert.Equal("Оценка…", model.DetailsEvaluationText);
+        Assert.Equal("Идёт расчёт", model.GameEvaluationText);
+        Assert.Equal("Идёт расчёт", model.DetailsEvaluationText);
         Assert.Equal("—", model.DetailsBestMoveText);
 
         evaluator.Release();
@@ -186,6 +186,7 @@ public sealed class GameEvaluationTests : IDisposable
         var oldTask = model.ActiveGameEvaluationTask;
         Assert.NotNull(oldTask);
         Assert.Equal(string.Empty, model.MoveCostText);
+        Assert.Equal("Идёт расчёт", model.DetailsMoveCostText);
 
         model.StartGame();
         await AwaitEvaluationAsync(model);
@@ -219,7 +220,7 @@ public sealed class GameEvaluationTests : IDisposable
 
         Assert.False(model.IsHintShown);
         Assert.Null(model.HintPoint);
-        Assert.Equal("Ищу подсказку…", model.HintText);
+        Assert.Equal("Идёт расчёт", model.HintText);
         Assert.Same(taskBeforeHint, model.ActiveGameEvaluationTask);
 
         evaluator.Release();

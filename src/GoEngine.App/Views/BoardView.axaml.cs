@@ -473,7 +473,6 @@ public sealed partial class BoardView : UserControl
         if (_boardControl is not null)
         {
             _boardControl.MoveRequested += OnMoveRequested;
-            _boardControl.SizeChanged += OnBoardSizeChanged;
             _boardControl.PropertyChanged += OnBoardPropertyChanged;
         }
 
@@ -525,7 +524,6 @@ public sealed partial class BoardView : UserControl
         if (_boardControl is not null)
         {
             _boardControl.MoveRequested -= OnMoveRequested;
-            _boardControl.SizeChanged -= OnBoardSizeChanged;
             _boardControl.PropertyChanged -= OnBoardPropertyChanged;
         }
 
@@ -1467,26 +1465,6 @@ public sealed partial class BoardView : UserControl
     /// <param name="sender">Часть мобильной раскладки.</param>
     /// <param name="e">Новый размер.</param>
     private void OnMobilePartSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateMobileBoardSize();
-
-    /// <summary>Определяет сторону доски по её настоящему месту на экране.</summary>
-    /// <param name="sender">Доска.</param>
-    /// <param name="e">Новый размер.</param>
-    /// <remarks>
-    /// Координаты рисуются не всегда: на телефоне доска 19×19 занимает те же точки, что и 9×9,
-    /// и подписи в поле вокруг сетки стали бы серой кашей. Решение принимает чистая функция
-    /// <see cref="BoardLayoutRules.CoordinatesFit"/> по настоящему размеру доски.
-    /// </remarks>
-    private void OnBoardSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        if (_boardControl is null)
-        {
-            return;
-        }
-
-        var side = Math.Min(e.NewSize.Width, e.NewSize.Height);
-
-        _boardControl.ShowCoordinates = BoardLayoutRules.CoordinatesFit(side, ViewModel.Board.Size.Value);
-    }
 
     /// <summary>Раскладывает доску и панель по размеру вида.</summary>
     /// <param name="width">Ширина вида.</param>

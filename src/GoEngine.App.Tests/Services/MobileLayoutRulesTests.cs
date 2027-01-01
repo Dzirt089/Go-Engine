@@ -114,29 +114,4 @@ public sealed class MobileLayoutRulesTests
     {
         Assert.Equal(0, BoardLayoutRules.MobileActionBarWidth(300, 0));
     }
-
-    [Fact]
-    public void Координаты_Помещаются_На_Доске_9_На_9_В_Телефоне()
-    {
-        Assert.True(BoardLayoutRules.CoordinatesFit(352, 9));
-    }
-
-    [Fact]
-    public void Координаты_Не_Помещаются_На_Доске_19_На_19_В_Телефоне()
-    {
-        // Та же сторона 352 точки, но клеток вдвое больше: подписи стали бы серой кашей.
-        Assert.False(BoardLayoutRules.CoordinatesFit(352, 19));
-    }
-
-    [Fact]
-    public void Координаты_Помещаются_На_Большой_Доске_19_На_19()
-    {
-        Assert.True(BoardLayoutRules.CoordinatesFit(760, 19));
-    }
-
-    [Fact]
-    public void Нулевая_Доска_Не_Показывает_Координаты()
-    {
-        Assert.False(BoardLayoutRules.CoordinatesFit(0, 9));
-    }
 }

@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
     /// <summary>Фоновый расчёт оценки/цены запущен и ещё не завершён.</summary>
     private bool _isGameEvalJobRunning;
 
-    /// <summary>Идёт расчёт корневой оценки: строка показывает «Оценка…».</summary>
+    /// <summary>Идёт расчёт корневой оценки: строка показывает «Идёт расчёт».</summary>
     private bool _isGameEvaluating;
 
     /// <summary>Идёт расчёт цены последнего хода игрока.</summary>
@@ -118,7 +118,7 @@ public sealed partial class MainViewModel
     /// <summary>Последняя запущенная фоновая задача оценки: по ней проверки ждут результат.</summary>
     private Task? _activeGameEvalTask;
 
-    /// <summary>Идёт расчёт корневой оценки (для строки «Оценка…»).</summary>
+    /// <summary>Идёт расчёт корневой оценки (для строки «Идёт расчёт»).</summary>
     public bool IsGameEvaluating => _isGameEvaluating;
 
     /// <summary>
@@ -161,7 +161,11 @@ public sealed partial class MainViewModel
                     root.BestMove);
             }
 
-            return _isGameEvaluating ? EvaluationTexts.GameEvaluationPendingText : string.Empty;
+            // Пока идёт расчёт и готовой оценки ещё нет, в месте оценки пишется «Идёт расчёт»:
+            // так строка не меняет смысл и не пустует, пока считается корень или цена хода.
+            return _isGameEvaluating || (_isMoveCostEvaluating && _gameRootEvaluation is null)
+                ? EvaluationTexts.GameCalculationPendingText
+                : string.Empty;
         }
     }
 
@@ -207,7 +211,7 @@ public sealed partial class MainViewModel
 
             if (_isGameEvaluating)
             {
-                return EvaluationTexts.GameEvaluationPendingText;
+                return EvaluationTexts.GameCalculationPendingText;
             }
 
             return EvaluationTexts.NoValueMark;
@@ -260,7 +264,7 @@ public sealed partial class MainViewModel
                 return value.Length > 0 ? value : EvaluationTexts.NoValueMark;
             }
 
-            return _isMoveCostEvaluating ? EvaluationTexts.MoveCostPendingText : EvaluationTexts.NoValueMark;
+            return _isMoveCostEvaluating ? EvaluationTexts.GameCalculationPendingText : EvaluationTexts.NoValueMark;
         }
     }
 
@@ -270,7 +274,7 @@ public sealed partial class MainViewModel
     /// <summary>Точка подсказки на доске; <c>null</c>, если подсказка скрыта или лучший ход — пас.</summary>
     public Point? HintPoint => _hintShown ? _hintPoint : null;
 
-    /// <summary>Текст подсказки хода: «Подсказка: D4», «Ищу подсказку…» или «Подсказка недоступна».</summary>
+    /// <summary>Текст подсказки хода: «Подсказка: D4», «Идёт расчёт» или «Подсказка недоступна».</summary>
     public string HintText
     {
         get
@@ -287,7 +291,7 @@ public sealed partial class MainViewModel
 
             if (_hintPending)
             {
-                return EvaluationTexts.HintSearchingText;
+                return EvaluationTexts.GameCalculationPendingText;
             }
 
             return _hintUnavailable ? EvaluationTexts.HintUnavailableText : string.Empty;
@@ -318,7 +322,7 @@ public sealed partial class MainViewModel
     /// <summary>Переключает подсказку хода: показывает лучший ход или скрывает показанную.</summary>
     /// <remarks>
     /// Если оценка корня уже готова, подсказка показывается сразу из неё. Если расчёт идёт
-    /// или ИИ ещё думает, запрос ждёт результата («Ищу подсказку…»); сеть в момент MCTS
+    /// или ИИ ещё думает, запрос ждёт результата («Идёт расчёт»); сеть в момент MCTS
     /// не дёргается. Повторное нажатие при показанной подсказке скрывает её.
     /// </remarks>
     public void ToggleHint()

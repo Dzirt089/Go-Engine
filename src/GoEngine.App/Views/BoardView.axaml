@@ -316,7 +316,13 @@
                  статуса и при движении курсора стрелками. Подсказка о клавишах ставится один раз
                  константой BoardHelpText. Курсор клавиатуры — рисуемое свойство доски
                  (CursorPoint в списке отрисовки, BoardControlRenderRegistrationTests). -->
+            <!-- Разметка координат видна всегда, во всех режимах партии (ИИ, друг, сеть), как и
+                 в учебных экранах: раньше флаг зависел от размера элемента и порога читаемости,
+                 и на телефоне 13×13/19×19 подписи пропадали, а при смене размера доски без
+                 смены размера элемента — оставались от прошлой доски. Отрисовка сама держит
+                 кегль не меньше 8 DIP (BoardRenderer.DrawCoordinates). -->
             <controls:BoardControl x:Name="Board"
+                                   ShowCoordinates="True"
                                    AutomationProperties.Name="Доска для игры в го"
                                    Material="{Binding BoardMaterial}"
                                    Board="{Binding Board}"
@@ -368,28 +374,37 @@
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource AppTextBrush}"
                                IsVisible="False" />
-                    <!-- Оценка позиции и цена хода игрока: только в партии с ИИ, строки скрыты,
-                         пока данных нет («Оценка…» во время фонового расчёта). -->
-                    <TextBlock x:Name="TurnEvaluationText"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource AppTextBrush}"
-                               Text="{Binding GameEvaluationText}"
-                               IsVisible="{Binding HasGameEvaluationText}" />
-                    <TextBlock x:Name="TurnMoveCostText"
-                               FontSize="12"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource AppTextBrush}"
-                               Text="{Binding MoveCostText}"
-                               IsVisible="{Binding HasMoveCostText}" />
-                    <TextBlock x:Name="TurnHintText"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource AppAccentBrush}"
-                               Text="{Binding HintText}"
-                               IsVisible="{Binding HasHintText}" />
+                    <!-- Оценка позиции, цена хода и подсказка: только в партии с ИИ, но блок
+                         постоянной минимальной высоты виден всю партию. Пока идёт расчёт, там
+                         «Идёт расчёт»; смена ожидания, результата и подсказки не меняет высоту
+                         панели и не двигает доску (на телефоне — карточку статуса). Запас —
+                         две строки оценки, две строки цены и строка подсказки. -->
+                    <Border x:Name="EvaluationBlock"
+                            IsVisible="{Binding IsAiMode}"
+                            MinHeight="84">
+                      <StackPanel Spacing="6">
+                        <TextBlock x:Name="TurnEvaluationText"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource AppTextBrush}"
+                                   Text="{Binding GameEvaluationText}"
+                                   IsVisible="{Binding HasGameEvaluationText}" />
+                        <TextBlock x:Name="TurnMoveCostText"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource AppTextBrush}"
+                                   Text="{Binding MoveCostText}"
+                                   IsVisible="{Binding HasMoveCostText}" />
+                        <TextBlock x:Name="TurnHintText"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource AppAccentBrush}"
+                                   Text="{Binding HintText}"
+                                   IsVisible="{Binding HasHintText}" />
+                      </StackPanel>
+                    </Border>
                   </StackPanel>
                 </Border>
 
@@ -621,27 +636,37 @@
                          FontWeight="SemiBold"
                          TextWrapping="Wrap"
                          IsVisible="False" />
-              <!-- Оценка позиции, цена хода и подсказка на телефоне: те же строки, что на столе. -->
-              <TextBlock x:Name="MobileEvaluationText"
-                         FontSize="12"
-                         FontWeight="SemiBold"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource AppTextBrush}"
-                         Text="{Binding GameEvaluationText}"
-                         IsVisible="{Binding HasGameEvaluationText}" />
-              <TextBlock x:Name="MobileMoveCostText"
-                         FontSize="12"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource AppTextBrush}"
-                         Text="{Binding MoveCostText}"
-                         IsVisible="{Binding HasMoveCostText}" />
-              <TextBlock x:Name="MobileHintText"
-                         FontSize="12"
-                         FontWeight="SemiBold"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource AppAccentBrush}"
-                         Text="{Binding HintText}"
-                         IsVisible="{Binding HasHintText}" />
+              <!-- Оценка позиции, цена хода и подсказка на телефоне: те же строки, что на столе,
+                   в постоянном по высоте блоке. Карточка статуса стоит в Auto-строке мобильной
+                   сетки, а по её высоте пересчитывается место доски: без постоянного блока
+                   появление и перенос строк меняли высоту карточки и доска «плясала». Запас
+                   высоты — две строки оценки, две строки цены и строка подсказки (узкий экран). -->
+              <Border x:Name="MobileEvaluationBlock"
+                      IsVisible="{Binding IsAiMode}"
+                      MinHeight="88">
+                <StackPanel Spacing="3">
+                  <TextBlock x:Name="MobileEvaluationText"
+                             FontSize="12"
+                             FontWeight="SemiBold"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppTextBrush}"
+                             Text="{Binding GameEvaluationText}"
+                             IsVisible="{Binding HasGameEvaluationText}" />
+                  <TextBlock x:Name="MobileMoveCostText"
+                             FontSize="12"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppTextBrush}"
+                             Text="{Binding MoveCostText}"
+                             IsVisible="{Binding HasMoveCostText}" />
+                  <TextBlock x:Name="MobileHintText"
+                             FontSize="12"
+                             FontWeight="SemiBold"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppAccentBrush}"
+                             Text="{Binding HintText}"
+                             IsVisible="{Binding HasHintText}" />
+                </StackPanel>
+              </Border>
             </StackPanel>
           </Border>
 
@@ -655,18 +680,25 @@
                   Margin="14,0,14,14"
                   HorizontalAlignment="Stretch">
             <Grid RowDefinitions="Auto,Auto,Auto">
-              <!-- Подсказка хода на телефоне: видна только в партии с ИИ, пока партия идёт. -->
-              <Button x:Name="MobileHintButton"
-                      Grid.Row="0"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center"
-                      Content="Подсказка"
-                      Classes="app-action"
-                      MinHeight="48"
-                      Margin="0,0,0,8"
-                      ToolTip.Tip="Показать лучший ход текущей позиции"
-                      AutomationProperties.Name="Подсказка"
-                      IsVisible="{Binding HintAvailable}" />
+              <!-- Строка подсказки на телефоне: место под кнопку зарезервировано на всём экране
+                   партии с ИИ (56 = 48 + 8), как у строки «Вернуть». Раньше кнопка появлялась
+                   при старте партии и добавляла высоту панели действий — доска уменьшалась.
+                   В партии с другом и по сети строки нет вовсе. -->
+              <Grid x:Name="MobileHintRow"
+                    Grid.Row="0"
+                    MinHeight="56"
+                    IsVisible="{Binding IsAiMode}">
+                <Button x:Name="MobileHintButton"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="Подсказка"
+                        Classes="app-action"
+                        MinHeight="48"
+                        Margin="0,0,0,8"
+                        ToolTip.Tip="Показать лучший ход текущей позиции"
+                        AutomationProperties.Name="Подсказка"
+                        IsVisible="{Binding HintAvailable}" />
+              </Grid>
               <Grid x:Name="MobileActionRow" Grid.Row="1" ColumnDefinitions="*,*,*">
                 <Button x:Name="MobilePassButton"
                               HorizontalAlignment="Stretch"

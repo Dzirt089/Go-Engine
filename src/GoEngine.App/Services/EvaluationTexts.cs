@@ -35,23 +35,22 @@ public static class EvaluationTexts
     /// <summary>Оценка позиции недоступна: нет оценщика, модели или сеть не ответила.</summary>
     public const string GameEvaluationUnavailableText = "Оценка недоступна";
 
-    /// <summary>Оценка позиции ещё считается в фоне.</summary>
-    public const string GameEvaluationPendingText = "Оценка…";
+    /// <summary>Партия с ИИ: в месте оценки и подсказки пока идёт фоновый расчёт.</summary>
+    /// <remarks>
+    /// Одно слово на все ожидания партии (оценка позиции, цена хода, подсказка): раньше были
+    /// «Оценка…», «Считается…» и «Ищу подсказку…» разной длины, и смена строк меняла высоту
+    /// карточки статуса — доска на телефоне сдвигалась. Пока идёт расчёт, пишется это.
+    /// </remarks>
+    public const string GameCalculationPendingText = "Идёт расчёт";
 
     /// <summary>Префикс строки оценки позиции в карточке хода: «Оценка: 54% за чёрных».</summary>
     public const string GameEvaluationPrefix = "Оценка";
-
-    /// <summary>Подсказка хода ещё ищется.</summary>
-    public const string HintSearchingText = "Ищу подсказку…";
 
     /// <summary>Подсказка хода недоступна: нет оценщика, модели или сеть не ответила.</summary>
     public const string HintUnavailableText = "Подсказка недоступна";
 
     /// <summary>Прочерк вместо значения, которого пока нет.</summary>
     public const string NoValueMark = "—";
-
-    /// <summary>Значение строки «Цена вашего хода», пока идёт расчёт.</summary>
-    public const string MoveCostPendingText = "Считается…";
 
     /// <summary>Значение строки «Цена вашего хода», когда цена недоступна.</summary>
     public const string MoveCostUnavailableText = "Недоступно";
